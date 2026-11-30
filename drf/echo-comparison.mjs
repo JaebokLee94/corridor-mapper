@@ -1,12 +1,13 @@
+import { trajectoryMarginM } from './trajectory-domain.mjs';
 import { rightMethods, canonicalRightMethod } from './right-methods.mjs?v=20261119-cnn-stride4';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261119-cnn-stride4';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
 import { correctFit } from './echospline-gbdt.mjs';
-import { GatGpr } from './gat-gpr.mjs?v=20261119-cnn-stride4';
+import { GatGpr } from './gat-gpr.mjs?v=20261130-trajectory-domain';
 import { EchoArcCNN } from './echoarc-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineGpu } from './spline-gpu.mjs?v=20261119-cnn-stride4';
-import { EchoSpline } from './echospline.mjs?v=20261119-cnn-stride4';
+import { EchoSpline } from './echospline.mjs?v=20261130-trajectory-domain';
 import { GapRangeEvidence } from './bridge-evidence.mjs?v=20261112-chain-tips';
 import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261119-cnn-stride4';
 import { protocolForFleet, selectGuarded, wmpFrame } from './comparison.mjs?v=20261112-upper-wmp';
@@ -20,6 +21,10 @@ const paperSettings = new Map([
 export function echoProtocol(input={}) {
   if(input.rightMethod!=null&&!Object.hasOwn(rightMethods,input.rightMethod))throw new RangeError('Unknown right-hand comparison method');
   const spacing=input.echoKnotM??2,support=input.echoSupportM??8;
+  const measuredDomain={horizontalDomain:'observed vehicle x extrema through the current snapshot',trajectoryMarginM};
+  const usesTrajectory=input.rightMethod && !['wmp','arc'].includes(input.rightMethod);
+  const modelRevision=rightMethods[input.rightMethod]?.pairSelector?'20261118-pair-selection':
+    input.rightMethod==='spline-cnn'?'20261118-rugged-canonical':input.rightMethod==='spline-cnn-fast'?'20261118-cnn-integrated':'20261115';
   const previous=protocolForFleet(input.vehicles).guarded;
   const selected=input.scene==='paper-upper' && paperSettings.get(input.vehicles);
   const guarded=selected ? {...previous, threshold:selected.threshold, previousDevThreshold:previous.threshold,
@@ -27,16 +32,17 @@ export function echoProtocol(input={}) {
     thresholdStatus:'Fixed on separate straight-route upper-wall development seeds.',
     tuning:{...previous.tuning,id:`wmp-paper-upper-${input.vehicles}v-20261114`,screeningScenes:16,scenes:96,testScenes:512,
       sigmaDGeometry:[.33,3],scene:'paper-upper',selection:'Maximum mean final raw Map F1 at 0.4 m across both roughness heights'}} : previous;
-  return {echoSpline:{name:'EchoSpline',revision:'multi-echo-bspline-1',threshold:null,
-    parameters:{knotSpacingM:spacing,supportDistanceM:support,rangeGateM:1.5,regularization:.2},
+  return {echoSpline:{name:'EchoSpline',revision:'multi-echo-bspline-trajectory-2',threshold:null,
+    parameters:{...measuredDomain,knotSpacingM:spacing,supportDistanceM:support,rangeGateM:1.5,regularization:.2},
     wallHypothesis:input.scene==='paper-upper'?'upper':'select one side by range residual',
     score:'robust one-to-one multi-echo range fit',tuning:{id:'single-wall-multiecho',certified:false}},
     guarded:!input.rightMethod || input.rightMethod==='wmp' ? guarded
       : {...rightMethods[input.rightMethod],id:input.rightMethod,threshold:input.rightMethod==='arc'?0.7:null,
         ...(input.rightMethod==='spline-cnn-fast' ? {mapUpdateStride:4} : {}),
-        ...(rightMethods[input.rightMethod].pairSelector?{parameters:{maxSelectedPairs:10,selectionInterval:10,trainedFleets:[3,5,7,10]}}:{}),
+        ...(usesTrajectory?{modelRevision,parameters:{...measuredDomain,
+          ...(rightMethods[input.rightMethod].pairSelector?{maxSelectedPairs:10,selectionInterval:10,trainedFleets:[3,5,7,10]}:{})}}:{}),
         training:rightMethods[input.rightMethod].pairSelector?'Frozen pair-subset scorer trained on 48 training wall scenes from eight seed groups, with 3, 5, 7 and 10 vehicles; features use current and past observations only':input.rightMethod==='spline-cnn'?'Frozen upper-wall checkpoint refined on 4,736 independent walls with 3- and 10-vehicle measured prefixes':input.rightMethod==='spline-cnn-fast'?'이전 EchoSpline-CNN을 교사로 증류한 고정 체크포인트':'Frozen three-vehicle upper-wall checkpoint',
-        revision:rightMethods[input.rightMethod].pairSelector?'20261118-pair-selection':input.rightMethod==='spline-cnn'?'20261118-rugged-canonical':input.rightMethod==='spline-cnn-fast'?'20261118-cnn-integrated':'20261115'}};
+        revision:usesTrajectory?modelRevision+'-trajectory-2':modelRevision}};
 }
 
 export class EchoComparison {
@@ -52,7 +58,7 @@ export class EchoComparison {
     this.deviceChoice=side==='echoSpline'?this.leftDeviceChoice:computationDevice(input,this.id);
     this.echoBackend=this.deviceChoice.spline?'gpu':'cpu';
     const bounds=input.scene==='paper-upper'?domain:undefined;
-    const splineOptions={domain,upper:input.scene==='paper-upper',spacing:input.echoKnotM,support:input.echoSupportM,stationaryCandidates};
+    const splineOptions={upper:input.scene==='paper-upper',spacing:input.echoKnotM,support:input.echoSupportM,stationaryCandidates};
     if(side!=='guarded')this.spline=new EchoSpline(splineOptions);
     if(side==='echoSpline')return;
     this.pairMethod=rightMethods[this.id]?.pairSelector;

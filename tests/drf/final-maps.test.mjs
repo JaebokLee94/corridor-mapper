@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { EchoComparison, estimateFinalMaps } from '../../drf/echo-comparison.mjs';
 import { createSceneGeometry, generateSnapshot, generateScenario } from '../../drf/scenario.mjs';
 import { experimentSettings } from '../../drf/experiment-settings.mjs';
+import { useHistoricalReferenceGrid } from './fixtures/reference-fit-grid.mjs';
 import { EchoSpline } from '../../drf/echospline.mjs';
 import { correctFit } from '../../drf/echospline-gbdt.mjs';
 import { splineCnnProposal } from '../../drf/echospline-cnn.mjs';
@@ -24,6 +25,15 @@ test('final maps equal the last causal outputs for every right-hand method', asy
     for(const key of ['backend','gpuCalls','gpuCallsThisStep'])delete expected.guarded[key];
     const final=await estimateFinalMaps(input,domain,wires);
     assert.deepEqual(final,expected,rightMethod);
+    if(rightMethod==='gat'){
+      assert.ok(final.echoSpline.curves.length && final.guarded.curves.length);
+      assert.deepEqual(live.spline.limits,live.model.limits);
+      assert.deepEqual(await estimateFinalMaps(input,[-240,-150,-30,20],wires),final,
+        'Changing wall-generation bounds cannot affect either estimate on identical wires');
+      assert.equal(live.protocol.echoSpline.parameters.trajectoryMarginM,5);
+      assert.equal(live.protocol.guarded.parameters.trajectoryMarginM,5);
+      assert.equal(live.protocol.guarded.modelRevision,'20261115');
+    }
     if(rightMethod==='spline-cnn'){
       assert.equal(live.id,'spline-cnn-fast');assert.equal(live.cnnConfigs,undefined);
       aliasMaps.set(echoKnotM,final);
@@ -63,8 +73,9 @@ test('the archived teacher retains its independent H200 separated-peak reference
     sigmaP:0,sigmaD:.4,sigmaM:10.6,deltaM:16,sigmaDGeometry:2.77,deltaD:2,roughness:0,lambda0:0,
     cellStep:.02,resolution:.6,specular:true,grid:150,band:4,perimeter:'exact'});
   const scene=await generateScenario(input);
-  const spline=new EchoSpline({domain:scene.domain,upper:true,spacing:2,support:8});
+  const spline=new EchoSpline({upper:true});
   for(const wire of scene.wire)spline.observe(wire);
+  useHistoricalReferenceGrid(spline,[0,100]);
   const {fit}=spline.estimate(true),links=scene.wire.at(-1).configs.length;
   assert.equal(fit.sign,1);
   const curves=correctFit(fit,await modelData('gbdt'),links,8);

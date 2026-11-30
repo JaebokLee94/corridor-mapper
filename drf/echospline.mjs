@@ -5,6 +5,7 @@
  * For M nonempty pair/snapshots, N horizontal samples and K spline coefficients,
  * each fit iteration scans O(MN) distances, plus echo assignment and a banded solve.
  */
+import { extendTrajectoryDomain } from './trajectory-domain.mjs';
 import { exactMedian } from './order-statistic.mjs';
 import { minimumAssignment } from './range-assignment.mjs';
 const clip=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -73,7 +74,7 @@ function smoothed(track,k,window=9){
   }
   return weights.map(row=>row.reduce((sum,w,i)=>sum+w*track[start+i].r,0));
 }
-function inversePoint(p,r,rate,sign,straight,limits,referenceFit,minCos=.3,maxRate=.975){
+function inversePoint(p,r,rate,sign,straight,referenceFit,minCos=.3,maxRate=.975){
   const {a,b,va,vb}=p,bx=b[0]-a[0],by=sign*(b[1]-a[1]),s=r*r-bx*bx-by*by;
   if(!(s>.01&&r>0&&Math.abs(rate)<maxRate*(Math.hypot(...va)+Math.hypot(...vb))))return [];
   const midX=(a[0]+b[0])/2,midY=sign*(a[1]+b[1])/2;
@@ -81,7 +82,7 @@ function inversePoint(p,r,rate,sign,straight,limits,referenceFit,minCos=.3,maxRa
     const sn=Math.sin(t),cs=Math.cos(t),bn=bx*sn+by*cs,root=Math.sqrt(s+bn*bn);
     if(straight&&!point)return 2*sn*root+r*rate;
     const x=midX+(s*sn+bx*bn)/(2*root),y=midY+(s*cs+by*bn)/(2*root);
-    if(point)return (cs>minCos&&x>=limits[0]-5&&x<=limits[1]+5&&y>=Math.max(sign*a[1],sign*b[1])-.4)?[x,sign*y,-sign*sn/cs]:null;
+    if(point)return (cs>minCos&&y>=Math.max(sign*a[1],sign*b[1])-.4)?[x,sign*y,-sign*sn/cs]:null;
     const dx=x-a[0],dy=y-sign*a[1],ex=x-b[0],ey=y-sign*b[1];
     return -(dx*va[0]+dy*sign*va[1])/Math.max(1e-12,Math.hypot(dx,dy))-(ex*vb[0]+ey*sign*vb[1])/Math.max(1e-12,Math.hypot(ex,ey))-rate;
   }
@@ -260,17 +261,37 @@ function* fit(observations,points,sign,grid,details,stationaryCandidates){
     ...(details?{fit:{sign,points,x,prior:y,heights:state.heights,near,matches}}:{})};
 }
 export class EchoSpline {
-  constructor({domain,upper=false,spacing=2,support=8,stationaryCandidates}={}){
-    const [lo,hi]=domain??[0,100];this.limits=[lo,hi];this.upper=upper;this.referenceFit=upper;this.pairs=new Map();this.obs=[];this.tracks=[];
-    const x=Float64Array.from({length:Math.round((hi-lo)/.2)+1},(_,k)=>lo+k*.2);
-    const knots=[lo,lo,lo,lo];for(let k=lo+spacing;k<hi;k+=spacing)knots.push(k);knots.push(hi,hi,hi,hi);
-    const n=knots.length-4;this.grid={x,knots,n,spacing,support,stationaryCandidates,B:Array.from(x,u=>basis(u,knots,n,spacing))};this.straight=true;
+  constructor({upper=false,spacing=2,support=8,stationaryCandidates}={}){
+    this.upper=upper;this.referenceFit=upper;this.pairs=new Map();this.obs=[];this.tracks=[];
+    this.grid={spacing,support,stationaryCandidates};this.straight=true;
+  }
+  // Build the grid only when a fit is requested. All rays must use the current
+  // x array, including old measurements when the observed route expands left.
+  prepareGrid(limits){
+    const grid=this.grid;
+    if(grid.limits!==limits){
+      const [lo,hi]=limits,{spacing}=grid;
+      const last=Math.floor((hi-lo)/.2);
+      const length=last+1+Number(lo+(last+1)*.2<=hi);
+      const x=Float64Array.from({length},(_,k)=>Math.min(hi,lo+k*.2));
+      const knots=[lo,lo,lo,lo];
+      for(let k=1;lo+k*spacing<hi;k++)knots.push(lo+k*spacing);
+      knots.push(hi,hi,hi,hi);
+      const n=knots.length-4;
+      Object.assign(grid,{limits,x,knots,n,B:Array.from(x,u=>basis(u,knots,n,spacing))});
+    }
+    const x=grid.x;
+    for(const {rayA,rayB} of this.obs)for(const ray of [rayA,rayB]){
+      if(ray.grid===x)continue;
+      ray.grid=x;ray.xx=x.map(v=>(v-ray.x)**2);ray.d=zeros(x.length);ray.heights=null;
+    }
   }
   observe(wire){
-    const rays=new Map(),x=this.grid.x;
+    this.limits=extendTrajectoryDomain(this.limits,wire.configs);
+    const rays=new Map();
     function rayAt(p){
       const key=p[0]+','+p[1];
-      if(!rays.has(key))rays.set(key,{xx:x.map(v=>(v-p[0])**2),y:p[1],d:zeros(x.length)});
+      if(!rays.has(key))rays.set(key,{x:p[0],y:p[1]});
       return rays.get(key);
     }
     for(const c of wire.configs){
@@ -304,7 +325,8 @@ export class EchoSpline {
       const points=[];
       for(const tr of this.tracks)if(tr.length>=5)for(let j=0;j<tr.length;j++){
         const [r,rate]=smoothed(tr,j,window);
-        points.push(...inversePoint(tr[j].p,r,rate,sign,this.straight,this.limits,this.referenceFit,.08,.997));
+        for(const p of inversePoint(tr[j].p,r,rate,sign,this.straight,this.referenceFit,.08,.997))
+          if(p[0]>=this.limits[0]&&p[0]<=this.limits[1])points.push(p);
       }
       return points;
     });
@@ -330,11 +352,15 @@ export class EchoSpline {
       let roots=row.straight===this.straight?row.roots:null;
       if(!roots){
         const [r,rate]=smoothed(tr,j);
-        roots=signs.map(sign=>inversePoint(row.p,r,rate,sign,this.straight,this.limits,this.referenceFit));
+        roots=signs.map(sign=>inversePoint(row.p,r,rate,sign,this.straight,this.referenceFit));
         if(tr.closed || (tr.length>=9&&j+4<tr.length)){row.straight=this.straight;row.roots=roots;}
       }
-      for(let i=0;i<sides.length;i++)for(const q of roots[i])sides[i].push(details?q.slice():q);
+      for(let i=0;i<sides.length;i++)for(const q of roots[i]){
+        // Cache the geometric roots independently of the expanding search limits.
+        if(q[0]>=this.limits[0]&&q[0]<=this.limits[1])sides[i].push(details?q.slice():q);
+      }
     }
+    if(sides.some(points=>points.length>=5))this.prepareGrid(this.limits);
     for(let i=0;i<signs.length;i++){
       const sign=signs[i],pts=sides[i];
       if(pts.length<5)continue;

@@ -1,4 +1,4 @@
-import { EchoComparison } from './echo-comparison.mjs?v=20261127-cnn-display';
+import { EchoComparison } from './echo-comparison.mjs?v=20261130-trajectory-domain';
 // Only declared range noise and measured snapshots cross the inference boundary.
 let estimator,side;
 globalThis.onmessage=async ({data})=>{
