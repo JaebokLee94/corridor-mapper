@@ -10,15 +10,15 @@ import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261117-map-metrics';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
 import { rightMethods, activeRightMethods, canonicalRightMethod } from './right-methods.mjs?v=20261119-cnn-stride4';
-import { echoProtocol } from './echo-comparison.mjs?v=20261127-cnn-display';
+import { echoProtocol } from './echo-comparison.mjs?v=20261130-trajectory-domain';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261112-upper-wmp';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261127-cnn-display';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261130-trajectory-domain';
 import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261127-field-prefetch';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261127-cnn-display';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261130-trajectory-domain';
 import { createRunPreloader } from './run-preloader.mjs?v=20261104-background2';
 
 renderMath();
@@ -124,7 +124,7 @@ function settings() {
   return normalizeInput(values);
 }
 function createLocalWorker(name) {
-  const revision = '20261127-field-lead';
+  const revision = '20261130-trajectory-domain';
   return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {

@@ -1,5 +1,6 @@
 // Four consecutive measured echoes per Tx/Rx link form a 12-node graph. The trained
 // network predicts four reflection points [m]; only the newest point enters the GP.
+import { extendTrajectoryDomain } from './trajectory-domain.mjs';
 import { minimumAssignment } from './range-assignment.mjs';
 import { createGatGpu } from './gat-gpu.mjs?v=20261118-device-selection-final';
 function association(old,now){
@@ -100,6 +101,8 @@ export class GatGpr{
     this.neighbors=nodes.map(i=>nodes.filter(j=>rt.weights.mask.values[12*i+j]));
   }
   graphsFor(wire){
+    const limits=extendTrajectoryDomain(this.limits,wire.configs);
+    if(limits!==this.limits){this.limits=limits;this.changed=true;}
     const graphs=[],owners=[],{mu,sd}=this.rt.data;
     for(const c of wire.configs){
       const key=c.i+','+c.j;
@@ -177,7 +180,7 @@ export class GatGpr{
     });
     if(points.length<4)return;
     let lo=Infinity,hi=-Infinity;for(const [x] of points){lo=Math.min(lo,x);hi=Math.max(hi,x);}
-    lo=Math.max(0,lo);hi=Math.min(100,hi);if(hi<=lo)return;
+    lo=Math.max(this.limits[0],lo);hi=Math.min(this.limits[1],hi);if(hi<=lo)return;
     if(this.vehicles>=10&&points.length>1500)points=gpSubset(points.length).map(i=>points[i]);
     if(lo===this.lo&&hi===this.hi&&points.length===this.previousPoints.length&&points.every((p,i)=>p===this.previousPoints[i]))return;
     const q=Float64Array.from({length:1200},(_,i)=>lo+(hi-lo)*i/1199);

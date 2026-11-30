@@ -51,7 +51,7 @@ A single range defines an ellipse. Multiple measurements accumulate a **Direct R
 | Controls | Knot spacing (2 or 4 m), support reach (1–12 m) | Fleet-specific operating point, optional gap interpolation |
 | Scope | One smooth wall per map; the paper preset uses the upper solution. Other scenes test both signs. | Multiple supported fragments can coexist. |
 
-Each snapshot uses its measured prefix. Five linked observations are needed to initialise EchoSpline. Its spline is the native map; the sidebar interpolation toggle applies to WM-P only. An unresolved mirrored solution or insufficient support can give an empty map.
+Each snapshot uses its measured prefix. EchoSpline fits over the horizontal extent of vehicle positions measured so far, with a 5 m margin at each end. GAT + GPR uses the same outer bounds and queries only the part covered by its clustered predictions. EchoSpline needs five linked measurements to estimate a track and at least five reflection candidates on the same wall side to initialise a spline. Its spline is the native map; the sidebar interpolation toggle applies to WM-P only. An unresolved mirrored solution or insufficient support can give an empty map.
 
 ### Historical WM-F calibration
 

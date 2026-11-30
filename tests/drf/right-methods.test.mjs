@@ -5,6 +5,7 @@ import { JSDOM } from 'jsdom';
 import { experimentSettings } from '../../drf/experiment-settings.mjs';
 import { EchoComparison, echoProtocol } from '../../drf/echo-comparison.mjs';
 import { createSceneGeometry,generateSnapshot } from '../../drf/scenario.mjs';
+import { useHistoricalReferenceGrid } from './fixtures/reference-fit-grid.mjs';
 import { gpSubset } from '../../drf/gat-gpr.mjs';
 import { rightMethods, activeRightMethods, canonicalRightMethod } from '../../drf/right-methods.mjs';
 import { fitMethodLabel, setMethodLabel } from '../../drf/method-label.mjs';
@@ -55,7 +56,7 @@ test('the map heading owns the ordered selector; its form still saves/defaults t
   assert.throws(()=>experimentSettings({rightMethod:'invalid'}));
 });
 
-test('frozen learned methods reproduce independent Python estimates on a shared prefix',async()=>{
+test('frozen learned methods reproduce independent Python estimates on the reference grid',async()=>{
   const input=experimentSettings({scene:'paper-upper',vehicles:3,snapshots:16,seed:3296639392,sigmaDGeometry:3});
   const g=createSceneGeometry(input),ws=Array.from({length:16},(_,i)=>generateSnapshot(input,g.spans,i+1,g.wallModel).wire);
   // Original PyTorch/SciPy and sklearn outputs. Tolerances cover float32 network arithmetic.
@@ -63,12 +64,17 @@ test('frozen learned methods reproduce independent Python estimates on a shared 
   let left;
   for(const [id,[length,index,x,y,tolerance]] of Object.entries(references)){
     const model=new EchoComparison({...input,rightMethod:id},g.domain);
-    await model.loadModel();let last;
-    for(const wire of ws)last=model.step(wire);
-    assert.equal(last.guarded.curves[0].length,length);
-    const point=last.guarded.curves[0][index];
+    await model.loadModel();
+    for(const wire of ws){model.spline.observe(wire);model.model?.observe(wire);}
+    useHistoricalReferenceGrid(model.spline,[0,100]);
+    if(id==='gat')model.model.limits=[0,100];
+    const fit=model.spline.estimate(id==='gbdt');
+    const output=id==='gbdt'?model.correctedMap(fit,ws.at(-1).configs.length):model.model.estimate();
+    assert.equal(output.curves[0].length,length);
+    const point=output.curves[0][index];
     assert.ok(Math.abs(point[0]-x)<tolerance && Math.abs(point[1]-y)<tolerance,id);
-    if(left)assert.deepEqual(last.echoSpline.curves,left);else left=last.echoSpline.curves;
+    if(left)assert.deepEqual(fit.curves,left);else left=fit.curves;
+    model.close();
   }
   assert.deepEqual(gpSubset(1502).slice(0,5),[317,1404,1425,954,1257]);
 });

@@ -4,7 +4,7 @@ import {EchoSpline} from '../../drf/echospline.mjs';
 import {stationaryCandidates} from './stationary.mjs';
 
 for(const vehicles of [3,10]) for(const wallY of [8,-8]) {
-  const domain=[0,70], cpu=new EchoSpline({domain}), h200=new EchoSpline({domain,stationaryCandidates});
+  const cpu=new EchoSpline(), h200=new EchoSpline({stationaryCandidates});
   let vertices=0;
   for(let t=1;t<=18;t++) {
     const poses=Array.from({length:vehicles},(_,i)=>[t+i*.55,(i%3-1)*1.2]);

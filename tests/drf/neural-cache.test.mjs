@@ -126,3 +126,20 @@ test('compact input broadcasts the normalized scalar exactly and recovers after 
   assert.deepEqual(model.input,reference.input);
   assert.deepEqual(model.step(wire),reference.step(wire));
 });
+
+test('GPR clips clustered predictions to the measured trajectory range and expands on a pose-only frame',()=>{
+  const rt={weights:{mask:{values:new Uint8Array(144)}},data:{mu:[0,0,0],sd:[1,1,1]},
+    call(method,args,n){assert.equal(method,'gaussianProcess');return new Float64Array(n);}};
+  const model=new GatGpr(rt,2);
+  function poses(right){
+    return {configs:[{i:1,j:2,pHat_i:[101,0],pHat_j:[right,1],paths:[]}]};
+  }
+  model.observe(poses(103));
+  const owner=model.pairs.get('1,2');
+  for(const x of [107.7,107.9,108.1,108.3,108.5])
+    model.acceptPrediction([x,4,x,4,x,4,x,4],[owner]);
+  const first=model.estimate().curves[0];
+  assert.deepEqual([first[0][0],first.at(-1)[0]],[107.7,108]);
+  const expanded=model.step(poses(104)).curves[0];
+  assert.deepEqual([expanded[0][0],expanded.at(-1)[0]],[107.7,108.5]);
+});

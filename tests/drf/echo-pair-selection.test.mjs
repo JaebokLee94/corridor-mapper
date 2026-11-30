@@ -32,7 +32,7 @@ for(const vehicles of [3,5,7,10]) {
       const input=experimentSettings({scene:'paper-upper',vehicles,snapshots:100,rightMethod,
         echoKnotM:vehicles===5?4:2,echoSupportM:vehicles===5?5:8});
       assert.deepEqual(experimentSettings(JSON.parse(JSON.stringify(input))),input);
-      const options={domain,upper:true,spacing:input.echoKnotM,support:input.echoSupportM};
+      const options={upper:true,spacing:input.echoKnotM,support:input.echoSupportM};
       const reference=new EchoSpline(options),full=new EchoSpline(options);
       const select=createPairSelector(method,vehicles);
       const side=vehicles===10?'guarded':undefined;
@@ -100,7 +100,7 @@ test('pair selection reuses asynchronous spline screening and its device-loss re
   const input={scene:'paper-upper',vehicles:7,rightMethod:'pair-gbdt'};
   const model=new EchoComparison(input,domain,'guarded');
   await model.loadModel();
-  const reference=new EchoSpline({domain,upper:true}),select=createPairSelector('gbdt',7);
+  const reference=new EchoSpline({upper:true}),select=createPairSelector('gbdt',7);
   let fail=false,destroyed=false;
   const gpu={
     completedCalls:0,adapterInfo:{vendor:'test'},
