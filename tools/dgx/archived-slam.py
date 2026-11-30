@@ -23,12 +23,15 @@ def unpack(packet):
     t, vehicles = u.shape[:2]
     links = vehicles * (vehicles - 1) // 2
     off = np.asarray(packet['offset'])
-    echo = np.asarray(packet['echo'], dtype=float)
+    echo = np.array(packet['echo'], dtype=float, copy=True)
     if (off.shape != (t * links + 1,) or off.dtype.kind not in 'iu' or off[0] != 0
             or (off[1:] < off[:-1]).any() or echo.ndim != 1 or off[-1] != len(echo)):
         raise ValueError('offset must be integer cumulative offsets indexing echo in frame, pair order')
     if not np.isfinite(echo).all() or (echo <= 0).any():
         raise ValueError('echo path lengths must be positive and finite')
+    # The archived learned decoder uses the first return as the shortest path.
+    for start, stop in zip(off[:-1], off[1:]):
+        echo[start:stop].sort()
     direct = packet.get('direct')
     if direct is not None:
         direct = np.asarray(direct, dtype=float)
