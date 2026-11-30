@@ -103,3 +103,34 @@ test('the spline uses measured poses at every prefix, including a leftward expan
     assert.deepEqual(result,fresh.estimate(true));
   }
 });
+
+test('external tangent contacts recover both endpoints of a known tilted mirror and handle degeneracy',async()=>{
+  const {commonTangents}=await import('../../drf/common-tangent.mjs');
+  const slope=.35,bias=9,norm=Math.hypot(1,slope),n=[-slope/norm,1/norm];
+  const signed=([x,y])=>(y-slope*x-bias)/norm;
+  const exact=p=>{
+    const reflected=p.b.map((v,k)=>v-2*signed(p.b)*n[k]);
+    const fraction=-signed(p.a)/(signed(reflected)-signed(p.a));
+    return {r:Math.hypot(p.a[0]-reflected[0],p.a[1]-reflected[1]),hit:p.a.map((v,k)=>v+fraction*(reflected[k]-v))};
+  };
+  const p={a:[-2,2],b:[2,.5]},q={a:[-.7,2.1],b:[3.1,.4]};
+  const a=exact(p),b=exact(q),line=commonTangents(p,a.r,q,b.r).find(v=>v.normal[1]>0&&Math.abs(v.slope-slope)<1e-8);
+  assert.ok(line);
+  for(const [actual,expected] of [[line.previous,a.hit],[line.current,b.hit]])
+    assert.ok(Math.hypot(actual[0]-expected[0],actual[1]-expected[1])<1e-8);
+  assert.equal(commonTangents(p,a.r,p,a.r).status,'identical');
+  assert.equal(commonTangents(p,1,q,b.r).status,'degenerate');
+  const circle=x=>({a:[x,0],b:[x,0]});
+  assert.equal(commonTangents(circle(0),2,circle(1),4).length,1);
+  assert.equal(commonTangents(circle(0),2,circle(.5),4).length,0);
+});
+
+test('a missing pair packet cannot join two short echo tracks into a five-frame tangent fit',()=>{
+  const m=new EchoSpline({upper:true});
+  for(let t=1;t<=7;t++){
+    const w=flat(t,8);w.configs=t===4?[]:[w.configs[0]];
+    m.observe(w);
+  }
+  assert.deepEqual(m.tracks.map(track=>track.length),[3,3]);
+  assert.deepEqual(m.estimate().curves,[]);
+});

@@ -1,4 +1,4 @@
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261119-cnn-stride4';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261130-common-tangent';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
 import { PAPER_SETTINGS } from './paper-preset.mjs';
 import { renderMath } from './latex.mjs';
@@ -7,18 +7,18 @@ import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261112-upper-wmp';
 import { sweepCsv } from './sweep-export.mjs';
 import { DEFAULT_INPUT, LAYERED_DOMAIN, createSceneGeometry } from './scenario.mjs?v=20261114-wall-geometry';
 import { percentile } from './statistics.mjs';
-import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261117-map-metrics';
+import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261130-common-tangent';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
-import { rightMethods, activeRightMethods, canonicalRightMethod } from './right-methods.mjs?v=20261119-cnn-stride4';
-import { echoProtocol } from './echo-comparison.mjs?v=20261130-trajectory-domain';
+import { rightMethods, activeRightMethods, canonicalRightMethod } from './right-methods.mjs?v=20261130-common-tangent';
+import { echoProtocol } from './echo-comparison.mjs?v=20261130-common-tangent';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261112-upper-wmp';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261130-trajectory-domain';
-import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261127-field-prefetch';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261130-common-tangent';
+import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261130-common-tangent';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261130-trajectory-domain';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261130-common-tangent';
 import { createRunPreloader } from './run-preloader.mjs?v=20261104-background2';
 
 renderMath();
@@ -33,7 +33,11 @@ function renderThresholdProtocol(protocol = echoProtocol()) {
     const wmp=protocol.guarded, p=protocol.echoSpline.parameters;
     if(wmp.id){
       const info=wmp.description?wmp:rightMethods[wmp.id]??wmp;
-      $('thresholdDetails').textContent=(info.description??info.name)+(wmp.training?' '+wmp.training+'.':'');
+      const stride=wmp.mapUpdateStride,weight=wmp.residualWeight;
+      const cadence=stride>1 ? (wmp.warmupFrames>0 ? ` The first ${wmp.warmupFrames} maps update every snapshot, then every ${stride} snapshots and at the final snapshot.` : ` Maps update every ${stride} snapshots and at the final snapshot.`) : '';
+      const blend=weight==null?'':` The fitted physics map receives ${weight} of the CNN residual.`;
+      const pose=wmp.parameters?.poseSteps==null?'':` Up to ${wmp.parameters.poseSteps} pose refinements per map update.`;
+      $('thresholdDetails').textContent=(info.description??info.name)+cadence+blend+pose+(wmp.training?' '+wmp.training+'.':'');
       return;
     }
     $('thresholdDetails').textContent=`EchoSpline uses ${p.knotSpacingM} m knots and ${p.supportDistanceM} m support reach. WM-P uses the fixed selection threshold ${wmp.threshold.toFixed(4)}.`;
@@ -108,10 +112,12 @@ function installSidebarControls() {
   }, true);
 }
 function fillSettings(input) {
+  state.unshownSettings={};
   for (const [key, value] of Object.entries({echoKnotM:2,echoSupportM:8,echoBackend:'auto',computeDevice:'auto',rightMethod:'wmp',...input})) {
     const field = form.elements.namedItem(key);
     if(key==='rightMethod'){field.value=canonicalRightMethod(value);continue;}
     if (field) field.type === 'checkbox' ? field.checked = value : field.value = String(value);
+    else state.unshownSettings[key]=value;
   }
   $('wallConfiguration').value = input.scene === PAPER_SETTINGS.scene ? input.scene : input.wallSide;
   $('wallGapNote').hidden = input.wallSide !== 'both';
@@ -121,10 +127,10 @@ function settings() {
   if (Number(form.elements.namedItem('sigmaD').value) === 0) throw new Error('Both methods require a range standard deviation greater than zero. Zero range noise can make the joint pose update singular.');
   if (!form.reportValidity()) throw new Error('Check the input values and their allowed ranges.');
   const values = Object.fromEntries(new FormData(form)); values.specular = form.elements.namedItem('specular').checked;
-  return normalizeInput(values);
+  return normalizeInput({...state.unshownSettings,...values});
 }
 function createLocalWorker(name) {
-  const revision = '20261130-trajectory-domain';
+  const revision = '20261130-common-tangent';
   return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
@@ -675,6 +681,12 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   $('primaryMapName').classList.toggle('baseline-name',selected===second);
   $('secondaryMapName').textContent=longName(second);
   const selector=$('rightMethod'),primaryTitle=$('primaryMapName'),secondaryTitle=$('secondaryMapName');
+  const showSlam=rightId==='spline-slam' && state.method!==first;
+  $('slamPoseLegend').hidden=!showSlam;
+  if(showSlam){
+    const error=methodEvaluation(second)?.poseRmseM;
+    $('slamPoseLabel').textContent=Number.isFinite(error)?`SLAM positions · RMSE ${error.toFixed(2)} m`:'SLAM positions';
+  }
   $('previousCnnNote').hidden=rightId!=='spline-cnn';
   const rightPrimary=state.method===second;
   const title=rightPrimary?primaryTitle:secondaryTitle;
@@ -726,7 +738,7 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
     }
     view.set({...display,frame:paneFrame,truth:scenario?.truth[t-1],wire:scenario?.wire[t-1],
       history:scenario?.wire.slice(0,t),observed:methodEvaluation(method)?.observed,bridges:visibleBridges(method),
-      curves:result?.curves,candidates:result?.candidates??[],mode:'geometry',xRange:[-10,display.domain[1]+10]},framesOnly);
+      curves:result?.curves,estimatedPoses:result?.estimatedPoses,candidates:result?.candidates??[],mode:'geometry',xRange:[-10,display.domain[1]+10]},framesOnly);
   }
   const previousGrid=densityMap.state?.frame?.grid, fieldGrid=fieldFrame?.grid;
   const fieldMoved=previousGrid && fieldGrid && (previousGrid.nx!==fieldGrid.nx || previousGrid.ny!==fieldGrid.ny ||
@@ -1164,7 +1176,7 @@ $('exportCsv').onclick = () => {
   const rows=[];let header;
   for (const method of Object.keys(protocol)) {
     const frames=state.frames.map(f=>({...f,candidates:f.methods[method].candidates,psptMs:f.methods[method].ms}));
-    const lines=psptSnapshotCsv(frames,state.evaluations.map(e=>e.methods[method]),{includeInterpolation:true}).replace(/^\ufeff/,'').trim().split('\r\n');
+    const lines=psptSnapshotCsv(frames,state.evaluations.map(e=>e.methods[method]),{includeInterpolation:true,includePose:protocol.guarded?.id==='spline-slam'}).replace(/^\ufeff/,'').trim().split('\r\n');
     header=lines[0].replace('pspt_ms','estimator_ms');
     const loaded = protocol[method], revision = loaded.revision ?? 'legacy-unversioned';
     rows.push(...lines.slice(1).map(line=>[loaded.id??method,loaded.threshold,csvValue(loaded.tuning?.id??loaded.training??''),line,csvValue(revision)].join(',')));
@@ -1254,7 +1266,21 @@ $('newSeed').onclick=()=>{
 };
 $('shareButton').onclick=async()=>{
   try {
-    const input=state.scenario?.input ?? settings();location.hash=`v1=${encodeURIComponent(JSON.stringify(input))}`;
+    const input={...(state.scenario?.input ?? settings())};
+    const protocol=state.scenario&&state.protocol?state.protocol:echoProtocol(input);
+    if(protocol.echoSpline){
+      // Old stored protocols predate tangent initialization and CNN residual blending.
+      input.splineInitializer=protocol.echoSpline.parameters?.initializer??'range-rate';
+      const right=protocol.guarded;
+      if(right.id==='spline-cnn-fast'){
+        input.cnnMapStride=right.mapUpdateStride??4;input.cnnResidualWeight=right.residualWeight??1;
+      }else if(right.pairSelector){
+        input.pairMapStride=right.mapUpdateStride??1;input.pairWarmupFrames=right.warmupFrames??0;
+      }else if(right.id==='spline-slam'){
+        input.slamMapStride=right.mapUpdateStride;input.slamPoseSteps=right.parameters.poseSteps;
+      }
+    }
+    location.hash=`v1=${encodeURIComponent(JSON.stringify(input))}`;
     const shared = new URL(location.href);
     const interpolation = $('showInterpolation').checked ? $('interpolationKind').value : 'off';
     shared.searchParams.set('interpolation', interpolation);

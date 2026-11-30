@@ -12,10 +12,9 @@ for(const vehicles of [3,10])for(const side of [undefined,'guarded'])
     const geometry=createSceneGeometry(settings);
     const wires=Array.from({length:snapshots},(_,i)=>generateSnapshot(settings,geometry.spans,i+1,geometry.wallModel).wire);
     const run=async stride=>{
-      const model=new EchoComparison(settings,geometry.domain,side);
+      const model=new EchoComparison({...settings,cnnMapStride:stride},geometry.domain,side);
       await model.loadModel();
-      assert.equal(model.cnnStride,4);
-      model.cnnStride=stride;
+      assert.equal(model.mapStride,stride);
       const maps=[];
       for(const wire of wires){
         const out=await (side?model.stepSide(side,wire):model.step(wire));

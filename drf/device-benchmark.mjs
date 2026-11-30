@@ -1,9 +1,9 @@
-import { experimentSettings } from './experiment-settings.mjs?v=20261119-cnn-stride4';
+import { experimentSettings } from './experiment-settings.mjs?v=20261130-common-tangent';
 import { preparePublicScenario } from './public-measure.mjs?v=20261114-wall-geometry';
-import { workerMethod } from './method-client.mjs?v=20261127-independent-field';
+import { workerMethod } from './method-client.mjs?v=20261130-common-tangent';
 import { createGrid } from './field.mjs?v=20261119-cnn-stride4';
-import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261117-map-metrics';
-import { activeRightMethods } from './right-methods.mjs?v=20261119-cnn-stride4';
+import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261130-common-tangent';
+import { activeRightMethods } from './right-methods.mjs?v=20261130-common-tangent';
 import { percentile } from './statistics.mjs';
 
 export const benchmarkMethods = ['echoSpline', ...activeRightMethods];
@@ -19,7 +19,7 @@ export function benchmarkCases(base, scope = 'current') {
   })));
 }
 export const deviceVariants = method => [
-  { id: 'cpu', computeDevice: 'cpu' }, { id: 'gpu', computeDevice: 'gpu' },
+  { id: 'cpu', computeDevice: 'cpu' }, ...(method==='spline-slam' ? [] : [{ id: 'gpu', computeDevice: 'gpu' }]),
   ...(method==='spline-cnn-fast' ? [{ id: 'neural-gpu', computeDevice: 'gpu', echoBackend: 'cpu' }] : []),
 ];
 export function benchmarkPlan(methods, repeats, warmup) {
@@ -160,7 +160,7 @@ export function expectedGpuStages(method, variant) {
 }
 const abortError = () => new DOMException('Benchmark cancelled', 'AbortError');
 function productionMethod(method, input, domain) {
-  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261130-trajectory-domain', import.meta.url), { type: 'module' });
+  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261130-common-tangent', import.meta.url), { type: 'module' });
   return workerMethod(worker, method === 'echoSpline' ? 'echoSpline' : 'guarded', input, domain);
 }
 

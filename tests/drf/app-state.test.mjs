@@ -106,7 +106,7 @@ test('old CNN URLs migrate once to the current model without changing physical o
   const {JSDOM}=await import('jsdom');
   const previous=Object.freeze({...DEFAULT_INPUT,...PAPER_SETTINGS,seed:0xffffffff,vehicles:7,snapshots:80,
     sigmaD:.7,sigmaM:9.3,deltaM:7,sigmaDGeometry:2.78,deltaD:2,rightMethod:'spline-cnn',
-    computeDevice:'cpu',echoBackend:'gpu',echoKnotM:4,echoSupportM:6});
+    computeDevice:'cpu',echoBackend:'gpu',echoKnotM:4,echoSupportM:6,splineInitializer:'range-rate',cnnResidualWeight:.4,cnnMapStride:3});
   const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),
     {url:'http://localhost/drf.html#v1='+encodeURIComponent(JSON.stringify(previous)),runScripts:'outside-only'});
   try{
@@ -1297,4 +1297,33 @@ test('initial interpolation settings honor reproducible share links', async()=>{
     assert.equal($('showInterpolation').checked,on);
   }
   window.close();
+});
+
+
+test('shared links retain the effective family settings and restore a saved range-rate comparison',async()=>{
+  const {JSDOM}=await import('jsdom');
+  const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),
+    {url:'file:///example/drf.html',runScripts:'outside-only'});
+  try{
+    const $=id=>window.document.getElementById(id),state={};
+    const scene=normalizeInput({vehicles:3,scene:'paper-upper',rightMethod:'pair-extra-trees',seed:27});
+    Object.assign(window,{$,form:$('settings'),state,PAPER_SETTINGS,normalizeInput,echoProtocol,canonicalRightMethod,
+      renderThresholdProtocol:()=>{},notice:m=>assert.fail(m)});
+    $('shareDialog').showModal=()=>{};
+    window.eval(section('function fillSettings(','function createLocalWorker('));
+    window.eval(section("$('shareButton').onclick","$('closeShare').onclick"));
+    for(const historic of [false,true]){
+      state.scenario={input:scene};state.protocol=echoProtocol(scene);
+      if(historic){
+        delete state.protocol.echoSpline.parameters.initializer;
+        delete state.protocol.guarded.mapUpdateStride;delete state.protocol.guarded.warmupFrames;
+      }
+      await $('shareButton').onclick();
+      const url=new URL($('shareLink').value),input=JSON.parse(decodeURIComponent(url.hash.slice(4)));
+      assert.equal(input.splineInitializer,historic?'range-rate':'common-tangent');
+      assert.equal(input.pairMapStride,historic?1:4);assert.equal(input.pairWarmupFrames,historic?0:15);
+      window.fillSettings(input);
+      assert.deepEqual({...window.settings()},input);
+    }
+  }finally{window.close();}
 });

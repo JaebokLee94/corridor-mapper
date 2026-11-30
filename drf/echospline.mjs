@@ -1,10 +1,13 @@
 /** EchoSpline (method 5). Fit a single-valued wall to measured bistatic ranges.
  * Inputs: successive measured snapshots (pair IDs, two positions [m], ranges [m]).
- * Output: separate polylines in metres, restricted to 8 m from inverse support.
+ * Output: separate polylines in metres, within a configured horizontal distance of contact support (default 8 m).
  * No labels, future snapshots, field pixels or trained weights enter the fit.
  * For M nonempty pair/snapshots, N horizontal samples and K spline coefficients,
  * each fit iteration scans O(MN) distances, plus echo assignment and a banded solve.
+ * The fixed-degree external tangent solves cost O(T) for T track rows; stable
+ * windows cache roots in O(T) memory. Multiple signs reuse the same roots.
  */
+import { commonTangents } from './common-tangent.mjs';
 import { extendTrajectoryDomain } from './trajectory-domain.mjs';
 import { exactMedian } from './order-statistic.mjs';
 import { minimumAssignment } from './range-assignment.mjs';
@@ -73,6 +76,56 @@ function smoothed(track,k,window=9){
     sgCache.set(key,weights);
   }
   return weights.map(row=>row.reduce((sum,w,i)=>sum+w*track[start+i].r,0));
+}
+// Evaluate the least-squares line in frame time at track[k]. At either end,
+// shift the entire odd window inside the received prefix (at most seven samples).
+function linearLength(track,k) {
+  const width=Math.min(7,track.length%2?track.length:track.length-1);
+  const center=(width-1)/2,start=clip(k-center,0,track.length-width);
+  let sum=0,moment=0;
+  for(let i=0;i<width;i++){
+    const r=track[start+i].r;
+    sum+=r;moment+=(i-center)*r;
+  }
+  return sum/width+(k-start-center)*moment/(width*(width*width-1)/12);
+}
+
+function adjacentTangents(track,j) {
+  const a=track[j-1].p,b=track[j].p,r=linearLength(track,j-1),s=linearLength(track,j);
+  const distance=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
+  const admissible=(p,v)=>v>0 && v*v-(p.b[0]-p.a[0])**2-(p.b[1]-p.a[1])**2>.01;
+  if(!admissible(a,r) || !admissible(b,s) ||
+     !(Math.abs(s-r)<.975*(distance(a.a,b.a)+distance(a.b,b.b))))return [];
+  return commonTangents(a,r,b,s);
+}
+
+// Keep candidates from both endpoints inside the measured trajectory domain.
+// Adjacent accepted pairs share a frame: keep its contact from the first pair.
+// A new frame can change endpoint smoothing, or expand bounds for older roots.
+function tangentSupports(tracks,signs,limits,sides) {
+  const valid=(point,p,sign)=>point[0]>=limits[0] && point[0]<=limits[1] &&
+    sign*point[1]>=Math.max(sign*p.a[1],sign*p.b[1])-.4;
+  for(const track of tracks){
+    if(track.length<5)continue;
+    const lastAccepted=signs.map(()=>-1);
+    for(let j=1;j<track.length;j++){
+      const row=track[j],prev=track[j-1];
+      let roots=row.tangents;
+      if(!roots){
+        roots=adjacentTangents(track,j);
+        if(track.closed || (track.length>=7 && j+3<track.length))row.tangents=roots;
+      }
+      for(let h=0;h<signs.length;h++){
+        const sign=signs[h],includePrevious=lastAccepted[h]!==j-1;
+        for(const line of roots){
+          if(!(sign*line.normal[1]>.3) || !valid(line.previous,prev.p,sign) || !valid(line.current,row.p,sign))continue;
+          if(includePrevious)sides[h].push([...line.previous,line.slope]);
+          sides[h].push([...line.current,line.slope]);
+          lastAccepted[h]=j;
+        }
+      }
+    }
+  }
 }
 function inversePoint(p,r,rate,sign,straight,referenceFit,minCos=.3,maxRate=.975){
   const {a,b,va,vb}=p,bx=b[0]-a[0],by=sign*(b[1]-a[1]),s=r*r-bx*bx-by*by;
@@ -251,7 +304,8 @@ function* fit(observations,points,sign,grid,details,stationaryCandidates){
     const selected=rows[state.slot];
     matches=Array.from({length:state.count},(_,i)=>{
       const j=selected.j[i],h=selected.h[i],at=x[j]+h*.2;
-      return {e:selected.e[i],g:geometry(selected.oi[i],j,h,state.heights),x:at,b:basis(at,knots,n,spacing)};
+      const y=state.heights[j]+Math.abs(h)*(state.heights[j+Math.sign(h)]-state.heights[j]);
+      return {e:selected.e[i],g:geometry(selected.oi[i],j,h,state.heights),x:at,y,observationIndex:selected.oi[i],b:basis(at,knots,n,spacing)};
     });
   }
   const curves=[];let run=[];
@@ -261,7 +315,9 @@ function* fit(observations,points,sign,grid,details,stationaryCandidates){
     ...(details?{fit:{sign,points,x,prior:y,heights:state.heights,near,matches}}:{})};
 }
 export class EchoSpline {
-  constructor({upper=false,spacing=2,support=8,stationaryCandidates}={}){
+  constructor({upper=false,spacing=2,support=8,stationaryCandidates,initializer='common-tangent'}={}){
+    if(!['common-tangent','range-rate'].includes(initializer))throw new RangeError('Unknown EchoSpline initializer');
+    this.initializer=initializer;
     this.upper=upper;this.referenceFit=upper;this.pairs=new Map();this.obs=[];this.tracks=[];
     this.grid={spacing,support,stationaryCandidates};this.straight=true;
   }
@@ -297,7 +353,12 @@ export class EchoSpline {
     for(const c of wire.configs){
       const key=c.i+','+c.j,rs=c.paths.map(p=>p.dHat),a=c.pHat_i,b=c.pHat_j;
       if(!this.pairs.has(key))this.pairs.set(key,{frames:[],active:[]});
-      const pair=this.pairs.get(key),frames=pair.frames,prev=frames.at(-1),p={a,b,rs,va:[0,0],vb:[0,0]};
+      const pair=this.pairs.get(key),frames=pair.frames,prev=frames.at(-1),p={t:wire.t,a,b,rs,va:[0,0],vb:[0,0]};
+      if(this.initializer==='common-tangent' && prev && wire.t!==prev.t+1){
+        // A missing pair packet also breaks the one-frame ellipse pairing.
+        for(const track of pair.active)track.closed=true;
+        pair.active=[];
+      }
       if(prev){
         for(const [pos,vel] of [['a','va'],['b','vb']]){
           p[vel]=p[pos].map((v,i)=>v-prev[pos][i]);if(Math.abs(p[vel][0]-1)>1e-9||Math.abs(p[vel][1])>1e-9)this.straight=false;
@@ -346,7 +407,8 @@ export class EchoSpline {
   *estimateMaps(details,stationaryCandidates){
     let best=null,ambiguous=false;
     const signs=this.upper?[1]:[1,-1],sides=signs.map(()=>[]);
-    for(const tr of this.tracks)if(tr.length>=5)for(let j=0;j<tr.length;j++){
+    if(this.initializer==='common-tangent')tangentSupports(this.tracks,signs,this.limits,sides);
+    else for(const tr of this.tracks)if(tr.length>=5)for(let j=0;j<tr.length;j++){
       const row=tr[j];
       // A closed track also has fixed edge windows: the following pair frame completed its last velocity.
       let roots=row.straight===this.straight?row.roots:null;

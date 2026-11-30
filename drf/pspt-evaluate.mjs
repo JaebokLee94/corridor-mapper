@@ -184,7 +184,14 @@ export function createPSPTEvaluator(scenario, grid) {
     }
     interpolation.rawMap=rawMap;
     const diagnostics = sharedDiagnostics?.diagnostics ?? diagnostic.step(frame.t);
-    if (frame.curves) return {t:frame.t,method:frame.curveMethod??'echoSpline',diagnostics,observed:observed.map(p=>[p.x,p.y]),proxy:[],
+    // Evaluate the unknown vehicle positions only; the first vehicle fixes the map origin.
+    let poseRmseM=null;
+    if(frame.estimatedPoses?.length>1){
+      const truth=scenario.truth[frame.t-1].p;
+      const squared=frame.estimatedPoses.slice(1).map(([x,y],i)=>(x-truth[i+1][0])**2+(y-truth[i+1][1])**2);
+      poseRmseM=Math.sqrt(squared.reduce((a,b)=>a+b,0)/squared.length);
+    }
+    if (frame.curves) return {...(frame.estimatedPoses?{poseRmseM}:{}),t:frame.t,method:frame.curveMethod??'echoSpline',diagnostics,observed:observed.map(p=>[p.x,p.y]),proxy:[],
       surfacePrecision,recall,f1,missing:uncovered.length,observedFraction:fraction(observed.length,gt.length),
       precision:null,offwall:null,p95:null,medianError:null,holdRate:null,firstSupportPrecision:null,
       firstSupportCount:null,firstSupportErrors:null,supportedCount:null,pendingCount:null,rejectedCount:null,
@@ -203,7 +210,7 @@ export function createPSPTEvaluator(scenario, grid) {
 }
 
 /** Numeric snapshot export. Empty precision stays blank rather than becoming 0/1. */
-export function psptSnapshotCsv(frames, evaluations, {includeInterpolation = false} = {}) {
+export function psptSnapshotCsv(frames, evaluations, {includeInterpolation = false,includePose = false} = {}) {
   const keys = ['snapshot', 'Q', 'admitted', 'rejected', 'supported', 'pending', 'contradicted',
     'center_precision', 'observed_wall_recall', 'first_support_precision', 'first_support_errors',
     'first_support_count', 'surface_f1', 'p95_m', 'offwall_fraction', 'hold_fraction', 'field_ms', 'pspt_ms'];
@@ -211,6 +218,7 @@ export function psptSnapshotCsv(frames, evaluations, {includeInterpolation = fal
     'hermite_map_recall', 'hermite_added_m', 'hermite_added_offwall_m',
     'extended_gaps','extended_map_recall','extended_added_m','extended_added_offwall_m','extended_false_bridges',
     'centre_links','centre_map_recall','centre_map_missed_samples','centre_map_length_m','centre_map_offwall_m','centre_offwall_links','raw_map_length_m','raw_map_offwall_m','raw_map_f1','linear_map_f1','hermite_map_f1','centre_map_f1','extended_map_f1','checked_centre_links','checked_centre_map_recall','checked_centre_map_missed_samples','checked_centre_map_length_m','checked_centre_map_offwall_m','checked_centre_map_f1');
+  if(includePose)keys.push('nonreference_vehicle_position_rmse_m');
   const rows = frames.map((f, k) => {
     const e = evaluations[k] ?? {};
     const row = [f.t, f.Q, f.admitted, f.rejected, e.supportedCount, e.pendingCount, e.rejectedCount,
@@ -222,6 +230,7 @@ export function psptSnapshotCsv(frames, evaluations, {includeInterpolation = fal
         b?.extended?.count, b?.extended?.recall, b?.extended?.lengthM, b?.extended?.offWallM, b?.extended?.falseBridges,
         b?.centre?.count,b?.centre?.recall,b?.centre?.missing,b?.centre?.lengthM,b?.centre?.offWallM,b?.centre?.falseBridges,b?.rawMap?.lengthM,b?.rawMap?.offWallM,b?.rawMap?.mapF1,b?.mapF1,h?.mapF1,b?.centre?.mapF1,b?.extended?.mapF1,b?.checked?.count,b?.checked?.recall,b?.checked?.missing,b?.checked?.lengthM,b?.checked?.offWallM,b?.checked?.mapF1);
     }
+    if(includePose)row.push(e.poseRmseM);
     return row;
   });
   return '\ufeff' + [keys, ...rows].map(row => row.map(v => typeof v === 'number' && !Number.isFinite(v) ? '' : v ?? '').join(',')).join('\r\n') + '\r\n';
