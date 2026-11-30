@@ -29,7 +29,7 @@ for(const vehicles of [3,5,7,10]) {
     const wires=Array.from({length:100},(_,i)=>measuredWire(vehicles,i+1));
     const original=structuredClone(wires);
     for(const [rightMethod,method] of methods) {
-      const input=experimentSettings({scene:'paper-upper',vehicles,snapshots:100,rightMethod,
+      const input=experimentSettings({scene:'paper-upper',vehicles,snapshots:100,rightMethod,pairMapStride:1,
         echoKnotM:vehicles===5?4:2,echoSupportM:vehicles===5?5:8});
       assert.deepEqual(experimentSettings(JSON.parse(JSON.stringify(input))),input);
       const options={upper:true,spacing:input.echoKnotM,support:input.echoSupportM};
@@ -131,4 +131,20 @@ test('pair selection reuses asynchronous spline screening and its device-loss re
   } finally {
     model.close();
   }
+});
+
+test('a reduced map cadence retains every selected observation and refits the last prefix',async()=>{
+  const vehicles=3,snapshots=12,base={vehicles,snapshots,scene:'paper-upper',rightMethod:'pair-extra-trees'};
+  const all=new EchoComparison({...base,pairMapStride:1},domain,'guarded');
+  const sparse=new EchoComparison({...base,pairMapStride:3,pairWarmupFrames:5},domain,'guarded');
+  await Promise.all([all.loadModel(),sparse.loadModel()]);
+  let held;
+  for(let t=1;t<=snapshots;t++){
+    const w=measuredWire(vehicles,t),expected=await all.stepSide('guarded',w),actual=await sparse.stepSide('guarded',w);
+    const refreshed=t===snapshots || t<=5 || (t-5)%3===0;
+    if(refreshed)held=expected.curves;
+    assert.deepEqual(actual.curves,held);
+    assert.equal(sparse.pairEstimator.spline.obs.length,all.pairEstimator.spline.obs.length);
+  }
+  assert.ok(held.length);all.close();sparse.close();
 });

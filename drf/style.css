@@ -185,7 +185,7 @@ body[data-state="paused"] .run-state::before { background:var(--color-baseline);
 #interpolationKind:has(option[value="checked"]:checked) { flex-basis:146px; min-width:min(100%,146px); max-width:100%; }
 body:has(#showInterpolation:not(:checked)) .legend li:has(.swatch-interpolated) { display:none; }
 .swatch-interpolated { height:0; border-top:3.5px dotted var(--color-interpolated); }
-.legend #centreLegend[hidden] { display:none; }
+.legend #centreLegend[hidden],.legend #slamPoseLegend[hidden] { display:none; }
 .swatch-centre { width:7px; height:7px; border-radius:50%; background:#009e73; }
 .swatch-supported { background:#009e73; height:4px; }
 .swatch-truth { height:0; border-top:2px dashed var(--color-truth); }

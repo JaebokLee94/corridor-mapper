@@ -1,9 +1,9 @@
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261119-cnn-stride4';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261130-common-tangent';
 import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261127-field-prefetch';
 import { createGrid } from './field.mjs?v=20261127-field-prefetch';
 import { createDisplayField } from './display-field.mjs?v=20261127-field-prefetch';
-import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261130-trajectory-domain';
-import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261117-map-metrics';
+import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261130-common-tangent';
+import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261130-common-tangent';
 
 /** Yield within the worker so pause/cancel commands run between snapshots.
  * No page acknowledgement, animation callback or parent timer is required.

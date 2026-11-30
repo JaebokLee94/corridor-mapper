@@ -14,7 +14,15 @@ A research workbench for seeing how measurements become surface hypotheses, and 
 
 </div>
 
-**Active comparison:** EchoSpline is the left estimator. Choose EchoSpline-CNN (Rugged Wall Recovery), EchoSpline + GBDT, GAT + GPR, WM-P or EchoArc-CNN in the right map heading. WM-P with extended centre spline interpolation is the default. A change after a completed run recomputes the same seed and settings. Learned estimators use frozen upper-wall checkpoints and only the measured prefix. EchoSpline-CNN combines 3-, 5- and 9-frame reflection candidates with measured-range likelihoods around a GBDT anchor. Its latest training uses 4,736 independent walls, including 128 walls with matched 3- and 10-vehicle inputs; model and decoder selection use separate validation walls. Range features use CPU WASM to preserve the input quantization used in training. CNN convolutions use WebGPU, with CPU WASM fallback if unavailable or lost. The other learned checkpoints retain their original three-vehicle training.
+**Active comparison:** EchoSpline is the left estimator. The right map offers WM-P (default), GAT + GPR, EchoSpline-GBDT, EchoSpline-CNN for rugged walls, three pair-selection policies for lower computation time, and EchoSpline-SLAM for unknown vehicle starts. Each run reuses the same measured sequence. SLAM uses only individual displacements, reflected ranges and a common axis. Vehicle 1 fixes the display origin. Crosses show the estimated positions. The displayed position RMSE evaluates vehicles 2 onward. The other methods use measured absolute positions. The current CNN uses its frozen 23-channel checkpoint with the common-tangent physics fit and additional multiscale reflection evidence.
+
+| Specialised method | Online map update |
+| --- | --- |
+| EchoSpline-CNN, rugged walls | Adds half of the learned height residual to the physics fit. Refreshes at snapshots 1, 5, 9 and every fourth snapshot thereafter. |
+| EchoSpline-ExtraTrees, reduced computation | Selects up to ten pairs every ten snapshots. Updates every snapshot through 15, then at 19, 23 and every fourth snapshot thereafter. Each arrival updates the selected tracks. |
+| EchoSpline-SLAM, unknown starts | Attempts the initial map at snapshot 5, then every eight snapshots. Allows up to two accepted position refinements per update. Requires displacements along common axes. |
+
+All three refresh on the final snapshot when enough data is available. Shared links retain the initializer and selected family settings. Exported JSON includes the estimator protocol, supported curves, and SLAM positions. The comparison CSV includes unknown-vehicle position RMSE for SLAM runs. Ridge and GBDT pair selectors still update each snapshot.
 
 Default measurement noise (local and shared): position SD **0 m** (implementing the negligible localization noise assumed by Jung et al., §II-C) and echo-range SD **0.40 m** (wall reconstruction in §VI-A). The default range-noise sweep uses 0.40, 0.70 and 1.00 m. Explicit values in replay links and exports retain their original meaning. Published thresholds below were selected under their documented noise conditions.
 
@@ -51,7 +59,7 @@ A single range defines an ellipse. Multiple measurements accumulate a **Direct R
 | Controls | Knot spacing (2 or 4 m), support reach (1–12 m) | Fleet-specific operating point, optional gap interpolation |
 | Scope | One smooth wall per map; the paper preset uses the upper solution. Other scenes test both signs. | Multiple supported fragments can coexist. |
 
-Each snapshot uses its measured prefix. EchoSpline fits over the horizontal extent of vehicle positions measured so far, with a 5 m margin at each end. GAT + GPR uses the same outer bounds and queries only the part covered by its clustered predictions. EchoSpline needs five linked measurements to estimate a track and at least five reflection candidates on the same wall side to initialise a spline. Its spline is the native map; the sidebar interpolation toggle applies to WM-P only. An unresolved mirrored solution or insufficient support can give an empty map.
+Each snapshot uses its measured prefix. EchoSpline fits over the horizontal extent of vehicle positions measured so far, with a 5 m margin at each end. GAT + GPR uses the same outer bounds and queries only the part covered by its clustered predictions. EchoSpline needs five linked measurements to estimate a track and at least five reflection candidates on the same wall side to initialise a spline. Path lengths are locally smoothed over at most seven observations with a linear fit. Common external tangents to consecutive ellipses supply the contact points and slopes for initialisation. Its spline is the native map; the sidebar interpolation toggle applies to WM-P only. An unresolved mirrored solution or insufficient support can give an empty map.
 
 ### Historical WM-F calibration
 

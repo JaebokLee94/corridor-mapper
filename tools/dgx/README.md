@@ -44,3 +44,15 @@ ECHOMAP_DGX_ESTIMATOR=h200 node tools/dgx/batch.mjs < settings.jsonl > results.j
 ```
 
 The flag selects the EchoSpline wall estimator independently of measurement generation. Each prefix uses only the observations received by that step. The H200 marks possible extrema of the two-leg path on the current spline grid in FP64. The JavaScript estimator checks those grid positions, matches ranges, fits the spline and tests upper/lower ambiguity using its usual rules. The batch result records the backend in `timing.echoSplineBackend`. The default is `cpu`; a requested H200 run reports a missing add-on or device as an error. Measure both options on the chosen fleet and run length because small prefixes incur transfer overhead.
+
+## Archived unknown-start SLAM on H200
+
+`archived-slam.py` reads measured JSONL records. Each record contains relative odometry `u[T,V,2]`, cumulative integer `offset[T*L+1]`, and a flat array of positive bistatic echo path lengths `echo[N]`, all distances in metres. It supports the archived 3- and 10-vehicle configurations. Each frame has `L=V*(V-1)/2` pairs, ordered (0,1), (0,2), …, (V−2,V−1). Offsets start at zero and end at N. Supply positive measured `direct[T,L]` for the direct-plus-echo solver or omit it for echo-only operation. Each line is a self-contained prefix with one terminal estimate. The coordinate frame uses common heading axes and the first vehicle as the origin. Relative odometry is treated as exact.
+
+Run this on the DGX using the private 11/25 `new-slam` archive. Keep its original sibling directories (`paired` or `echospline-flow-fleets-20261124`, and `cave-h200-mh-20261120`, including the archived solver's provenance sample). Python needs NumPy and CuPy for CUDA. Build `tools/dgx/stationary.node` as above. Node handles track association, common tangents and part of the spline fit on the CPU. The archived pose and wall updates and the distance-extrema scan use the H200. The archived `learned` arm also requires its private frozen `model.npz`.
+
+```sh
+python tools/dgx/archived-slam.py --archive "$SLAM_ARCHIVE" --arm pruned --node "$NODE_BIN" < measured.jsonl > maps.jsonl
+```
+
+Choose `full` for the original 17 hypotheses, `pruned` to retain four after the first 24 frames, or `learned` for the pruned solver and trained terminal wall decoder. Each solver supplies its inferred starts to EchoSpline. On the archived 501-column 0–100 m grid, both maps must support a column for the common-tangent fit to replace its height. Each output record gives `q` (inferred starting offsets), `lastPoses`, `x`, `wall` (unsupported columns are null), `updatedColumns`, `cudaCalls` and `status`. Prefixes too short to initialize return `insufficient-observations`. The range interval, slope model and odometry assumptions come from the archived experiment.

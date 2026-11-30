@@ -14,7 +14,7 @@ test('final maps equal the last causal outputs for every right-hand method', asy
   const geometry=createSceneGeometry(settings), domain=geometry.domain;
   const wires=Array.from({length:16},(_,i)=>generateSnapshot(settings,geometry.spans,i+1,geometry.wallModel).wire);
   const aliasMaps=new Map();
-  for(const [rightMethod,echoKnotM] of [['spline-cnn',2],['spline-cnn',4],['spline-cnn-fast',2],['spline-cnn-fast',4],['gbdt',2],['gbdt',4],['gat',2],['arc',2],['wmp',2]]){
+  for(const [rightMethod,echoKnotM] of [['spline-cnn',2],['spline-cnn',4],['spline-cnn-fast',2],['spline-cnn-fast',4],['gbdt',2],['gbdt',4],['gat',2],['arc',2],['wmp',2],['spline-slam',2]]){
     const input={...settings,rightMethod,echoKnotM};
     const live=new EchoComparison(input,domain);
     await live.loadModel();
@@ -46,7 +46,7 @@ test('final maps equal the last causal outputs for every right-hand method', asy
 });
 
 for(const rightMethod of ['spline-cnn','spline-cnn-fast'])test(`${rightMethod} mirrors wall heights when the measured fit selects the lower wall`,async()=>{
-  const input=experimentSettings({scene:'paper-upper',vehicles:3,snapshots:16,seed:3296639392,rightMethod});
+  const input=experimentSettings({scene:'paper-upper',vehicles:3,snapshots:16,seed:3296639392,rightMethod,cnnResidualWeight:1});
   const scene=createSceneGeometry(input),model=new EchoComparison(input,scene.domain,'guarded');
   const wires=Array.from({length:16},(_,i)=>generateSnapshot(input,scene.spans,i+1,scene.wallModel).wire);
   await model.loadModel();
@@ -65,6 +65,12 @@ for(const rightMethod of ['spline-cnn','spline-cnn-fast'])test(`${rightMethod} m
   const lower=(await mirrored.correctedMap({fit:{...fit,sign:-1,heights:fit.heights.map(y=>-y),prior:fit.prior.map(y=>-y),
     points:fit.points.map(([x,y,s])=>[x,-y,-s]),matches:fit.matches.map(m=>({...m,g:-m.g}))}},wires[0].configs.length)).curves;
   assert.deepEqual(lower,upper.map(line=>line.map(mirror)));
+  // Each returned x keeps exactly its measured support when interpolating heights.
+  model.protocol.guarded.residualWeight=.5;
+  const half=(await model.correctedMap({fit},wires[0].configs.length)).curves;
+  assert.deepEqual(half,upper.map(line=>line.map(([x,y])=>{
+    const h=fit.heights[Math.round((x-fit.x[0])/.2)];return [x,h+.5*(y-h)];
+  })));
   model.close();mirrored.close();
 });
 
@@ -73,7 +79,7 @@ test('the archived teacher retains its independent H200 separated-peak reference
     sigmaP:0,sigmaD:.4,sigmaM:10.6,deltaM:16,sigmaDGeometry:2.77,deltaD:2,roughness:0,lambda0:0,
     cellStep:.02,resolution:.6,specular:true,grid:150,band:4,perimeter:'exact'});
   const scene=await generateScenario(input);
-  const spline=new EchoSpline({upper:true});
+  const spline=new EchoSpline({upper:true,initializer:'range-rate'});
   for(const wire of scene.wire)spline.observe(wire);
   useHistoricalReferenceGrid(spline,[0,100]);
   const {fit}=spline.estimate(true),links=scene.wire.at(-1).configs.length;

@@ -34,8 +34,8 @@ test('the map heading owns the ordered selector; its form still saves/defaults t
   assert.equal(select.closest('#baselinePane h3')?.contains(select),true);
   assert.equal(doc.querySelector('#experimentSidebar').contains(select),false);
   assert.equal(select.form,doc.querySelector('#settings'));
-  assert.deepEqual(Object.keys(rightMethods),['gat','wmp','gbdt','spline-cnn','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees','arc']);
-  assert.deepEqual(Array.from(select.options).filter(o=>!o.hidden).map(o=>o.value),['gat','wmp','gbdt','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees']);
+  assert.deepEqual(Object.keys(rightMethods),['gat','wmp','gbdt','spline-cnn','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees','spline-slam','arc']);
+  assert.deepEqual(Array.from(select.options).filter(o=>!o.hidden).map(o=>o.value),['gat','wmp','gbdt','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees','spline-slam']);
   assert.deepEqual(activeRightMethods,Object.keys(rightMethods).filter(id=>id!=='spline-cnn'));
   assert.equal(rightMethods['spline-cnn'].name,'이전 EchoSpline-CNN');
   assert.equal(rightMethods['spline-cnn'].deprecated,true);
@@ -63,7 +63,7 @@ test('frozen learned methods reproduce independent Python estimates on the refer
   const references={gat:[1200,600,29.14453771,24.46586186,.001],arc:[16,8,7,35.52304860,.001],gbdt:[246,123,24.6,28.80830231,.001]};
   let left;
   for(const [id,[length,index,x,y,tolerance]] of Object.entries(references)){
-    const model=new EchoComparison({...input,rightMethod:id},g.domain);
+    const model=new EchoComparison({...input,rightMethod:id,splineInitializer:'range-rate'},g.domain);
     await model.loadModel();
     for(const wire of ws){model.spline.observe(wire);model.model?.observe(wire);}
     useHistoricalReferenceGrid(model.spline,[0,100]);
@@ -96,4 +96,18 @@ test('current CNN and its saved alias share the fixed anchor while historical pr
   assert.equal(echoProtocol({rightMethod:'spline-cnn'}).guarded.name,'이전 EchoSpline-CNN');
   const defaults=new EchoComparison({vehicles:3},[0,100,-20,50]);
   assert.equal(defaults.id,'wmp');defaults.close();
+});
+
+
+test('family defaults and explicit historical overrides are preserved in the recorded protocol',()=>{
+  const family=(rightMethod,extra={})=>echoProtocol(experimentSettings({rightMethod,...extra})).guarded;
+  const rugged=family('spline-cnn-fast'),fast=family('pair-extra-trees'),slam=family('spline-slam');
+  assert.deepEqual([rugged.mapUpdateStride,rugged.residualWeight],[4,.5]);
+  assert.deepEqual([fast.warmupFrames,fast.mapUpdateStride],[15,4]);
+  assert.deepEqual([slam.mapUpdateStride,slam.parameters.poseSteps],[8,2]);
+  for(const id of ['pair-ridge','pair-gbdt'])assert.equal(family(id).mapUpdateStride,1);
+  const input=experimentSettings({rightMethod:'pair-extra-trees',splineInitializer:'range-rate',pairMapStride:1,pairWarmupFrames:0});
+  assert.deepEqual(experimentSettings(JSON.parse(JSON.stringify(input))),input);
+  assert.equal(echoProtocol(input).echoSpline.parameters.initializer,'range-rate');
+  assert.equal(echoProtocol(input).guarded.mapUpdateStride,1);
 });

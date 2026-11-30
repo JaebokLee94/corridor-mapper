@@ -1,4 +1,4 @@
-import { rightMethods } from './right-methods.mjs?v=20261119-cnn-stride4';
+import { rightMethods } from './right-methods.mjs?v=20261130-common-tangent';
 import {confirmedExtensions} from './checked-centre.mjs?v=20261112-chain-tips';
 import { centreSpline } from './centre-spline.mjs';
 import { centreMetricNames, interpolationResult, interpolationPair } from './interpolation-panel.mjs?v=20261118-device-selection-final';
@@ -391,6 +391,11 @@ export class DrfMap {
         ctx.lineWidth=1;ctx.strokeStyle=line;ctx.stroke();
         ctx.textAlign="center";ctx.fillStyle=ink;ctx.fillText(text,lx,ly);
       }
+    }
+    if(geometry && layers.showVehicles)for(const p of this.state.estimatedPoses??[]){
+      const [x,y]=screen(p);
+      ctx.beginPath();ctx.moveTo(x-6,y);ctx.lineTo(x+6,y);ctx.moveTo(x,y-6);ctx.lineTo(x,y+6);
+      ctx.lineWidth=5;ctx.strokeStyle=background;ctx.stroke();ctx.lineWidth=2;ctx.strokeStyle=ink;ctx.stroke();
     }
     // Paint every casing first so overlapping patch casings cannot erase green
     // support. Flat caps preserve endpoint gaps instead of extending each line.
