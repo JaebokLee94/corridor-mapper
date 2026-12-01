@@ -18,6 +18,23 @@ test('multi-echo fit recovers a flat reflector from exact image-source distances
   const blind=new EchoSpline();for(let t=1;t<=20;t++)blind.observe(flat(t,8,false));
   assert.deepEqual(blind.estimate().curves,[]);assert.equal(blind.estimate().ambiguous,true);
 });
+test('initial spline reproduces a constant height and declines an underdetermined fit',()=>{
+  let initial;
+  const method=new EchoSpline({upper:true,stationaryCandidates:()=>heights=>{
+    initial??=heights;return null;
+  }});
+  for(let t=1;t<=12;t++)method.observe(flat(t,8));
+  method.estimate();
+  // B-splines reproduce constants, and a constant coefficient vector has zero second differences.
+  assert.ok(initial.every(y=>Math.abs(y-8)<1e-11));
+
+  // Repeating one basis row cannot constrain the slope in the penalty's affine null space.
+  method.grid.B=method.grid.B.map(()=>method.grid.B[0]);
+  const rejected=method.estimate(true);
+  assert.deepEqual(rejected.curves,[]);
+  assert.equal(rejected.matchedEchoes,0);
+  assert.equal(rejected.fit,undefined);
+});
 test('support reach changes output extent; input and parameter validation preserve reproducibility',()=>{
   const lengths=[1,8].map(support=>{const method=new EchoSpline({upper:true,spacing:4,support});
     for(let t=1;t<=10;t++)method.observe(flat(t,8));return method.estimate().curves.flat().length;});

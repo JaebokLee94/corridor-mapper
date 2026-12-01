@@ -33,17 +33,19 @@ function match(a,b) {
   return out;
 }
 
-// Positive definite matrix in lower-band storage. Cholesky factor and solves.
+// Cholesky solve for a positive definite matrix in lower-band storage.
+// Return null if the factorization or solution is not finite and usable.
 function solve(mat,rhs,n,bw=4){
   const l=mat.slice(),x=rhs.slice();
   for(let i=0;i<n;i++)for(let j=Math.max(0,i-bw+1);j<=i;j++){
     let s=l[i*bw+i-j];
     for(let k=Math.max(0,i-bw+1);k<j;k++)s-=l[i*bw+i-k]*l[j*bw+j-k];
+    if(i===j && (!(s>0) || !Number.isFinite(s)))return null;
     l[i*bw+i-j]=i===j?Math.sqrt(s):s/l[j*bw];
   }
   for(let i=0;i<n;i++){for(let k=1;k<bw&&k<=i;k++)x[i]-=l[i*bw+k]*x[i-k];x[i]/=l[i*bw];}
   for(let i=n-1;i>=0;i--){for(let k=1;k<bw&&i+k<n;k++)x[i]-=l[(i+k)*bw+k]*x[i+k];x[i]/=l[i*bw];}
-  return x;
+  return x.every(Number.isFinite)?x:null;
 }
 function outer(h,idx,w,scale){
   for(let i=0;i<w.length;i++)for(let j=0;j<=i;j++)h[(idx+i)*4+i-j]+=scale*w[i]*w[j];
@@ -72,7 +74,11 @@ function smoothed(track,k,window=9){
   if(!weights){
     const h=zeros(9);
     for(let i=0;i<w;i++){const t=i-at,a=[1,t,t*t];for(let j=0;j<3;j++)for(let l=0;l<=j;l++)h[j*3+j-l]+=a[j]*a[l];}
-    weights=[[1,0,0],[0,1,0]].map(rhs=>{const c=solve(h,rhs,3,3);return Array.from({length:w},(_,i)=>c[0]+(i-at)*(c[1]+(i-at)*c[2]));});
+    weights=[[1,0,0],[0,1,0]].map(rhs=>{
+      const c=solve(h,rhs,3,3);
+      if(!c)throw new Error('Invalid fixed quadratic regression stencil');
+      return Array.from({length:w},(_,i)=>c[0]+(i-at)*(c[1]+(i-at)*c[2]));
+    });
     sgCache.set(key,weights);
   }
   return weights.map(row=>row.reduce((sum,w,i)=>sum+w*track[start+i].r,0));
@@ -182,9 +188,11 @@ function* fit(observations,points,sign,grid,details,stationaryCandidates){
     for(let k=0;k<4;k++)rhs[idx+k]+=w[k]*weight*y[j];
   }
   const reg=zeros(4*n),nr=observations.reduce((s,o)=>s+o.rs.length,0),strength=.2*Math.max(nr/300,1);
-  for(let j=0;j<n;j++){prior[j*4]+=1e-8;reg[j*4]=strength;}
+  for(let j=0;j<n;j++)reg[j*4]=strength;
   for(let j=0;j<n-2;j++){outer(prior,j,[1,-2,1],.1);outer(reg,j,[1,-2,1],strength*.5);}
-  const pin=solve(prior,rhs,n);let coef=pin;
+  const pin=solve(prior,rhs,n);
+  if(!pin)return null;
+  let coef=pin;
   const hitGrid=new Int32Array(x.length),hitOffset=zeros(x.length),hitRange=zeros(x.length),order=[];
   const usedHit=new Uint8Array(x.length),usedEcho=new Uint8Array(observations.reduce((m,o)=>Math.max(m,o.rs.length),0));
   const unmatchedLoss=Math.sqrt(37)-1;
@@ -287,7 +295,9 @@ function* fit(observations,points,sign,grid,details,stationaryCandidates){
       const weight=selected.weight[m];outer(H,idx,w,weight*g*g);
       for(let k=0;k<4;k++)h[idx+k]-=weight*g*w[k]*e;
     }
-    const delta=solve(H,h,n);let accepted=false,move=0;
+    const delta=solve(H,h,n);
+    if(!delta)return null;
+    let accepted=false,move=0;
     const steps=[1,.5,.25,.125];
     const trial=step=>coef.map((v,j)=>pin[j]+clip(v+step*delta[j]-pin[j],-2,2));
     const proposals=candidates?.batch?steps.map(trial):null;
@@ -427,6 +437,7 @@ export class EchoSpline {
       const sign=signs[i],pts=sides[i];
       if(pts.length<5)continue;
       const candidate=yield* fit(this.obs,pts,sign,this.grid,details,stationaryCandidates);
+      if(!candidate)continue;
       if(!best||candidate.cost<best.cost-1e-10){best=candidate;ambiguous=false;}
       else if(Math.abs(candidate.cost-best.cost)<=1e-10)ambiguous=true;
     }
