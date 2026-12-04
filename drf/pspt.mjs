@@ -31,7 +31,7 @@ const CHI2_001 = Object.freeze([10.827566170662733, 13.815510557964274, 16.26623
   26.124481558376143, 27.87716487125657, 29.588298445074418, 31.264133620239992,
   32.90949040736022, 34.52817897487089, 36.123273680398135, 37.69729821835383,
   39.25235479076847, 40.79021670690252, 42.31239633167997]);
-const SNAP_KEYS = new Set(["t", "configs", "slamAnchorStart", "slamDirectRanges"]), CONFIG_KEYS = new Set(["i", "j", "pHat_i", "pHat_j", "Sigma_i", "Sigma_j", "paths"]),
+const SNAP_KEYS = new Set(["t", "configs", "slamAnchorStart", "slamDirectRanges", "slamKnownStarts"]), CONFIG_KEYS = new Set(["i", "j", "pHat_i", "pHat_j", "Sigma_i", "Sigma_j", "paths"]),
   PATH_KEYS = new Set(["dHat", "sigmaD"]), OPTION_KEYS = new Set(Object.keys(DEFAULTS)),
   PREPARE_KEYS = new Set(["clustering"]);
 const DIRECT_RANGE_KEYS = new Set(["i", "j", "dHat", "sigmaD"]);
@@ -81,14 +81,21 @@ export function validateMeasuredSnapshot(snapshot, vehicles = new Map(), slamMod
     }
   }
   if (vehicles.size < 2 || vehicles.size > 20) throw new RangeError("PSPT supports 2 through 20 measured vehicles");
-  if (slamMode === 'spline-slam' || slamMode === 'spline-slam-range') {
+  if (slamMode === 'spline-slam' && Object.hasOwn(snapshot, 'slamKnownStarts')) {
+    const starts = snapshot.slamKnownStarts;
+    if (wire.t !== 1 || !Array.isArray(starts) || starts.length !== vehicles.size ||
+        Array.from(starts).some(p => !Array.isArray(p) || p.length !== 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1])))
+      throw new RangeError('Expected one surveyed start per vehicle at snapshot 1');
+    wire.slamKnownStarts = starts.map(p => p.slice());
+  }
+  if (slamMode === 'spline-slam-range') {
     if (Object.hasOwn(snapshot, 'slamAnchorStart')) {
       const anchor = snapshot.slamAnchorStart;
       if (wire.t !== 1 || !Array.isArray(anchor) || anchor.length !== 2 || !anchor.every(Number.isFinite))
         throw new RangeError('V1 requires one finite surveyed start at snapshot 1');
       wire.slamAnchorStart = anchor.slice();
     }
-    if (slamMode === 'spline-slam-range' && Object.hasOwn(snapshot, 'slamDirectRanges')) {
+    if (Object.hasOwn(snapshot, 'slamDirectRanges')) {
       if (!Array.isArray(snapshot.slamDirectRanges)) throw new TypeError('Expected direct vehicle ranges');
       const seen = new Set();
       wire.slamDirectRanges = snapshot.slamDirectRanges.map(reading => {

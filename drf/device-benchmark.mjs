@@ -1,9 +1,10 @@
-import { experimentSettings } from './experiment-settings.mjs?v=20261204-paired-route';
-import { preparePublicScenario } from './public-measure.mjs?v=20261204-paired-route';
-import { workerMethod } from './method-client.mjs?v=20261130-common-tangent';
+import {measureSlamWire,receiverWire} from './slam-measurements.mjs?v=20261204-surveyed-fleet';
+import { experimentSettings } from './experiment-settings.mjs?v=20261204-surveyed-fleet';
+import { preparePublicScenario } from './public-measure.mjs?v=20261204-surveyed-fleet';
+import { workerMethod } from './method-client.mjs?v=20261204-surveyed-fleet';
 import { createGrid } from './field.mjs?v=20261119-cnn-stride4';
-import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261204-wall-x-range';
-import { activeRightMethods, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261204-paired-route';
+import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261204-surveyed-fleet';
+import { activeRightMethods, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261204-surveyed-fleet';
 import { percentile } from './statistics.mjs';
 
 export const benchmarkMethods = ['echoSpline', ...activeRightMethods];
@@ -160,7 +161,7 @@ export function expectedGpuStages(method, variant) {
 }
 const abortError = () => new DOMException('Benchmark cancelled', 'AbortError');
 function productionMethod(method, input, domain) {
-  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261204-paired-route', import.meta.url), { type: 'module' });
+  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261204-surveyed-fleet', import.meta.url), { type: 'module' });
   return workerMethod(worker, method === 'echoSpline' ? 'echoSpline' : 'guarded', input, domain);
 }
 
@@ -234,7 +235,8 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
         run.unavailable = true;
         throw new Error('GPU stage unavailable: ' + expected.filter(stage => !run.initialized?.[stage]).join(', ') + (run.initialized?.fallbackReason ? '; ' + run.initialized.fallbackReason : ''));
       }
-      for (const snapshot of scene.wire) {
+      for (const recorded of scene.wire) {
+        const snapshot=receiverWire(recorded,job.method);
         check(); if (hidden) throw new Error('Page became hidden');
         const requestStart = performance.now(), result = await active.step(snapshot), requestMs = performance.now() - requestStart;
         check(); if (hidden) throw new Error('Page became hidden');
@@ -300,8 +302,13 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
         await waitVisible(); emit({ phase: 'preparing', message: condition.id + ' · preparing one frozen measurement sequence' });
         const measurementInput = experimentSettings({ ...condition.input, rightMethod: measurementMethod });
         const measuredCondition = { ...condition, input: measurementInput };
-        const scene = await prepare(measurementInput, (t, total) => { check(); emit({ phase: 'preparing', message: condition.id + ' · measurements ' + t + '/' + total }); });
+        let scene = await prepare(measurementInput, (t, total) => { check(); emit({ phase: 'preparing', message: condition.id + ' · measurements ' + t + '/' + total }); });
         check();
+        if(measurementMethod==='spline-slam-range' && methods.includes('spline-slam')){
+          const wire=scene.wire.slice(),survey=measureSlamWire(wire[0],scene.truth[0].p,measurementInput,'spline-slam');
+          wire[0]={...wire[0],slamKnownStarts:survey.slamKnownStarts};
+          scene={...scene,wire};
+        }
         record.cases.push({ ...measuredCondition, measurementMethod, domain: scene.domain, measurementBackend: scene.measurementBackend ?? 'browser',
           wireSha256: await sha(scene.wire), wires: scene.wire, wallGeneration: scene.wallGeneration,
           evaluationTruth: { role: 'evaluation only', wallModel: scene.wallModel, walls: scene.walls, truth: scene.truth } });

@@ -15,7 +15,7 @@ function fixture({gpuOffset = 0, gpuActive = true, neural = false} = {}) {
     const gpu = input.computeDevice === 'gpu', device = {requested:input.computeDevice,splineGpu:gpu&&gpuActive&&input.echoBackend!=='cpu',neuralGpu:gpu&&gpuActive&&neural,densityGpu:false}, row = { method, input, prefixes:[] }; calls.push(row);
     let closed = false;
     return {ready:Promise.resolve(device), async step(wire) {
-      row.prefixes.push(wire.t);
+      row.prefixes.push(wire.t);(row.sensors??=[]).push(Object.keys(wire).sort());
       return {device,ms:gpu?2:4,candidates:[],curves:[[[0,gpu?gpuOffset:0],[1,1]]],backend:gpu&&gpuActive?'WebGPU + CPU':'CPU',gpuCalls:gpu&&gpuActive?wire.t:0};
     },close(){if(!closed){live--;closed=true;}}};
   }};
@@ -49,7 +49,7 @@ test('current CNN includes all three device variants and rotates their measured 
   assert.deepEqual(plan.filter(p=>p.round===2).map(p=>p.variant.id),['neural-gpu','cpu','gpu']);
 });
 
-test('benchmark shares the strongest requested SLAM sensor set and dispatches each CPU method independently',async()=>{
+test('benchmark shares physical measurements but passes each SLAM worker only its requested survey',async()=>{
   assert.throws(()=>benchmarkPlan(['gbdt'],1,false),/supported methods/);
   assert.ok(benchmarkMethods.includes('pair-gbdt'));
   for(const [methods,expected] of [
@@ -60,9 +60,20 @@ test('benchmark shares the strongest requested SLAM sensor set and dispatches ea
     const f=fixture(),preparations=[];
     const cases=benchmarkCases({...base,rightMethod:'wmp'});
     const record=await startDeviceBenchmark({cases,methods,repeats:1,warmup:false,
-      prepare:async input=>{preparations.push(input.rightMethod);return scene;},
+      prepare:async input=>{
+        preparations.push(input.rightMethod);
+        const p=[[0,0],[1,2],[3,4]],ranged=input.rightMethod==='spline-slam-range';
+        const wire=scene.wire.map((w,k)=>({...w,...(ranged?{slamDirectRanges:[]}:{}),
+          ...(k===0?(ranged?{slamAnchorStart:p[0]}:{slamKnownStarts:p}):{})}));
+        return {...scene,truth:[{p}],wire};
+      },
       makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
     assert.equal(record.status,'complete');
+    for(const call of f.calls){
+      const fields=call.method==='spline-slam'?['configs','slamKnownStarts','t']:['configs','slamAnchorStart','slamDirectRanges','t'];
+      assert.deepEqual(call.sensors[0],fields);
+      assert.deepEqual(call.sensors[1],call.method==='spline-slam'?['configs','t']:['configs','slamDirectRanges','t']);
+    }
     assert.deepEqual(preparations,[expected]);
     assert.equal(record.cases[0].input.trajectory,'slam-curved');
     assert.deepEqual(f.calls.map(call=>[call.input.rightMethod,call.input.computeDevice]),methods.map(id=>[id,'cpu']));

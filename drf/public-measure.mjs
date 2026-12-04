@@ -1,11 +1,10 @@
-import {withSlamMeasurements} from './slam-measurements.mjs';
-import {normalizeInput,measureTruthSnapshot} from './scenario.mjs?v=20261204-paired-route';
-import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261204-paired-route';
+import {normalizeInput,measureTruthSnapshot} from './scenario.mjs?v=20261204-surveyed-fleet';
+import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261204-surveyed-fleet';
 
 const publicOrigin='https://jaeboklee94.github.io', endpoint='https://echomap-measure.umkuku-auth.workers.dev/v1/physical';
 // Keep cached physical paths and online inference separate. Public clients apply the same seeded noise locally.
 export async function fetchPublicScene(rawInput,progress,fetchBlock=fetch){
- const input=normalizeInput(rawInput);
+ const input=normalizeInput(rawInput),measuredInput=rawInput?.rightMethod?{...input,rightMethod:rawInput.rightMethod}:input;
  const before=performance.now(),truth=[],wire=[];let geometry;
  for(let start=1;start<=input.snapshots;start+=12){
    const end=Math.min(start+11,input.snapshots);
@@ -18,11 +17,11 @@ export async function fetchPublicScene(rawInput,progress,fetchBlock=fetch){
      if(trajectory && geometry.wallGeneration?.trajectory!==trajectory)throw Error('H200 does not support the requested trajectory');}
    for(const [k,frame] of raw.frames.entries()){
      if(frame.t!==start+k)throw Error('H200 snapshot out of order');
-     const measured=measureTruthSnapshot(input,frame);truth.push(measured.truth);wire.push(measured.wire);
+     const measured=measureTruthSnapshot(measuredInput,frame);truth.push(measured.truth);wire.push(measured.wire);
    }
    progress(end,input.snapshots);
  }
- return withSlamMeasurements({input,...geometry,truth,wire,simulatorMs:performance.now()-before,measurementBackend:'public-dgx-cuda'},rawInput?.rightMethod);
+ return {input,...geometry,truth,wire,simulatorMs:performance.now()-before,measurementBackend:'public-dgx-cuda'};
 }
 export async function preparePublicScenario(raw,progress=()=>{},options={}){
  const input=normalizeInput(raw);

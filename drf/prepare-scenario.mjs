@@ -1,6 +1,5 @@
-import { withSlamMeasurements } from './slam-measurements.mjs';
-import { normalizeInput, createSceneGeometry, generateTruthSnapshot, measureTruthSnapshot, generateSnapshot } from './scenario.mjs?v=20261204-paired-route';
-import { getTruthBundle } from './truth-cache.mjs?v=20261204-paired-route';
+import { normalizeInput, createSceneGeometry, generateTruthSnapshot, measureTruthSnapshot, generateSnapshot } from './scenario.mjs?v=20261204-surveyed-fleet';
+import { getTruthBundle } from './truth-cache.mjs?v=20261204-surveyed-fleet';
 
 const eligible = input => input.seed >= 1 && input.seed <= 10 && input.vehicles <= 10;
 /** Read existing raw paths only. A miss must never generate paths, add noise or
@@ -33,10 +32,10 @@ function yieldGeneration() {
  * Input: normalized settings. Output: unchanged geometry/truth/wire contract.
  * Work and memory are unchanged; generateSnapshot owns all numerical operations.
  */
-async function prepareUncached(input, progress, yieldTask, onMeasured) {
+async function prepareUncached(input, measuredInput, progress, yieldTask, onMeasured) {
   const started = performance.now(), geometry = createSceneGeometry(input), truth = [], wire = [];
   for (let t = 1; t <= input.snapshots; t++) {
-    const result = generateSnapshot(input, geometry.spans, t, geometry.wallModel);
+    const result = generateSnapshot(measuredInput, geometry.spans, t, geometry.wallModel);
     truth.push(result.truth); wire.push(result.wire); progress(t, input.snapshots);
     onMeasured?.(wire, geometry.domain);
     await yieldTask();
@@ -67,10 +66,11 @@ export async function buildTruthBundle(raw, progress = () => {}) {
 export function createScenarioPreparer({ cache = { getTruthBundle }, yieldTask = yieldGeneration } = {}) {
   return async function prepare(raw, progress = () => {}, { onCache = () => {}, onPhase = () => {}, onMeasured } = {}) {
     const started = performance.now(), input = normalizeInput(raw);
+    const measuredInput = raw?.rightMethod ? {...input,rightMethod:raw.rightMethod} : input;
     if (!eligible(input)) {
       onPhase('generating');
       onCache({ source: 'uncached', vehicles: input.vehicles, snapshots: input.snapshots });
-      return withSlamMeasurements(await prepareUncached(input, progress, yieldTask, onMeasured), raw?.rightMethod);
+      return prepareUncached(input, measuredInput, progress, yieldTask, onMeasured);
     }
     let latest = 0;
     const report = t => { latest = Math.max(latest, t); progress(latest, input.snapshots); };
@@ -85,12 +85,12 @@ export function createScenarioPreparer({ cache = { getTruthBundle }, yieldTask =
     for (let t = 1; t <= input.snapshots; t++) {
       // Also checks cancellation after an asynchronous disk/network cache read.
       report(t);
-      const measured = measureTruthSnapshot(input, bundle.truth[t - 1]);
+      const measured = measureTruthSnapshot(measuredInput, bundle.truth[t - 1]);
       truth.push(measured.truth); wire.push(measured.wire);
       onMeasured?.(wire, bundle.geometry.domain);
       if (t % 8 === 0) await yieldTask();
     }
-    return withSlamMeasurements({ input, ...structuredClone(bundle.geometry), truth, wire, simulatorMs: performance.now() - started }, raw?.rightMethod);
+    return { input, ...structuredClone(bundle.geometry), truth, wire, simulatorMs: performance.now() - started };
   };
 }
 

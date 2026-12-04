@@ -1,4 +1,4 @@
-import { truthCacheKey } from './truth-cache.mjs?v=20261204-paired-route';
+import { truthCacheKey } from './truth-cache.mjs?v=20261204-surveyed-fleet';
 
 function identity(input) {
   if (!input || !Number.isInteger(input.seed) || input.seed < 1 || input.seed > 10

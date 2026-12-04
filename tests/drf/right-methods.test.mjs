@@ -119,16 +119,28 @@ test('family defaults and explicit historical overrides are preserved in the rec
     assert.equal(family('spline-cnn-fast',{splineInitializer}).residualWeight,.5);
     assert.equal(family('pair-extra-trees',{splineInitializer}).mapUpdateStride,4);
   }
-  assert.deepEqual([slam.mapUpdateStride,slam.parameters.poseSteps],[8,2]);
+  assert.deepEqual([slam.mapUpdateStride,slam.parameters.poseSteps],[8,0]);
+  assert.equal(family('spline-slam-range').parameters.poseSteps,2);
   for(const id of ['spline-slam','spline-slam-range']){
     const input=experimentSettings({rightMethod:id,vehicles:3});
     const run=new EchoComparison(input,undefined,'guarded');
     assert.equal(experimentSettings(JSON.parse(JSON.stringify(input))).rightMethod,id);
     assert.equal(run.id,id);assert.equal(run.protocol.guarded.id,id);
     assert.equal(input.trajectory,'slam-curved');assert.equal(run.protocol.guarded.parameters.trajectory,'slam-curved');
-    assert.equal(run.protocol.guarded.parameters.knownStartVehicle,1);
+    assert.equal(run.protocol.guarded.parameters.knownStartVehicles,id==='spline-slam'?'all':'reference-only');
+    assert.equal(run.protocol.guarded.parameters.knownStartVehicle,id==='spline-slam'?undefined:1);
     assert.equal(run.protocol.guarded.parameters.useDirectRanges,id==='spline-slam-range');
     assert.equal(run.slam.useDirectRanges,id==='spline-slam-range');
+    run.close();
+  }
+  for(const [override,trained] of [
+    [{sigmaP:0,sigmaD:.4},true],[{sigmaP:.3,sigmaD:.4},true],
+    [{sigmaP:.31,sigmaD:.4},false],[{sigmaP:0,sigmaD:.1},false],[{echoSupportM:4},false],
+    [{echoKnotM:4},false],[{splineInitializer:'common-tangent'},false],
+  ]){
+    const input=experimentSettings({rightMethod:'spline-slam',...override}),run=new EchoComparison(input,undefined,'guarded');
+    assert.equal(run.slam.useKnownWallReadout,trained);
+    assert.equal(run.protocol.guarded.parameters.wallReadout!=='EchoSpline',trained);
     run.close();
   }
   for(const id of ['pair-ridge','pair-gbdt'])assert.equal(family(id).mapUpdateStride,1);

@@ -13,8 +13,8 @@ export const rightMethods={
   'pair-ridge':{name:'EchoSpline-Ridge (Computational Reduction)',curves:true,pairSelector:'ridge',description:'Ridge selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
   'pair-gbdt':{name:'EchoSpline-GBDT (Computational Reduction)',curves:true,pairSelector:'gbdt',description:'GBDT selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
   'pair-extra-trees':{name:'EchoSpline-ExtraTrees (Computational Reduction)',curves:true,pairSelector:'extraTrees',description:'ExtraTrees selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
-  'spline-slam':{name:'EchoSpline-SLAM (No Direct Ranges)',curves:true,description:'Uses the known start of vehicle 1, measured displacements and reflected path lengths to estimate the wall and vehicle positions.'},
-  'spline-slam-range':{name:'EchoSpline-SLAM (With Direct Ranges)',curves:true,description:'Uses the same anchor, displacements and echoes, plus measured direct distances between vehicles.'},
+  'spline-slam':{name:'EchoSpline-SLAM (No Direct Ranges)',curves:true,description:'Starts every vehicle at its surveyed position, follows measured displacements, and fits the wall to reflected path lengths.'},
+  'spline-slam-range':{name:'EchoSpline-SLAM (With Direct Ranges)',curves:true,description:'Starts vehicle 1 at its surveyed position and estimates the other starts from displacements, wall echoes and direct inter-vehicle ranges.'},
   // Retain EchoArc for shared URLs and saved runs; it is hidden from the menu.
   arc:{name:'EchoArc-CNN',curves:true,description:'Upper-arc ellipse votes and a frozen CNN. Peak probability threshold 0.70.'}
 };

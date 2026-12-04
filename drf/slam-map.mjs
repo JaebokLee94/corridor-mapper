@@ -11,7 +11,7 @@ export function slamMapFrame(scenario, t, result, records, joined) {
     scenario.truth?.[k]?.p?.forEach((p,id)=>(referenceTracks[id]??=[]).push(p));
     if (poses) for (let id=0;id<poses.length;id++) (tracks[id]??=[]).push(poses[id]);
   }
-  return {t,anchor,estimated,reference,tracks,referenceTracks,curves:result?.curves??[]};
+  return {t,anchor,knownStarts:result?.knownStartsWorld,estimated,reference,tracks,referenceTracks,curves:result?.curves??[]};
 }
 
 export function slamMapBounds(cameraBounds,domain,overlay,showEstimates,showReference,showCurves) {
@@ -28,7 +28,7 @@ export function slamMapBounds(cameraBounds,domain,overlay,showEstimates,showRefe
     }
   }
   if(showEstimates){
-    includePoint(overlay.anchor);
+    (overlay.knownStarts??[overlay.anchor]).forEach(includePoint);
     overlay.estimated.forEach(includePoint);
     overlay.tracks?.forEach(track=>track.forEach(includePoint));
   }
