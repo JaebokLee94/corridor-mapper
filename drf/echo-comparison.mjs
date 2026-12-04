@@ -362,12 +362,11 @@ export class EchoComparison {
 export async function estimateFinalMaps(input,domain,wires,stationaryCandidates) {
   if(!Array.isArray(wires) || !wires.length || wires.some((wire,i)=>wire.t!==i+1))
     throw new RangeError('Expected nonempty consecutive snapshots from t=1');
-  const estimator=new EchoComparison(input,domain,undefined,stationaryCandidates);
+  const estimator=new EchoComparison({...input,snapshots:wires.length},domain,undefined,stationaryCandidates);
   try{
     await estimator.loadModel({useGpu:!!globalThis.navigator?.gpu});
     const shared=estimator.fixedSpline===estimator.spline;
     let slamFinal;
-    if(estimator.slam)estimator.slam.finalT=wires.length;
     for(const snapshot of wires){
       const wire=validateMeasuredSnapshot(snapshot);
       estimator.spline.observe({t:wire.t,configs:wire.configs});
