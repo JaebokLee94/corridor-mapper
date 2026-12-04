@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
-import {normalizeInput,createSceneGeometry,generateTruthSnapshot,measureTruthSnapshot} from '../../drf/scenario.mjs';
+import {normalizeInput,createSceneGeometry,generateTruthSnapshot,measureTruthSnapshot,truePoses} from '../../drf/scenario.mjs';
+import {receiverWire} from '../../drf/slam-measurements.mjs';
 import {fetchPublicScene} from '../../drf/public-measure.mjs';
 import relay,{publicBlock} from '../../tools/dgx/public/relay.mjs';
 test('public transport preserves seeded noise, pair identity and chronology; wrong endpoint, missing frames and order are rejected',async()=>{
@@ -40,4 +41,27 @@ test('public physical block replay releases only the requested surveys before es
  assert.ok(ranged.wire.every(w=>!('slamKnownStarts' in w)));
  assert.deepEqual(ranged.wire[0].slamAnchorStart,frames[0].p[0]);
  assert.deepEqual(noRange.wire.map(w=>w.configs),ranged.wire.map(w=>w.configs));
+});
+
+test('live legacy DGX heading requires matching native start; recorded packets retain missing heading',async()=>{
+ const raw={scene:'layered',vehicles:3,snapshots:2,seed:265,rightMethod:'spline-slam-range',slamInitialHeading:true};
+ const input=normalizeInput(raw),geometry=createSceneGeometry(input);
+ const frames=[1,2].map(t=>generateTruthSnapshot(input,geometry.spans,t,geometry.wallModel));
+ assert.ok(!Object.hasOwn(frames[0],'v1InitialHeadingRad'));
+ const fetchBlock=async(_,request)=>{
+   const packet=JSON.parse(request.body);
+   assert.ok(!Object.hasOwn(packet.input,'requireInitialV1Heading'));
+   const {start,end}=publicBlock(packet);
+   return new Response(gzipSync(JSON.stringify({start,end,geometry,frames})));
+ };
+ const result=await fetchPublicScene(raw,()=>{},fetchBlock);
+ const h=1e-5,position=t=>truePoses(t,1,geometry.wallModel,input.trajectory)[0];
+ const lo=position(1-h),hi=position(1+h),expected=Math.atan2(hi[1]-lo[1],hi[0]-lo[0]);
+ assert.equal(result.measurementBackend,'public-dgx-cuda');
+ assert.ok(Math.abs(result.wire[0].slamAnchorHeadingRad-expected)<1e-7);
+ assert.ok(!Object.hasOwn(result.wire[1],'slamAnchorHeadingRad'));
+ const old=measureTruthSnapshot({...raw,slamInitialHeading:false},frames[0]).wire;
+ assert.ok(!Object.hasOwn(receiverWire(old,raw.rightMethod,raw),'slamAnchorHeadingRad'));
+ frames[0].p[0][1]+=.005;
+ await assert.rejects(fetchPublicScene(raw,()=>{},fetchBlock),/V1 initial position disagrees/);
 });

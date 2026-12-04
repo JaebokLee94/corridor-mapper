@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { createSceneGeometry, truePoses, measureTruthSnapshot } from '../../drf/scenario.mjs';
+import { createSceneGeometry, truePoses, measureTruthSnapshot, nativeInitialV1Heading } from '../../drf/scenario.mjs';
 import { wallCells } from '../../drf/wall.mjs';
 import { specularPoints } from '../../drf/specular.mjs';
 import { sampleDiffuse } from '../../drf/diffuse.mjs';
@@ -44,7 +44,14 @@ export function generateChunk(input, start, end, physicalOnly = false) {
       configs.push({i:i+1,j:j+1,specular:spec.slice(),diffuse,lambdaTotal,diffuseSampling,generated:{specular:spec.length,diffuse:diffuse.length},numericalDiagnostics:spec.diagnostics});
     }
     const physical={t,p,configs};
-    frames.push(physicalOnly ? physical : measureTruthSnapshot(input,physical));
+    if(t===1 && input.requireInitialV1Heading===true && input.trajectory==='slam-curved')
+      physical.v1InitialHeadingRad=nativeInitialV1Heading(geometry.wallModel,p[0][0]);
+    if (physicalOnly) frames.push(physical);
+    else {
+      const measured=measureTruthSnapshot(input,physical);
+      if (physical.v1InitialHeadingRad!==undefined) measured.v1InitialHeadingRad=physical.v1InitialHeadingRad;
+      frames.push(measured);
+    }
   }
   return {start,end,frames,...(start===1?{geometry}:{} )};
 }

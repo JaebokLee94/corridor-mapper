@@ -1,9 +1,9 @@
-import { EchoComparison } from './echo-comparison.mjs?v=20261205-cooperative-echo';
+import { EchoComparison } from './echo-comparison.mjs?v=20261205-v1-heading';
 // Only declared sensor noise and measured snapshots cross the inference boundary.
 let estimator,side;
 globalThis.onmessage=async ({data})=>{
   try {
-    const allowed=data.type==='init' ? ['type','requestId','sigmaR','sigmaP','vehicles','domain','scene','splineInitializer','cnnMapStride','cnnResidualWeight','pairMapStride','pairWarmupFrames','slamMapStride','slamPoseSteps','echoKnotM','echoSupportM','echoBackend','computeDevice','rightMethod','side','snapshots'] : ['type','requestId','snapshot'];
+    const allowed=data.type==='init' ? ['type','requestId','sigmaR','sigmaP','vehicles','domain','scene','splineInitializer','cnnMapStride','cnnResidualWeight','pairMapStride','pairWarmupFrames','slamMapStride','slamPoseSteps','slamInitialHeading','echoKnotM','echoSupportM','echoBackend','computeDevice','rightMethod','side','snapshots'] : ['type','requestId','snapshot'];
     if (Object.keys(data).some(k=>!allowed.includes(k))) throw new Error('Non-measurement worker input');
     if (data.type==='init') {
       side=data.side;

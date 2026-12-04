@@ -1,5 +1,5 @@
-import { preparePublicScenario } from './public-measure.mjs?v=20261204-echo-only-joint';
-import { runExperiment } from './sweep.mjs?v=20261205-cooperative-echo';
+import { preparePublicScenario } from './public-measure.mjs?v=20261205-v1-heading';
+import { runExperiment } from './sweep.mjs?v=20261205-v1-heading';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'run') return;
   try {

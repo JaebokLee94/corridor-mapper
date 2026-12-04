@@ -1,10 +1,10 @@
-import {receiverWire} from './slam-measurements.mjs?v=20261204-echo-only-joint';
-import {ReportRefinement} from './range-recovery/report-refinement.mjs?v=20261205-cooperative-echo';
-import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261205-cooperative-echo';
+import {receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
+import {ReportRefinement} from './range-recovery/report-refinement.mjs?v=20261205-v1-heading';
+import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261205-v1-heading';
 import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?v=20261204-survey-remap';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261204-derived';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
-import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision } from './right-methods.mjs?v=20261205-cooperative-echo';
+import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision } from './right-methods.mjs?v=20261205-v1-heading';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261119-cnn-stride4';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -14,7 +14,7 @@ import { EchoArcCNN } from './echoarc-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineGpu } from './spline-gpu.mjs?v=20261119-cnn-stride4';
 import { EchoSpline } from './echospline.mjs?v=20261204-derived';
 import { GapRangeEvidence } from './bridge-evidence.mjs?v=20261112-chain-tips';
-import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261204-surveyed-fleet';
+import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261205-v1-heading';
 import { protocolForFleet, selectGuarded, wmpFrame } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { computationDevice } from './compute-device.mjs?v=20261204-echo-only-joint';
 
@@ -34,7 +34,8 @@ export function echoProtocol(input={}) {
   const wallModel=current && input.rightMethod==='spline-cnn-fast';
   const rangeFit=input.rightMethod==='gat-range-fit';
   const directRanges=input.rightMethod==='spline-slam-range';
-  const reportRevision=directRanges?'survey-remap-20261204':slamAlgorithmRevision;
+  const heading=directRanges && input.slamInitialHeading===true;
+  const reportRevision=heading?'v1-initial-course-20261205':directRanges?'survey-remap-20261204':slamAlgorithmRevision;
   const recovery=isSplineSlam(input.rightMethod)?recoveryMapPolicy({direct:directRanges}):null;
   const poseSteps=input.slamPoseSteps??echoFamilyDefaults.slamPoseSteps;
   const mapHead=recovery?.mapHead??'base';
@@ -64,14 +65,18 @@ export function echoProtocol(input={}) {
     wallHypothesis:input.scene==='paper-upper'?'upper':spatial?'both sides below direction confidence 2/3':'select one side by range residual',
     score:spatial?'Gaussian partial one-to-one range likelihood':'robust one-to-one multi-echo range fit',tuning:{id:'single-wall-multiecho',certified:false}},
     guarded:isSplineSlam(input.rightMethod) ? {...rightMethods[input.rightMethod],id:input.rightMethod,
+      ...(heading?{name:'EchoSpline-SLAM (Direct Ranges + V1 Initial Heading)',description:'V1 supplies its initial position and course. Changes in measured pair distances constrain the startup motion. The wall uses the Direct Ranges map.'}:{}),
       training:'The causal pose refiner was trained offline on 13,312 simulated curved drives on an NVIDIA H200',
       revision:`${reportRevision}-${directRanges?'anchor-direct':'fleet-echo'}-${legacySpatial?'common-tangent-7-linear-lag1':splineRevision}`,
       threshold:null,mapUpdateStride:input.slamMapStride??echoFamilyDefaults.slamMapStride,
       parameters:{initializer:legacySpatial?'common-tangent':initializer,knotSpacingM:spacing,supportDistanceM:input.echoSupportM??(legacySpatial?8:support),
         poseSteps,referenceVehicle:1,knownStartVehicles:directRanges?'reference-only':'all',
-        ...(directRanges?{knownStartVehicle:1,gauge:'unknown absolute orientation and reflection'}:{}),useDirectRanges:directRanges,useOdometry:false,
+        ...(directRanges?{knownStartVehicle:1,gauge:heading?'V1 initial course known; reflection about its course remains ambiguous':'unknown absolute orientation and reflection'}:{}),useDirectRanges:directRanges,useOdometry:false,
+        ...(heading?{knownInitialHeading:true,headingVehicle:1,headingUpdates:1,
+          reportedPoseUpdate:'initial V1 course and the first 16 range-change intervals update a common position offset',
+          reportedWallUpdate:'ordinary Direct range-only wall estimate'}:{}),
         poseInputs:directRanges?'anchor-echoes-and-direct-ranges':'starts-and-echoes',
-        inputs:directRanges?'one initial V1 position, identified pairs, reflected path lengths, direct inter-vehicle distances':'one survey of initial vehicle positions, identified pairs and reflected path lengths',
+        inputs:heading?'one initial V1 position and course, identified pairs, reflected path lengths and direct inter-vehicle distances':directRanges?'one initial V1 position, identified pairs, reflected path lengths, direct inter-vehicle distances':'one survey of initial vehicle positions, identified pairs and reflected path lengths',
         modelRevision:reportRevision,mapHead,bundlePose,pairedWalls,supplementalProfile:!!recovery.profileFactory,
         ...(!directRanges?{reportedPoseUpdate:'current reflected ranges, previous wall tangents and a damped motion prior',
           reportedWallUpdate:'ellipse-normal clustering over the last 34 sampled frames'}:{}),
@@ -99,6 +104,7 @@ export class EchoComparison {
   constructor(input,domain,side,stationaryCandidates) {
     input={...input,rightMethod:canonicalRightMethod(input.rightMethod)};
     this.protocol=echoProtocol(input);this.side=side;
+    this.slamInitialHeading=input.rightMethod==='spline-slam-range' && input.slamInitialHeading===true;
     this.id=input.rightMethod; this.vehicles=input.vehicles; this.lastT=0;this.leftT=0;
     this.isSplineCnn=this.id==='spline-cnn-fast';
     // Every snapshot updates the measured tracks, including frames where the map is held.
@@ -116,7 +122,7 @@ export class EchoComparison {
     const learnedSupport=this.currentSpatial?input.echoSupportM:8;
     if(isSplineSlam(this.id)){
       const direct=this.id==='spline-slam-range';
-      this.slam=new JointRangeRecovery({...recoveryMapPolicy({direct}),direct,vehicles:input.vehicles,
+      this.slam=new JointRangeRecovery({...recoveryMapPolicy({direct}),direct,vehicles:input.vehicles,slamInitialHeading:this.slamInitialHeading,
         poseEstimator:createRecoveryPose({direct,vehicles:input.vehicles,sigmaD:input.sigmaD}),
         reportRefinement:direct?undefined:new ReportRefinement({vehicles:input.vehicles,sigmaD:input.sigmaD}),
         initializer:learnedInitializer,spacing:input.echoKnotM,support:input.echoSupportM,stationaryCandidates,
@@ -233,7 +239,7 @@ export class EchoComparison {
       const rows=selectGuarded(this.wmp,this.wmp.step(wire),this.protocol.guarded.threshold);
       this.evidence.add(wire);result=wmpFrame(rows,start,true,this.evidence);
     }else{
-      wire=this.slam?receiverWire(wire,this.id):validateMeasuredSnapshot(wire,undefined,this.id);
+      wire=this.slam?receiverWire(wire,this.id,this):validateMeasuredSnapshot(wire,undefined,this.id);
       if(this.slam){
         result=this.slam.step(wire);
       }else if(this.pairEstimator){
@@ -379,7 +385,7 @@ export async function estimateFinalMaps(input,domain,wires,stationaryCandidates)
         estimator.wmp.observe(wire);
         estimator.evidence.add(wire);
       }else if(estimator.slam){
-        slamFinal=estimator.slam.step(receiverWire(snapshot,estimator.id));
+        slamFinal=estimator.slam.step(receiverWire(snapshot,estimator.id,estimator));
       }else if(estimator.pairEstimator){
         estimator.pairEstimator.spline.observe(estimator.pairSelector(wire));
       }else if(estimator.fixedSpline){

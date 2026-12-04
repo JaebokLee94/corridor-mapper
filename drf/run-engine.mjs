@@ -1,9 +1,9 @@
-import {receiverWire} from './slam-measurements.mjs?v=20261204-echo-only-joint';
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-echo-only-joint';
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261204-echo-only-joint';
+import {receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261205-v1-heading';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261205-v1-heading';
 import { createGrid } from './field.mjs?v=20261127-field-prefetch';
 import { createDisplayField } from './display-field.mjs?v=20261127-field-prefetch';
-import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261205-cooperative-echo';
+import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261205-v1-heading';
 import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261204-echo-only-joint';
 
 /** Yield within the worker so pause/cancel commands run between snapshots.
@@ -129,7 +129,7 @@ export function createRunEngine({emit,yieldTask=yieldWorkerTask,prepare=generate
       }
       const snapshot=run.wire[lane.next];
       // Only the selected right-hand estimator receives its surveyed starts or direct ranges.
-      const wire=receiverWire(snapshot,side==='guarded'?run.input.rightMethod:undefined);
+      const wire=receiverWire(snapshot,side==='guarded'?run.input.rightMethod:undefined,run.input);
       const result=await lane.client.step(wire);
       if(!current(run))return;
       // A field ready before the maps start is already available at replay time zero.

@@ -33,6 +33,7 @@ export function truthCacheKey(input) {
   }
   const trajectory = input.trajectory ?? input.route;
   if (trajectory) value.trajectory = trajectory;
+  if (input.requireInitialV1Heading===true) value.initialKinematics='v1-world-heading-v1';
   return JSON.stringify(value);
 }
 
@@ -62,6 +63,8 @@ export function validateTruthBundle(bundle, input, key = truthCacheKey(input)) {
     && !Object.hasOwn(p, 'z') && !Object.hasOwn(p, 'dHat');
   for (let t = 0; t < bundle.snapshots; t++) {
     const snapshot = bundle.truth[t];
+    if (t===0 && input.requireInitialV1Heading===true && (!Number.isFinite(snapshot?.v1InitialHeadingRad)
+      || Math.abs(snapshot.v1InitialHeadingRad)>Math.PI)) return false;
     if (snapshot?.t !== t + 1 || !Array.isArray(snapshot.p) || snapshot.p.length !== bundle.vehicles
       || !snapshot.p.every(point2) || !Array.isArray(snapshot.configs)
       || snapshot.configs.length !== bundle.vehicles * (bundle.vehicles - 1) / 2

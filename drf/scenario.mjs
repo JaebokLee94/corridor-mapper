@@ -9,7 +9,7 @@ import { specularPoints } from './specular.mjs?v=20261002-model8';
 import { diffuseProfile, sampleDiffuse } from './diffuse.mjs?v=20261002-model8';
 import { createRng } from './rng.mjs';
 import { makeWire } from './wire.mjs';
-import { measureSlamWire } from './slam-measurements.mjs?v=20261204-echo-only-joint';
+import { measureSlamWire } from './slam-measurements.mjs?v=20261205-v1-heading';
 
 import { PAPER_SETTINGS, PAPER_DOMAIN } from './paper-preset.mjs';
 
@@ -30,6 +30,9 @@ export function normalizeInput(raw = {}) {
   if (raw.trajectory != null && raw.trajectory !== 'slam-curved') throw new Error('Unknown vehicle trajectory');
   if (raw.trajectory === 'slam-curved' || ['spline-slam','spline-slam-range'].includes(raw.rightMethod))
     p.trajectory = 'slam-curved';
+  // Physical acquisition capability travels to caches and DGX. Older runs keep
+  // exactly their previous physical frame schema, even for the same curved route.
+  if (p.trajectory==='slam-curved' && raw.requireInitialV1Heading===true) p.requireInitialV1Heading=true;
   if (raw.route != null && raw.route !== '') {
     if (raw.route !== 'straight' || p.scene !== 'layered' || p.wallSide !== 'upper')
       throw new Error('The straight route is available for the layered upper wall');
@@ -143,6 +146,21 @@ function maneuver(t, v) {
   const y = 1.9 * (Math.sin(2*phase + 2*Math.PI*u/(23 + v%11)) - s)/(1 + Math.abs(s));
   return [x, y];
 }
+// World bearing (radians, CCW from +x) of V1 at logger start, native
+// slam-curved route only. Differentiate truePoses at simulator t=1 using the
+// first pose and the native route model. O(1), no future pose or RNG draw.
+export function nativeInitialV1Heading(wallModel, x) {
+  const phase = Math.PI * (3 - Math.sqrt(5));
+  const maneuverDx = 2.4 * (2 * Math.PI / 35) * Math.cos(phase);
+  if (wallModel?.starts) {
+    const dy = 1.9 * (2 * Math.PI / 23) * Math.cos(2 * phase) / (1 + Math.abs(Math.sin(2 * phase)));
+    return Math.atan2(dy, 1 + maneuverDx);
+  }
+  if (wallModel?.straightLaneTop != null) return 0;
+  const dx = (wallModel ? 2 / 3 : .75) + maneuverDx;
+  const slope = wallModel ? evaluateCentre(wallModel, Math.min(x, wallModel.L)).first : 0;
+  return Math.atan2(dx * (slope + LATERAL_AMPLITUDE * (2 * Math.PI / 30) * Math.cos(2 * Math.PI * x / 30 + 1)), dx);
+}
 export function truePoses(t, vehicles = 3, wallModel = null, trajectory) {
   if (wallModel?.starts && trajectory === 'slam-curved') return wallModel.starts.slice(0, vehicles).map(([x,y],v) => {
     const [dx,dy] = maneuver(t,v);
@@ -186,6 +204,10 @@ export function generateTruthSnapshot(raw, spans, t, wallModel = null) {
   const p = truePoses(t, input.vehicles, wallModel, input.trajectory),
     activeWalls = [...new Set(spans.map(span => span.wall))];
   const truth = { t, p, configs: [] };
+  if (t===1 && input.trajectory==='slam-curved' && (input.requireInitialV1Heading ||
+    (raw.rightMethod==='spline-slam-range' && raw.slamInitialHeading===true))) {
+    truth.v1InitialHeadingRad=nativeInitialV1Heading(wallModel,p[0][0]);
+  }
   for (let i = 0; i < p.length; i++) for (let j = i + 1; j < p.length; j++) {
     const spec = specularPoints(spans, p[i], p[j]);
     const profile = diffuseProfile(spans, p[i], p[j], input.roughness * Math.PI / 180, input.lambda0, input.cellStep);
@@ -272,7 +294,10 @@ export function measureTruthSnapshot(raw, snapshot) {
     measured.configs.push({ i, j, pHat_i: pHat[i - 1], pHat_j: pHat[j - 1],
       Sigma_i: [sigma2, 0, sigma2], Sigma_j: [sigma2, 0, sigma2], paths });
   }
-  return { truth, wire: measureSlamWire(makeWire(measured), p, input, raw?.rightMethod) };
+  const heading = t===1 && raw?.rightMethod==='spline-slam-range' && raw.slamInitialHeading===true
+    ? snapshot.v1InitialHeadingRad : undefined;
+  return { truth, wire: measureSlamWire(makeWire(measured), p, {...input,slamInitialHeading:raw?.slamInitialHeading},
+    raw?.rightMethod, heading) };
 }
 /** Uncached composition preserves the existing truth/wire contract. */
 export function generateSnapshot(input, spans, t, wallModel = null) {
@@ -280,7 +305,7 @@ export function generateSnapshot(input, spans, t, wallModel = null) {
 }
 export async function generateScenario(raw, progress = () => {}) {
   const started = performance.now(), input = normalizeInput(raw), geometry = createSceneGeometry(input);
-  const measuredInput = raw?.rightMethod ? {...input, rightMethod:raw.rightMethod} : input;
+  const measuredInput = raw?.rightMethod ? {...input, rightMethod:raw.rightMethod, slamInitialHeading:raw.slamInitialHeading} : input;
   const truth = [], wire = [];
   for (let t = 1; t <= input.snapshots; t++) {
     const result = generateSnapshot(measuredInput, geometry.spans, t, geometry.wallModel);
