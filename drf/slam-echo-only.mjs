@@ -100,7 +100,7 @@ export function initialReflectors(poses,links,sigma){
 // Estimate additional local tangent patches where independent pairs sample
 // different wall arcs. A second wall must have actual residual multi-echo
 // support after removing the returns explained by the first wall.
-function localReflectors(poses,links,sigma,global=initialReflectors(poses,links,sigma)){
+export function localReflectors(poses,links,sigma,global=initialReflectors(poses,links,sigma)){
   if(!global.length)return [];
   const primary=global[0],out=[primary],tau=[primary.n[1],-primary.n[0]];
   const available=links.filter(l=>l.paths.length);

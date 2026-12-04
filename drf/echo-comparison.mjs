@@ -1,9 +1,9 @@
 import {receiverWire} from './slam-measurements.mjs?v=20261204-echo-only-joint';
-import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261204-range-recovery';
-import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?v=20261204-range-recovery';
+import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261204-survey-remap';
+import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?v=20261204-survey-remap';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261204-derived';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
-import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision } from './right-methods.mjs?v=20261204-range-recovery';
+import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision } from './right-methods.mjs?v=20261204-survey-remap';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261119-cnn-stride4';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -71,12 +71,14 @@ export function echoProtocol(input={}) {
         poseInputs:directRanges?'anchor-echoes-and-direct-ranges':'starts-and-echoes',
         inputs:directRanges?'one initial V1 position, identified pairs, reflected path lengths, direct inter-vehicle distances':'one survey of initial vehicle positions, identified pairs and reflected path lengths',
         modelRevision:slamAlgorithmRevision,mapHead,bundlePose,pairedWalls,supplementalProfile:!!recovery.profileFactory,
+        ...(recovery.prefixWindow?{wallPoseWindow:recovery.prefixWindow,wallPoseRegistration:'anchored quadratic fit of observed prefix; online positions unchanged'}:{}),
         ...(recovery.profileFactory?{profileStride:3,profileReadout:'gap fill using a snapshot or causal-context height profile selected by the measured-prefix gate'}:{}),
         poseProposal:'causal graph attention, measurement-driven damped motion filters, and a range-conditioned mixture of two motion models',
         poseUpdate:bundlePose?'robust sliding-window pose and wall fit with soft echo association':'survey-constrained causal range-model positions',
         wallReadout:pairedWalls?'local tangent and EchoSpline map with two-wall echo association':'local tangent and EchoSpline map',
         ...(directRanges?{orientationPrior:'learned orientation and handedness of the distance-constrained formation',
-          formationRegistration:'causal common rotation and translation, registered at the initial V1 position',
+          formationRegistration:'rotation and reflection posterior for the initial survey; current echo trajectory and measured pair-distance fit',
+          surveyRefreshFrames:8,liveMotionBlend:.5,sparseMapControlPoints:input.vehicles===3?17:null,currentMapRegistration:'replay observed echo ranges from the current estimate of the initial vehicle formation',
           incompleteInitialRanges:'range-geometry fallback; an initially disconnected fleet remains unregistered'}:{})}} : !input.rightMethod || input.rightMethod==='wmp' ? guarded
       : {...rightMethods[input.rightMethod],id:input.rightMethod,threshold:input.rightMethod==='arc'?0.7:null,
         ...(input.rightMethod==='spline-cnn-fast' ? {mapUpdateStride:input.cnnMapStride??echoFamilyDefaults.cnnMapStride,residualWeight:input.cnnResidualWeight??(current?1:echoFamilyDefaults.cnnResidualWeight)} : {}),

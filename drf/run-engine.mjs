@@ -3,7 +3,7 @@ import { experimentSettings as normalizeInput } from './experiment-settings.mjs?
 import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261204-echo-only-joint';
 import { createGrid } from './field.mjs?v=20261127-field-prefetch';
 import { createDisplayField } from './display-field.mjs?v=20261127-field-prefetch';
-import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261204-range-recovery';
+import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261204-survey-remap';
 import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261204-echo-only-joint';
 
 /** Yield within the worker so pause/cancel commands run between snapshots.

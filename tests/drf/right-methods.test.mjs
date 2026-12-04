@@ -141,7 +141,7 @@ test('family defaults and explicit historical overrides are preserved in the rec
     assert.equal(run.protocol.guarded.parameters.useDirectRanges,id==='spline-slam-range');
     assert.equal(run.slam.useDirectRanges,id==='spline-slam-range');
     assert.equal(run.protocol.guarded.parameters.useOdometry,false);
-    assert.equal(run.protocol.guarded.parameters.modelRevision,'range-recovery-20261204');
+    assert.equal(run.protocol.guarded.parameters.modelRevision,'survey-remap-20261204');
     assert.equal(run.protocol.guarded.parameters.mapHead,run.slam.mapHead);
     assert.equal(run.protocol.guarded.parameters.bundlePose,!!run.slam.bundle);
     assert.equal(run.protocol.guarded.parameters.supplementalProfile,id==='spline-slam-range');

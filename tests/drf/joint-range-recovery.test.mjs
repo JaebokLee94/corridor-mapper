@@ -108,3 +108,26 @@ test('Direct profile samples final poses and advances its readout only on a wall
   partial.slamDirectRanges.length=1;
   new JointRangeRecovery({vehicles:3,direct:true,poseEstimator:spy(true),profileFactory:prohibited}).step(partial);
 });
+
+test('the map can re-register a past packet while every emitted Direct position stays causal',()=>{
+ const survey=start.map(p=>p.slice());
+ const plain=spy(true),rows=[],mapPose={step:wire=>{
+   const p=plain.step(wire);rows.push(p);
+   return p;
+ },mapPositions(){
+   assert.equal(rows.length,17);
+   return rows.map((ps,t)=>ps.map((p,i)=>t===0&&i===0?survey[0]:[p[0],p[1]+1.5]));
+ }};
+ const fitted=new JointRangeRecovery({vehicles:3,direct:true,mapStride:12,finalT:17,mapHead:'em',poseEstimator:{
+   step:wire=>mapPose.step(wire),mapPositions:()=>rows.length===17?mapPose.mapPositions():null
+ }});
+ const original=new JointRangeRecovery({vehicles:3,direct:true,mapStride:12,finalT:17,mapHead:'em',poseEstimator:spy(true)});
+ const before=[];
+ for(let t=1;t<=17;t++){
+   const frame=fitted.step(packet(t,true)),baseline=original.step(packet(t,true));
+   assert.deepEqual(frame.estimatedPoses,baseline.estimatedPoses);
+   if(t<17){assert.deepEqual(frame.curves,baseline.curves);before.push([frame,JSON.stringify(frame)]);}
+   else{assert.ok(frame.mapUpdated);assert.ok(frame.curves.length);assert.notDeepEqual(frame.curves,baseline.curves);}
+ }
+ before.forEach(([saved,bytes])=>assert.equal(JSON.stringify(saved),bytes));
+});
