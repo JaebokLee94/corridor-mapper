@@ -14,9 +14,9 @@ test('final maps equal the last causal outputs for every right-hand method', asy
   const geometry=createSceneGeometry(settings), domain=geometry.domain;
   const wires=Array.from({length:16},(_,i)=>generateSnapshot(settings,geometry.spans,i+1,geometry.wallModel).wire);
   const aliasMaps=new Map();
-  for(const [rightMethod,echoKnotM] of [['spline-cnn',2],['spline-cnn',4],['spline-cnn-fast',2],['spline-cnn-fast',4],['gat',2],['gat-range-fit',2],['arc',2],['wmp',2],['spline-slam',2]]){
+  for(const [rightMethod,echoKnotM] of [['spline-cnn',2],['spline-cnn',4],['spline-cnn-fast',2],['spline-cnn-fast',4],['gat',2],['gat-range-fit',2],['arc',2],['wmp',2],['spline-slam',2],['spline-slam-range',2]]){
     const input={...settings,rightMethod,echoKnotM};
-    const measurements=rightMethod==='spline-slam'?(await generateScenario(input)).wire:wires;
+    const measurements=rightMethod.startsWith('spline-slam')?(await generateScenario(input)).wire:wires;
     const live=new EchoComparison(input,domain);
     await live.loadModel();
     let expected;

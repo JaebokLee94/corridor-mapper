@@ -7,8 +7,17 @@ import { EchoComparison, echoProtocol } from '../../drf/echo-comparison.mjs';
 import { createSceneGeometry,generateSnapshot } from '../../drf/scenario.mjs';
 import { useHistoricalReferenceGrid } from './fixtures/reference-fit-grid.mjs';
 import { gpSubset } from '../../drf/gat-gpr.mjs';
-import { rightMethods, activeRightMethods, canonicalRightMethod } from '../../drf/right-methods.mjs';
+import { rightMethods, recordedMethodName, activeRightMethods, canonicalRightMethod } from '../../drf/right-methods.mjs';
 import { fitMethodLabel, setMethodLabel } from '../../drf/method-label.mjs';
+
+test('saved SLAM results distinguish their recorded position sensors',()=>{
+  const name=parameters=>recordedMethodName({id:'spline-slam',parameters});
+  assert.match(name({knownStartVehicles:'all',poseInputs:'starts-and-echoes'}),/No Direct Ranges/);
+  assert.match(name({knownStartVehicles:'all'}),/Recorded Odometry/);
+  assert.match(name({knownStartVehicle:1}),/Recorded V1 \+ Odometry/);
+  assert.match(recordedMethodName({id:'spline-slam-range'}),/Recorded V1 \+ Odometry \+ Direct Ranges/);
+  assert.equal(recordedMethodName({id:'spline-slam-range',parameters:{poseInputs:'anchor-echoes-and-direct-ranges'}}),rightMethods['spline-slam-range'].name);
+});
 
 for(const [full,short] of [['EchoSpline-GBDT','ES-GBDT'],['EchoSpline-CNN (Rugged Wall Recovery)','EchoSpline-CNN']])
 test(`a wrapped ${full} label keeps its accessible name and expands again when it fits`,()=>{
@@ -119,30 +128,23 @@ test('family defaults and explicit historical overrides are preserved in the rec
     assert.equal(family('spline-cnn-fast',{splineInitializer}).residualWeight,.5);
     assert.equal(family('pair-extra-trees',{splineInitializer}).mapUpdateStride,4);
   }
-  assert.deepEqual([slam.mapUpdateStride,slam.parameters.poseSteps],[8,0]);
+  assert.deepEqual([slam.mapUpdateStride,slam.parameters.poseSteps],[8,2]);
   assert.equal(family('spline-slam-range').parameters.poseSteps,2);
   for(const id of ['spline-slam','spline-slam-range']){
     const input=experimentSettings({rightMethod:id,vehicles:3});
     const run=new EchoComparison(input,undefined,'guarded');
     assert.equal(experimentSettings(JSON.parse(JSON.stringify(input))).rightMethod,id);
     assert.equal(run.id,id);assert.equal(run.protocol.guarded.id,id);
-    assert.equal(input.trajectory,'slam-curved');assert.equal(run.protocol.guarded.parameters.trajectory,'slam-curved');
+    assert.equal(input.trajectory,'slam-curved');assert.equal(run.protocol.guarded.parameters.trajectory,undefined);
     assert.equal(run.protocol.guarded.parameters.knownStartVehicles,id==='spline-slam'?'all':'reference-only');
     assert.equal(run.protocol.guarded.parameters.knownStartVehicle,id==='spline-slam'?undefined:1);
     assert.equal(run.protocol.guarded.parameters.useDirectRanges,id==='spline-slam-range');
     assert.equal(run.slam.useDirectRanges,id==='spline-slam-range');
+    assert.equal(run.protocol.guarded.parameters.useOdometry,false);
+    assert.equal(run.protocol.guarded.parameters.poseInputs,id==='spline-slam-range'?'anchor-echoes-and-direct-ranges':'starts-and-echoes');
     run.close();
   }
-  for(const [override,trained] of [
-    [{sigmaP:0,sigmaD:.4},true],[{sigmaP:.3,sigmaD:.4},true],
-    [{sigmaP:.31,sigmaD:.4},false],[{sigmaP:0,sigmaD:.1},false],[{echoSupportM:4},false],
-    [{echoKnotM:4},false],[{splineInitializer:'common-tangent'},false],
-  ]){
-    const input=experimentSettings({rightMethod:'spline-slam',...override}),run=new EchoComparison(input,undefined,'guarded');
-    assert.equal(run.slam.useKnownWallReadout,trained);
-    assert.equal(run.protocol.guarded.parameters.wallReadout!=='EchoSpline',trained);
-    run.close();
-  }
+  assert.deepEqual(family('spline-slam',{sigmaP:0}),family('spline-slam',{sigmaP:.8}));
   for(const id of ['pair-ridge','pair-gbdt'])assert.equal(family(id).mapUpdateStride,1);
   const input=experimentSettings({rightMethod:'pair-extra-trees',splineInitializer:'range-rate',pairMapStride:1,pairWarmupFrames:0});
   assert.deepEqual(experimentSettings(JSON.parse(JSON.stringify(input))),input);

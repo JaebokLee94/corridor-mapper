@@ -336,6 +336,10 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
     slamMap.set({...slamState,slamOverlay:{...overlay,knownStarts:[[0,0],[45,15]]}});
     slamMap.paint(slamCanvas,1);
     assert.ok(labels.includes('V1 start') && labels.includes('V2 start'),'each surveyed start has its own marker and label');
+    const anonymous={i:1,j:2,paths:[{dHat:48}],get pHat_i(){throw Error('hidden position read');},get pHat_j(){throw Error('hidden position read');}};
+    slamMap.set({...slamState,inferredEllipseFoci:true,layers:{showVehicles:true,showEllipses:true},wire:{configs:[anonymous]}});
+    slamMap.paint(slamCanvas,1);
+    assert.equal(slamCanvas.dataset.ellipseShown,'1','range-only panels draw ellipses without reading measured endpoints');
     labels.length=0;drawProfile(canvas,[{s:[10,6],wall:0,delta:.1,w:.5,lambda:.1}],[0,80]);assert.ok(labels.filter(text=>text==='80').length>=3,'All three profiles extend to 80 m');
     labels.length=0;drawMetricHistory(canvas,[],'p95',120);assert.ok(labels.includes('120'),'The default history includes 120 snapshots');
     canvas.clientHeight=540;

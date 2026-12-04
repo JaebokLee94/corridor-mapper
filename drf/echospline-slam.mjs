@@ -4,7 +4,7 @@ import {alignRangeShape,directObjective,motionRangeSeed,rangeShape,rangeWeight} 
 import {estimateStartX} from './slam-range-profile.mjs';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
 import { EchoSpline } from './echospline.mjs?v=20261204-derived';
-import {echoFamilyDefaults} from './right-methods.mjs?v=20261204-surveyed-fleet';
+import {echoFamilyDefaults} from './right-methods.mjs?v=20261204-echo-only-joint';
 import { solve } from './pspt-math.mjs';
 
 const matrix = (n, diagonal=0) => Array.from({length:n}, (_,i) =>

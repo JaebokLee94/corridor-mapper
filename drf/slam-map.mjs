@@ -6,12 +6,20 @@ export function slamMapFrame(scenario, t, result, records, joined) {
   // Older saved runs anchored their reconstruction at the first measured V1 position.
   const anchor=result?.anchorWorld??(first && (first.i===1?first.pHat_i:first.pHat_j));
   const tracks=[],referenceTracks=[];
+  const allVehicles=result?.posePopulation==='all' || !!result?.knownStartsWorld?.length;
+  let sumSquared=0,validFrames=0;
   for (let k=0;k<t;k++) {
-    const poses=(records?records[k]?.result:joined?.[k]?.methods?.guarded)?.estimatedPoses;
+    const poses=(k===t-1?result:records?records[k]?.result:joined?.[k]?.methods?.guarded)?.estimatedPoses;
+    const truth=scenario.truth?.[k]?.p;
+    if(allVehicles && truth?.length>0 && truth.length===reference.length && poses?.length===truth.length){
+      for(let i=0;i<poses.length;i++)sumSquared+=(poses[i][0]-truth[i][0])**2+(poses[i][1]-truth[i][1])**2;
+      validFrames++;
+    }
     scenario.truth?.[k]?.p?.forEach((p,id)=>(referenceTracks[id]??=[]).push(p));
     if (poses) for (let id=0;id<poses.length;id++) (tracks[id]??=[]).push(poses[id]);
   }
-  return {t,anchor,knownStarts:result?.knownStartsWorld,estimated,reference,tracks,referenceTracks,curves:result?.curves??[]};
+  const trajectoryRmseM=validFrames===t?Math.sqrt(sumSquared/(t*reference.length)):null;
+  return {t,anchor,allVehicles,trajectoryRmseM,knownStarts:result?.knownStartsWorld,estimated,reference,tracks,referenceTracks,curves:result?.curves??[]};
 }
 
 export function slamMapBounds(cameraBounds,domain,overlay,showEstimates,showReference,showCurves) {

@@ -184,12 +184,12 @@ export function createPSPTEvaluator(scenario, grid) {
     interpolation.rawMap=rawMap;
     const diagnostics = sharedDiagnostics?.diagnostics ?? diagnostic.step(frame.t);
     // Mean squared Euclidean position error at this snapshot (m² per vehicle).
-    // Older reconstructions and direct ranging assess the non-reference vehicles.
+    // The producing frame records its evaluation population. V1-only odometry archives scored V2 onward.
     let poseRmseM=null;
     const poses=frame.estimatedPoses;
     if(poses?.length){
       const truth=scenario.truth[frame.t-1].p;
-      const first=frame.knownStartsWorld?.length?0:1;
+      const first=frame.posePopulation==='all' || frame.knownStartsWorld?.length?0:1;
       if(poses.length>first && (first===1 || poses.length===truth.length)){
         const squared=poses.slice(first).map(([x,y],i)=>(x-truth[i+first][0])**2+(y-truth[i+first][1])**2);
         poseRmseM=Math.sqrt(squared.reduce((a,b)=>a+b,0)/squared.length);
@@ -214,7 +214,7 @@ export function createPSPTEvaluator(scenario, grid) {
 }
 
 /** Numeric snapshot export. Empty precision stays blank rather than becoming 0/1. */
-export function psptSnapshotCsv(frames, evaluations, {includeInterpolation = false,includePose = false} = {}) {
+export function psptSnapshotCsv(frames, evaluations, {includeInterpolation = false,includePose = false,includeTrajectoryPose = false} = {}) {
   const keys = ['snapshot', 'Q', 'admitted', 'rejected', 'supported', 'pending', 'contradicted',
     'center_precision', 'observed_wall_recall', 'first_support_precision', 'first_support_errors',
     'first_support_count', 'surface_f1', 'p95_m', 'offwall_fraction', 'hold_fraction', 'field_ms', 'pspt_ms'];
@@ -224,6 +224,8 @@ export function psptSnapshotCsv(frames, evaluations, {includeInterpolation = fal
     'centre_links','centre_map_recall','centre_map_missed_samples','centre_map_length_m','centre_map_offwall_m','centre_offwall_links','raw_map_length_m','raw_map_offwall_m','raw_map_f1','linear_map_f1','hermite_map_f1','centre_map_f1','extended_map_f1','checked_centre_links','checked_centre_map_recall','checked_centre_map_missed_samples','checked_centre_map_length_m','checked_centre_map_offwall_m','checked_centre_map_f1');
   if(includePose)keys.push(includePose==='all' || includePose===true && frames.some(f=>f.knownStartsWorld?.length)
     ? 'all_vehicle_position_rmse_m' : 'nonreference_vehicle_position_rmse_m');
+  if(includeTrajectoryPose)keys.push('trajectory_all_vehicle_position_rmse_m');
+  let poseSum=0, complete=true;
   const rows = frames.map((f, k) => {
     const e = evaluations[k] ?? {};
     const row = [f.t, f.Q, f.admitted, f.rejected, e.supportedCount, e.pendingCount, e.rejectedCount,
@@ -236,6 +238,11 @@ export function psptSnapshotCsv(frames, evaluations, {includeInterpolation = fal
         b?.centre?.count,b?.centre?.recall,b?.centre?.missing,b?.centre?.lengthM,b?.centre?.offWallM,b?.centre?.falseBridges,b?.rawMap?.lengthM,b?.rawMap?.offWallM,b?.rawMap?.mapF1,b?.mapF1,h?.mapF1,b?.centre?.mapF1,b?.extended?.mapF1,b?.checked?.count,b?.checked?.recall,b?.checked?.missing,b?.checked?.lengthM,b?.checked?.offWallM,b?.checked?.mapF1);
     }
     if(includePose)row.push(e.poseRmseM);
+    if(includeTrajectoryPose){
+      complete &&= f.t===k+1 && Number.isFinite(e.poseRmseM);
+      if(complete)poseSum+=e.poseRmseM**2;
+      row.push(complete?Math.sqrt(poseSum/(k+1)):null);
+    }
     return row;
   });
   return '\ufeff' + [keys, ...rows].map(row => row.map(v => typeof v === 'number' && !Number.isFinite(v) ? '' : v ?? '').join(',')).join('\r\n') + '\r\n';

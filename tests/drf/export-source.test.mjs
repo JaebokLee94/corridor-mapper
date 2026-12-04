@@ -100,6 +100,18 @@ test('SLAM comparison CSV labels the recorded vehicle population and leaves the 
   }
 });
 
+test('new ranging CSV uses all vehicles including the moving V1 for current and trajectory errors',async()=>{
+  const id='spline-slam-range',f=fixture({valid:true,protocol:{echoSpline:{name:'EchoSpline'},guarded:{id,parameters:{
+    knownStartVehicles:'reference-only',poseInputs:'anchor-echoes-and-direct-ranges'}}},
+    frames:[1,2].map(t=>({t,methods:{echoSpline:{candidates:[],ms:1},guarded:{candidates:[],ms:2}}})),
+    evaluations:[3,4].map(poseRmseM=>({methods:{echoSpline:{},guarded:{poseRmseM}}}))});
+  f.elements.exportCsv.onclick();
+  const rows=(await f.downloads[0].blob.text()).trim().split('\r\n').map(line=>line.split(','));
+  const start=rows[0].indexOf('all_vehicle_position_rmse_m');
+  assert.ok(start>=0);assert.equal(rows[0][start+1],'trajectory_all_vehicle_position_rmse_m');
+  assert.deepEqual(rows.at(-1).slice(start,start+2).map(Number),[4,Math.sqrt(12.5)]);
+});
+
 test('PNG errors are reported and release the temporary disabled button', async () => {
   const f = fixture({ sweepRuns: [sweepRun(1)] }, { sweepPng: async () => { throw new Error('Image generation failed'); } });
   await f.elements.exportPng.onclick();

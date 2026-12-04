@@ -1,6 +1,6 @@
-import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261204-surveyed-fleet';
+import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261204-echo-only-joint';
 import { diffuseProfile } from './diffuse.mjs';
-import { createSweepProfileSource } from './diagnostic-profile.mjs?v=20261204-surveyed-fleet';
+import { createSweepProfileSource } from './diagnostic-profile.mjs?v=20261204-echo-only-joint';
 let evaluator, secondEvaluator, scenario;
 let sweepSource, sweepKey;
 self.onmessage = ({ data }) => {

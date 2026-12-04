@@ -17,7 +17,7 @@ import { percentile } from '../../drf/statistics.mjs';
 import { aggregateRuns } from '../../drf/sweep.mjs';
 
 import { setMethodLabel } from '../../drf/method-label.mjs';
-import { rightMethods, activeRightMethods, canonicalRightMethod, isSplineSlam } from '../../drf/right-methods.mjs';
+import { rightMethods,recordedMethodName, activeRightMethods, canonicalRightMethod, isSplineSlam } from '../../drf/right-methods.mjs';
 
 const source=readFileSync(process.env.DRF_APP_SOURCE || new URL('../../drf/app.mjs',import.meta.url),'utf8');
 const section=(start,end)=>{
@@ -82,13 +82,17 @@ test('bare visits select every bank seed uniformly while explicit seeds and relo
   }
 });
 
-test('new no-direct-range runs use a server that advertises all surveyed starts',()=>{
+test('new echo-only runs require the server to advertise echo-only positioning',()=>{
   const state={server:{independentMethods:true,rightMethods:['spline-slam','spline-slam-range','wmp']}};
   const context=vm.createContext({state});
   vm.runInContext(section('function supportsServerRun','function renderExportControls'),context);
   assert.equal(context.supportsServerRun({rightMethod:'spline-slam'}),false);
+  assert.equal(context.supportsServerRun({rightMethod:'spline-slam-range'}),false);
+  state.server.slamRangeOnly=true;
   assert.equal(context.supportsServerRun({rightMethod:'spline-slam-range'}),true);
   state.server.slamKnownStarts=true;
+  assert.equal(context.supportsServerRun({rightMethod:'spline-slam'}),false,'surveyed odometry is a different receiver');
+  state.server.slamEchoOnly=true;
   assert.equal(context.supportsServerRun({rightMethod:'spline-slam'}),true);
 });
 
@@ -239,7 +243,7 @@ test('method selectors expose only active methods and filling saved settings pre
     const protocol=echoProtocol(input);protocol.guarded.name='EchoSpline-CNN';
     Object.freeze(protocol.guarded);Object.freeze(protocol);
     const before=JSON.stringify({input,protocol}),state={protocol,scenario:{input}};
-    Object.assign(window,{$,form:$('settings'),state,PAPER_SETTINGS,spatialInitializer,canonicalRightMethod,activeRightMethods,rightMethods,
+    Object.assign(window,{$,form:$('settings'),state,PAPER_SETTINGS,spatialInitializer,canonicalRightMethod,activeRightMethods,rightMethods,recordedMethodName,
       renderThresholdProtocol:()=>assert.fail('Filling controls must not overwrite historical protocol metadata')});
     window.eval(section('function fillSettings(','function settings()'));
     window.fillSettings(input);
@@ -291,7 +295,7 @@ test('saved sweep chart and table labels distinguish previous and current CNN wi
   const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),{pretendToBeVisual:true});
   try{
     const document=window.document,$=id=>document.getElementById(id),state={sweepRuns:[]},drawn=[];
-    const context=vm.createContext({document,$,state,rightMethods,aggregateRuns,fmt:String,renderDiagnostics(){},
+    const context=vm.createContext({document,$,state,rightMethods,recordedMethodName,aggregateRuns,fmt:String,renderDiagnostics(){},
       drawSweep:(canvas,rows)=>drawn.push({canvas,rows}),
       setMathText:(node,parts)=>{node.textContent=parts.map(part=>typeof part==='string'?part:part.tex).join('');}});
     vm.runInContext(section('function renderSweep()', 'async function runSweep('),context);
@@ -551,7 +555,7 @@ test('view reset preserves simulation, selection and replay, and clearing a run 
     selected:3,next:3,busy:false,replay:false,frameTimes:[0,40,120],lastFrameAt:120,generation:0,valid:true,grid:{},
     scenario:{input:{snapshots:3},truth:[{configs:[]},{configs:[]},{configs:[]}],wire:[],walls:[]},
     workers:[{stop(){stoppedWorkers++;}}],sweep:{cancel(){cancelledSweeps++;}},sweepRuns:[{}]};
-  const context=vm.createContext({state,$,form,rightMethods,activeRightMethods,isSplineSlam,slamMapFrame,slamMapBounds,setMethodLabel,performance:{now:()=>300},hoverGeneration:0,hoverTimer:0,replayFrame:0,
+  const context=vm.createContext({state,$,form,rightMethods,recordedMethodName,activeRightMethods,isSplineSlam,slamMapFrame,slamMapBounds,setMethodLabel,performance:{now:()=>300},hoverGeneration:0,hoverTimer:0,replayFrame:0,
     runWorker:{},evalWorker:{},hoverWorker:{},DEFAULT_INPUT:{snapshots:60},pageDefaults:{snapshots:60,vehicles:3},LAYERED_DOMAIN,URL,location:new URL('http://localhost/drf.html?interpolation=extended#old'),
     history:{replaceState(_state,_title,url){context.location=url;}},
     document,createDiagnosticView,wallXRange,interpolationResult,renderInterpolationPanel(){},setMathText:(node,parts)=>{node.textContent=parts.map(part=>typeof part==='string'?part:part.tex).join('');},
@@ -890,7 +894,7 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       methodFrames:{echoSpline:[sample(1,5),sample(2,10,early)],guarded:[sample(1,15)]}};
     const maps={};
     for(const name of ['map','baselineMap','densityMap','contrastMap'])maps[name]={set(value){this.state=value;}};
-    const context=vm.createContext({$,document,form:$('settings'),state,rightMethods,activeRightMethods,isSplineSlam,slamMapFrame,slamMapBounds,setMethodLabel,
+    const context=vm.createContext({$,document,form:$('settings'),state,rightMethods,recordedMethodName,activeRightMethods,isSplineSlam,slamMapFrame,slamMapBounds,setMethodLabel,
       ...maps,hoverGeneration:0,LAYERED_DOMAIN,wallXRange,interpolationResult,fmt:String,performance,
       percentile,renderInterpolationPanel(){},drawComparisonHistory(){},renderDiagnostics(){}});
     vm.runInContext(section('function renderSelected(','// Sweep diagnostics'),context);
@@ -935,6 +939,18 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       assert.match($('slamPoseLabel').textContent,/RMSE \(V1–V2\) 3.54 m/);
       assert.equal($('slamStartColumn').hidden,false);
       assert.equal($('slamPoseRows').rows[1].cells[4].textContent,'(6.00, 3.00)');
+      const savedProtocol=state.protocol;
+      state.protocol={echoSpline:{},guarded:{id:'spline-slam',parameters:{knownStartVehicles:'all'}}};
+      context.renderSelected();
+      assert.match($('echoOnlyMethod').textContent,/Recorded Odometry/);
+      assert.match($('slamSensorNote').textContent,/Recorded run with displacement/);
+      assert.equal(maps.map.state.inferredEllipseFoci,false);
+      state.protocol.guarded.parameters.poseInputs='starts-and-echoes';
+      context.renderSelected();
+      assert.match($('echoOnlyMethod').textContent,/No Direct Ranges/);
+      assert.match($('slamSensorNote').textContent,/estimated from reflected ranges/);
+      assert.equal(maps.map.state.inferredEllipseFoci,true);
+      state.protocol=savedProtocol;
       state.method='echoSpline';context.renderSelected();assert.equal($('slamVehicleDetails').hidden,true);
       state.method='compare';state.replay=false;state.scenario.truth=originalTruth;state.methodFrames.guarded=originalRight;
       $('slamVehicleDetails').open=false;$('rightMethod').value='wmp';

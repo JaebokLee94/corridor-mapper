@@ -30,8 +30,19 @@ test('SLAM position RMSE uses Euclidean error over the recorded fleet population
   assert.equal(score(result),0,'a V1-only prior scores the other vehicles');
   const all={...result,knownStartsWorld:scenario.truth[0].p};
   assert.equal(score(all),Math.sqrt(25/3));
+  assert.equal(score({...result,posePopulation:'all'}),Math.sqrt(25/3),'new single-anchor ranging still estimates moving V1');
   assert.equal(score({...all,estimatedPoses:[result.estimatedPoses[0]]}),null,'a partial fleet has no all-vehicle RMSE');
   assert.match(psptSnapshotCsv([all],[{poseRmseM:score(all)}],{includePose:true}),/all_vehicle_position_rmse_m/);
+});
+
+test('trajectory CSV takes the root after accumulating squared errors across all prefixes',()=>{
+  const frames=[{t:1},{t:2}],evaluations=[{poseRmseM:3},{poseRmseM:4}];
+  const opts={includePose:'all',includeTrajectoryPose:true};
+  const [header,one,two]=psptSnapshotCsv(frames,evaluations,opts).trim().split('\r\n');
+  assert.equal(header.split(',').at(-1),'trajectory_all_vehicle_position_rmse_m');
+  assert.equal(Number(one.split(',').at(-1)),3);
+  assert.equal(Number(two.split(',').at(-1)),Math.sqrt(12.5));
+  assert.match(psptSnapshotCsv(frames,[{},evaluations[1]],opts).trim().split('\r\n').at(-1),/4,$/);
 });
 
 test('PSPT evaluation labels geometry only, independent of truth path classes and wall-side setting', () => {

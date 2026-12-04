@@ -21,6 +21,15 @@ test('SLAM display uses the selected prefix for archived and independently arriv
   assert.equal(slamMapFrame(scenario,0,null,live),null);
 });
 
+test('single-anchor range-only trajectory RMSE includes moving V1 and drops future frames when seeking',()=>{
+  const scene={truth:[1,2,3].map(()=>({p:[[0,0],[10,0]]})),wire:[]};
+  const samples=[0,6,100].map(dx=>({result:{anchorWorld:[0,0],posePopulation:'all',estimatedPoses:[[dx,0],[10,0]]}}));
+  const overlay=slamMapFrame(scene,2,samples[1].result,samples);
+  assert.equal(overlay.knownStarts,undefined);assert.equal(overlay.trajectoryRmseM,3);
+  assert.equal(slamMapFrame(scene,1,samples[0].result,samples).trajectoryRmseM,0);
+  assert.equal(slamMapFrame(scene,2,samples[1].result,[{}]).trajectoryRmseM,null);
+});
+
 test('SLAM auto-fit includes visible truth, estimates and rendered wall segments',()=>{
   const domain=[0,100,-20,50];
   const overlay={anchor:[0,4],estimated:[[99,4],[163,-48]],reference:[[99,4],[117,13]],curves:[[[30,75],[50,78],[110,120]]]};
