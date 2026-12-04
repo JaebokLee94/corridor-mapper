@@ -47,6 +47,25 @@ test('final maps equal the last causal outputs for every right-hand method', asy
   await assert.rejects(estimateFinalMaps(settings,domain,[wires[0],exposed]),/non-wire/);
 });
 
+test('final-only SLAM refits the last received snapshot of a truncated run',async()=>{
+  const last=22; // The regular stride updates at 21 and 29.
+  for(const rightMethod of ['spline-slam','spline-slam-range']){
+    const input=experimentSettings({scene:'paper-upper',wallSide:'upper',vehicles:3,snapshots:120,seed:4132020200,rightMethod});
+    const prefix={...input,snapshots:last};
+    const {domain,wire}=await generateScenario(prefix);
+    const live=new EchoComparison(prefix,domain,'guarded');
+    try{
+      let expected;
+      for(const frame of wire)expected=await live.stepSide('guarded',frame);
+      assert.equal(expected.mapUpdated,true);
+      const {guarded}=await estimateFinalMaps(input,domain,wire);
+      assert.equal(guarded.mapUpdated,true,rightMethod);
+      assert.deepEqual(guarded.curves,expected.curves,rightMethod);
+      assert.deepEqual(guarded.estimatedPoses,expected.estimatedPoses,rightMethod);
+    }finally{live.close();}
+  }
+});
+
 for(const rightMethod of ['spline-cnn','spline-cnn-fast'])test(`${rightMethod} mirrors wall heights when the measured fit selects the lower wall`,async()=>{
   const input=experimentSettings({scene:'paper-upper',vehicles:3,snapshots:16,seed:3296639392,rightMethod,cnnResidualWeight:1});
   const scene=createSceneGeometry(input),model=new EchoComparison(input,scene.domain,'guarded');
