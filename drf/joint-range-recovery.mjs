@@ -39,7 +39,7 @@ function connectedPositiveRanges(ranges,vehicles) {
  */
 export class JointRangeRecovery {
   constructor({vehicles,direct=false,sigmaD=.4,finalT,mapStride=8,poseSteps=2,spacing=2,
-               mapHead='base',poseEstimator,profileFactory,prefixWindow=0,...options}={}) {
+               mapHead='base',poseEstimator,profileFactory,reportRefinement,prefixWindow=0,...options}={}) {
     if (!poseEstimator || typeof poseEstimator.step!=='function') throw new TypeError('A causal pose estimator is required');
     if (!heads.includes(mapHead)) throw new RangeError('Unknown joint SLAM map head');
     this.n=vehicles;
@@ -47,6 +47,7 @@ export class JointRangeRecovery {
     this.method=direct?'spline-slam-range':'spline-slam';
     this.settings={...options,vehicles,sigmaD,finalT,mapStride,poseSteps,spacing,mapMode:options.mapMode??'local'};
     this.mapHead=mapHead;
+    this.reportRefinement=reportRefinement;
     this.poseEstimator=poseEstimator;
     this.profileFactory=direct?profileFactory:undefined;
     this.mapRecords=direct&&poseEstimator.mapPositions?[]:null;
@@ -138,10 +139,16 @@ export class JointRangeRecovery {
     this.t=wire.t;
     const {knownStartsWorld,...result}=base;
     const published=this.prefixMap?.step(wire,this.poses,update,this.curves)??this.curves;
-    return {...result,estimatedPoses:copy(this.poses),curves:published,mapUpdated:update,posePopulation:'all',
+    const output={...result,estimatedPoses:copy(this.poses),curves:published,mapUpdated:update,posePopulation:'all',
       ...(this.useDirectRanges?{ambiguous:true}:{knownStartsWorld}),anchorWorld:this.anchor.slice(),
       poseEvidence:{...base.poseEvidence,observedVehicles:heard.size,priorOnly:wire.t>1&&!heard.size,mapHead:this.mapHead,supplementalProfile:!!this.profile,
         ...(this.useDirectRanges?{directRangeCount:ranges.length,echoOnlyPrior:base.poseEvidence.priorOnly,unresolvedOrientation:true,worldFrameRegistered:true,delayedInitialization:false}:{})}};
+    if(this.reportRefinement){
+      const refined=this.reportRefinement.step(wire,output);
+      output.estimatedPoses=copy(refined.estimatedPoses);
+      output.curves=refined.curves;
+    }
+    return output;
   }
 }
 
