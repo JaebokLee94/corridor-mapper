@@ -31,7 +31,7 @@ export function workerMethod(worker,side,input,domain) {
   const {vehicles,scene,rightMethod,echoKnotM,echoSupportM,sigmaD,snapshots}=input;
   if (side==='guarded' && (rightMethod==='spline-slam'||rightMethod==='spline-slam-range')) {
     const init={type:'init',side,vehicles,rightMethod,echoKnotM,echoSupportM,snapshots,sigmaR:sigmaD};
-    for(const key of ['splineInitializer','slamMapStride','slamPoseSteps','computeDevice'])
+    for(const key of ['splineInitializer','slamMapStride','slamPoseSteps','slamInitialHeading','computeDevice'])
       if(input[key]!=null)init[key]=input[key];
     return stepClient(worker,init,data=>data.methods);
   }

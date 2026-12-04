@@ -1,9 +1,10 @@
+import {createRangeRateEstimator} from './range-recovery/initial-heading-motion.mjs';
 import {remapPrefix} from './range-recovery/remap.mjs';
 import {PrefixWallMap} from './slam-prefix-map.mjs';
 import {EchoOnlySlam,readEchoLinks} from './slam-echo-only.mjs?v=20261204-survey-remap';
 import {RangeOnlySlam} from './slam-range-only.mjs?v=20261204-echo-only-joint';
 import {DirectPosePredictor} from './direct-pose-model.mjs?v=20261204-echo-only-joint';
-import {receiverWire} from './slam-measurements.mjs?v=20261204-echo-only-joint';
+import {receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
 import {SoftRangeBundle} from './soft-range-bundle.mjs';
 import {PairedAssociationMap} from './paired-association-map.mjs';
 
@@ -39,11 +40,12 @@ function connectedPositiveRanges(ranges,vehicles) {
  */
 export class JointRangeRecovery {
   constructor({vehicles,direct=false,sigmaD=.4,finalT,mapStride=8,poseSteps=2,spacing=2,
-               mapHead='base',poseEstimator,profileFactory,reportRefinement,prefixWindow=0,...options}={}) {
+               mapHead='base',poseEstimator,profileFactory,reportRefinement,prefixWindow=0,slamInitialHeading=false,...options}={}) {
     if (!poseEstimator || typeof poseEstimator.step!=='function') throw new TypeError('A causal pose estimator is required');
     if (!heads.includes(mapHead)) throw new RangeError('Unknown joint SLAM map head');
     this.n=vehicles;
     this.useDirectRanges=direct;
+    this.slamInitialHeading=direct && slamInitialHeading;
     this.method=direct?'spline-slam-range':'spline-slam';
     this.settings={...options,vehicles,sigmaD,finalT,mapStride,poseSteps,spacing,mapMode:options.mapMode??'local'};
     this.mapHead=mapHead;
@@ -65,7 +67,7 @@ export class JointRangeRecovery {
     if (input.t>1 && (this.useDirectRanges?input.slamAnchorStart:input.slamKnownStarts)!==undefined) {
       throw new RangeError('Initial survey accepted only at snapshot 1');
     }
-    const wire=receiverWire(input,this.method);
+    const wire=receiverWire(input,this.method,this);
     const links=readEchoLinks(wire.configs,this.n);
     const ranges=wire.slamDirectRanges??[];
     if (this.useDirectRanges) validateDirectRanges(ranges,this.n);
@@ -80,6 +82,7 @@ export class JointRangeRecovery {
       if (this.useDirectRanges) {
         if (!point(wire.slamAnchorStart)) throw new RangeError('V1 requires a single surveyed anchor at snapshot 1');
         this.anchor=wire.slamAnchorStart.slice();
+        if(this.slamInitialHeading) this.startupMotion=createRangeRateEstimator(this.anchor,wire.slamAnchorHeadingRad,this.settings.sigmaD);
         // A Gaussian range error on a very short measured edge can cross zero.
         // Its finite reading still belongs to the complete acquisition graph.
         if (ranges.length!==this.n*(this.n-1)/2 || !connectedPositiveRanges(ranges,this.n)) {
@@ -98,6 +101,7 @@ export class JointRangeRecovery {
       // t1. Do not create a zero-length edge to infer its world position.
       const result=this.fallback.step({...wire,slamDirectRanges:ranges.filter(r=>r.dHat>0)});
       this.t=wire.t;
+      if(this.slamInitialHeading)result.poseEvidence.initialHeadingUsed=false;
       return result;
     }
     if (wire.t===1 && this.profileFactory) this.profile=this.profileFactory(this.anchor.slice());
@@ -143,6 +147,14 @@ export class JointRangeRecovery {
       ...(this.useDirectRanges?{ambiguous:true}:{knownStartsWorld}),anchorWorld:this.anchor.slice(),
       poseEvidence:{...base.poseEvidence,observedVehicles:heard.size,priorOnly:wire.t>1&&!heard.size,mapHead:this.mapHead,supplementalProfile:!!this.profile,
         ...(this.useDirectRanges?{directRangeCount:ranges.length,echoOnlyPrior:base.poseEvidence.priorOnly,unresolvedOrientation:true,worldFrameRegistered:true,delayedInitialization:false}:{})}};
+    if(this.startupMotion){
+      // Keep acquisition IDs attached to their slots even when a pair is missing.
+      const lengths=new Float64Array(this.n*(this.n-1)/2).fill(NaN);
+      for(const {i,j,dHat} of ranges) lengths[(i-1)*(2*this.n-i)/2+j-i-1]=dHat;
+      output.estimatedPoses=this.startupMotion.step(output.estimatedPoses,lengths).positions;
+      output.poseEvidence.initialHeadingUsed=true;
+      output.poseEvidence.mirrorAmbiguous=true;
+    }
     if(this.reportRefinement){
       const refined=this.reportRefinement.step(wire,output);
       output.estimatedPoses=copy(refined.estimatedPoses);

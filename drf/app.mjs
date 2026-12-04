@@ -1,6 +1,6 @@
 import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261204-echo-only-joint';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-echo-only-joint';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261205-v1-heading';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
 import { PAPER_SETTINGS } from './paper-preset.mjs';
 import { wallXRange } from './wall-extent.mjs';
@@ -8,20 +8,20 @@ import { renderMath } from './latex.mjs';
 import { setMathText } from './dom-math.mjs';
 import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261112-upper-wmp';
 import { sweepCsv } from './sweep-export.mjs';
-import { DEFAULT_INPUT, LAYERED_DOMAIN, createSceneGeometry } from './scenario.mjs?v=20261204-echo-only-joint';
+import { DEFAULT_INPUT, LAYERED_DOMAIN, createSceneGeometry } from './scenario.mjs?v=20261205-v1-heading';
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261204-echo-only-joint';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
-import { rightMethods, recordedMethodName, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision } from './right-methods.mjs?v=20261205-cooperative-echo';
-import { echoProtocol } from './echo-comparison.mjs?v=20261205-cooperative-echo';
+import { rightMethods, recordedMethodName, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision } from './right-methods.mjs?v=20261205-v1-heading';
+import { echoProtocol } from './echo-comparison.mjs?v=20261205-v1-heading';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261205-cooperative-echo';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261205-v1-heading';
 import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261204-echo-only-joint';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261205-cooperative-echo';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261205-v1-heading';
 import { createRunPreloader } from './run-preloader.mjs?v=20261204-surveyed-fleet';
 
 renderMath();
@@ -126,7 +126,7 @@ function fillSettings(input) {
   state.unshownSettings={};
   const saved=state.scenario?.input===input && state.protocol?.echoSpline;
   const initializer=input.splineInitializer??(saved?(saved.parameters?.initializer??'range-rate'):spatialInitializer);
-  for (const [key, value] of Object.entries({splineInitializer:initializer,echoKnotM:2,echoSupportM:'',echoBackend:'auto',computeDevice:'auto',rightMethod:'wmp',...input})) {
+  for (const [key, value] of Object.entries({slamInitialHeading:false,splineInitializer:initializer,echoKnotM:2,echoSupportM:'',echoBackend:'auto',computeDevice:'auto',rightMethod:'wmp',...input})) {
     const field = form.elements.namedItem(key);
     if(key==='rightMethod'){field.value=canonicalRightMethod(value);continue;}
     if (field) field.type === 'checkbox' ? field.checked = value : field.value = String(value);
@@ -138,6 +138,7 @@ function fillSettings(input) {
   if (!state.protocol) renderThresholdProtocol(echoProtocol({...input,rightMethod:canonicalRightMethod(input.rightMethod)}));
 }
 function updateSceneRoute(curved) {
+  $('initialHeadingControl').hidden=$('rightMethod').value!=='spline-slam-range';
   const selector=$('wallConfiguration'),straight=selector.querySelector('[value="upper-straight"]');
   if (state.unshownSettings.route === 'straight') selector.value = curved ? 'upper' : 'upper-straight';
   straight.disabled=straight.hidden=curved;
@@ -150,10 +151,11 @@ function settings() {
   if (Number(form.elements.namedItem('sigmaD').value) === 0) throw new Error('Both methods require a range standard deviation greater than zero. Zero range noise can make the joint pose update singular.');
   if (!form.reportValidity()) throw new Error('Check the input values and their allowed ranges.');
   const values = Object.fromEntries(new FormData(form)); values.specular = form.elements.namedItem('specular').checked;
+  values.slamInitialHeading=values.rightMethod==='spline-slam-range' && $('slamInitialHeading').checked;
   return normalizeInput({...state.unshownSettings,...values});
 }
 function createLocalWorker(name) {
-  const revision = '20261205-cooperative-echo';
+  const revision = '20261205-v1-heading';
   return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
@@ -249,7 +251,7 @@ function serverSupportsMethod(input) {
   if(!state.server?.rightMethods?.includes(method))return false;
   if((method==='spline-slam' || method==='spline-slam-range') && state.server.slamAlgorithmRevision!==slamAlgorithmRevision)return false;
   if(method==='spline-slam')return state.server.slamEchoOnly===true;
-  if(method==='spline-slam-range')return state.server.slamRangeOnly===true;
+  if(method==='spline-slam-range')return state.server.slamRangeOnly===true && (!input.slamInitialHeading || state.server.slamInitialHeading===true);
   return true;
 }
 function renderExportControls() {
@@ -729,7 +731,7 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   $('slamSensorNote').hidden=!showSlam;
   if(showSlam){
     $('slamSensorNote').textContent=inferredEllipseFoci
-      ? (rightId==='spline-slam'?'Positions after the start are estimated from reflected ranges.':'Ranges and V1’s start leave the map’s absolute rotation and reflection ambiguous.')+' Map ellipses use estimated positions.'
+      ? (rightId==='spline-slam'?'Positions after the start are estimated from reflected ranges.':savedRight?.parameters?.knownInitialHeading?'V1’s initial position and heading are known. Range changes constrain startup motion. The wall is estimated from Direct Ranges.':'Ranges and V1’s start leave the map’s absolute rotation and reflection ambiguous.')+' Map ellipses use estimated positions.'
       : 'Recorded run with displacement measurements. The current method estimates motion from ranges.';
     const error=methodEvaluation(second)?.poseRmseM;
     const allStarts=poseOverlay?.knownStarts;
@@ -744,7 +746,9 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
     $('slamPoseLabel').textContent=poseOverlay?`· Snapshot ${poseOverlay.t} · ${score}`+trajectory:'';
     if($('slamVehicleDetails').open){
       const format=p=>p?`(${p[0].toFixed(2)}, ${p[1].toFixed(2)})`:'—';
-      $('slamTableCaption').textContent='World coordinates in metres'+(!allStarts && poseOverlay?.anchor?' · V1 start '+format(poseOverlay.anchor):'');
+      const heading=savedRight?.parameters?.knownInitialHeading ? scenario?.wire?.[0]?.slamAnchorHeadingRad : undefined;
+      $('slamTableCaption').textContent='World coordinates in metres'+(!allStarts && poseOverlay?.anchor?' · V1 start '+format(poseOverlay.anchor):'')+
+        (Number.isFinite(heading)?' · Initial heading '+(heading*180/Math.PI).toFixed(1)+'° from +x':'');
       const rows=(poseOverlay?.reference??[]).map((p,i)=>{
         const estimate=poseOverlay.estimated[i],row=document.createElement('tr');
         for(const [k,text] of ['V'+(i+1),format(estimate),format(p),estimate?Math.hypot(estimate[0]-p[0],estimate[1]-p[1]).toFixed(2):'—',...(allStarts?[format(allStarts[i])]:[])].entries()){
@@ -1355,6 +1359,7 @@ $('shareButton').onclick=async()=>{
         input.pairMapStride=right.mapUpdateStride??1;input.pairWarmupFrames=right.warmupFrames??0;
       }else if(isSplineSlam(right.id)){
         input.slamMapStride=right.mapUpdateStride;input.slamPoseSteps=right.parameters.poseSteps;
+        if(right.parameters.knownInitialHeading)input.slamInitialHeading=true;else delete input.slamInitialHeading;
         input.trajectory='slam-curved';
       }
     }

@@ -1,7 +1,7 @@
 import {isSpatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { normalizeInput } from './scenario.mjs?v=20261204-echo-only-joint';
+import { normalizeInput } from './scenario.mjs?v=20261205-v1-heading';
 
-import { rightMethods, canonicalRightMethod } from './right-methods.mjs?v=20261204-echo-only-joint';
+import { rightMethods, canonicalRightMethod } from './right-methods.mjs?v=20261205-v1-heading';
 import { computationDevice } from './compute-device.mjs?v=20261204-echo-only-joint';
 
 // A SLAM comparison changes the physical trajectory used by both estimators.
@@ -43,6 +43,7 @@ export function experimentSettings(raw={}) {
     input.slamPoseSteps=steps;
   }
   if(!Object.hasOwn(rightMethods,method))throw new RangeError('Unknown right-hand comparison method');
+  if(method==='spline-slam-range' && raw.slamInitialHeading===true)input.slamInitialHeading=true;
   if(method!=='wmp')input.rightMethod=method;
   return input;
 }

@@ -4,13 +4,18 @@ import {createRng} from './rng.mjs';
 // V1 alone, plus independently measured one-way distances for current pairs.
 // Input: current poses[V][2] in metres and unordered one-based pair IDs.
 // Work O(V) for all starts, O(V²) for all direct ranges.
-export function measureSlamWire(wire, poses, {seed,sigmaD}, method) {
+export function measureSlamWire(wire, poses, {seed,sigmaD,slamInitialHeading}, method, initialV1HeadingRad) {
   const ranged = method === 'spline-slam-range';
   if (!ranged && method !== 'spline-slam') return wire;
   const result = {t:wire.t, configs:wire.configs};
   if (wire.t === 1) {
     if (ranged) result.slamAnchorStart = poses[0].slice();
     else result.slamKnownStarts = poses.map(p => p.slice());
+    if (ranged && slamInitialHeading === true) {
+      if (!Number.isFinite(initialV1HeadingRad) || Math.abs(initialV1HeadingRad) > Math.PI)
+        throw new RangeError('Missing or invalid V1 initial heading in the physical source');
+      result.slamAnchorHeadingRad = initialV1HeadingRad;
+    }
   }
   if (ranged) result.slamDirectRanges = wire.configs.map(({i,j}) => {
     const a = poses[i - 1], b = poses[j - 1];
@@ -21,17 +26,18 @@ export function measureSlamWire(wire, poses, {seed,sigmaD}, method) {
 }
 
 // Attach the selected sensors after reading physical paths from a cache or DGX.
-export function withSlamMeasurements(scene, method) {
+export function withSlamMeasurements(scene, method, {slamInitialHeading=false,v1InitialHeadingRad}={}) {
   if (method !== 'spline-slam' && method !== 'spline-slam-range') return scene;
   const ranged = method === 'spline-slam-range';
   const wire = scene.wire.map((frame,k) => measureSlamWire(frame,
-    frame.t === 1 || ranged ? scene.truth[k].p : undefined, scene.input, method));
+    frame.t === 1 || ranged ? scene.truth[k].p : undefined, {...scene.input,slamInitialHeading}, method,
+    ranged && slamInitialHeading && frame.t === 1 ? v1InitialHeadingRad : undefined));
   return {...scene, wire};
 }
 
 // Give each worker only its declared sensors, even when benchmark recordings
 // store the union required to replay several receivers on the same physical scene.
-export function receiverWire(snapshot, method) {
+export function receiverWire(snapshot, method, {slamInitialHeading=false}={}) {
   const ranged=method==='spline-slam-range';
   if (!ranged && method!=='spline-slam') return {t:snapshot.t,configs:snapshot.configs};
   // The comparison's left map may still need measured positions. Project before
@@ -41,6 +47,12 @@ export function receiverWire(snapshot, method) {
   const result={t:snapshot.t,configs};
   if (snapshot.t===1) {
     if (ranged && snapshot.slamAnchorStart!==undefined) result.slamAnchorStart=snapshot.slamAnchorStart.slice();
+    if (ranged && slamInitialHeading===true && Object.hasOwn(snapshot,'slamAnchorHeadingRad')) {
+      const angle=snapshot.slamAnchorHeadingRad;
+      if (!result.slamAnchorStart || !Number.isFinite(angle) || Math.abs(angle)>Math.PI)
+        throw new RangeError('Initial heading requires V1 start and one finite angle in radians');
+      result.slamAnchorHeadingRad=angle;
+    }
     if (!ranged && snapshot.slamKnownStarts!==undefined) result.slamKnownStarts=snapshot.slamKnownStarts.map(p=>p.slice());
   }
   if (ranged && snapshot.slamDirectRanges!==undefined)

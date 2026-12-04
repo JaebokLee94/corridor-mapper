@@ -30,6 +30,8 @@ export function isSplineSlam(id) {
 
 // The same executable ID also appears in saved runs with older position sensors.
 export function recordedMethodName(protocol){
+  if(protocol?.id==='spline-slam-range' && protocol.parameters?.knownInitialHeading)
+    return 'EchoSpline-SLAM (Direct Ranges + V1 Initial Heading)';
   if(protocol?.id==='spline-slam' && protocol.parameters?.poseInputs!=='starts-and-echoes'){
     return protocol.parameters?.knownStartVehicles==='all'
       ? 'EchoSpline-SLAM (Recorded Odometry)' : 'EchoSpline-SLAM (Recorded V1 + Odometry)';

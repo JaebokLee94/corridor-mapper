@@ -1,14 +1,16 @@
-import {normalizeInput,measureTruthSnapshot} from './scenario.mjs?v=20261204-echo-only-joint';
-import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261204-echo-only-joint';
+import {normalizeInput,measureTruthSnapshot} from './scenario.mjs?v=20261205-v1-heading';
+import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261205-v1-heading';
+import {liveDgxInitialHeading} from './live-dgx-heading.mjs';
 
 const publicOrigin='https://jaeboklee94.github.io', endpoint='https://echomap-measure.umkuku-auth.workers.dev/v1/physical';
 // Keep cached physical paths and online inference separate. Public clients apply the same seeded noise locally.
 export async function fetchPublicScene(rawInput,progress,fetchBlock=fetch){
- const input=normalizeInput(rawInput),measuredInput=rawInput?.rightMethod?{...input,rightMethod:rawInput.rightMethod}:input;
+ const input=normalizeInput(rawInput),measuredInput=rawInput?.rightMethod?{...input,rightMethod:rawInput.rightMethod,slamInitialHeading:rawInput.slamInitialHeading}:input;
+ const {requireInitialV1Heading:unused,...physicalInput}=input;
  const before=performance.now(),truth=[],wire=[];let geometry;
  for(let start=1;start<=input.snapshots;start+=12){
    const end=Math.min(start+11,input.snapshots);
-   const res=await fetchBlock(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({input,start,end}),signal:AbortSignal.timeout(23000),credentials:'omit',redirect:'error'});
+   const res=await fetchBlock(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({input:physicalInput,start,end}),signal:AbortSignal.timeout(23000),credentials:'omit',redirect:'error'});
    if(!res.ok)throw Error('H200 HTTP '+res.status);
    const raw=await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).json();
    if(raw.start!==start||raw.end!==end||raw.frames?.length!==end-start+1)throw Error('Incomplete H200 measurement block');
@@ -17,7 +19,9 @@ export async function fetchPublicScene(rawInput,progress,fetchBlock=fetch){
      if(trajectory && geometry.wallGeneration?.trajectory!==trajectory)throw Error('H200 does not support the requested trajectory');}
    for(const [k,frame] of raw.frames.entries()){
      if(frame.t!==start+k)throw Error('H200 snapshot out of order');
-     const measured=measureTruthSnapshot(measuredInput,frame);truth.push(measured.truth);wire.push(measured.wire);
+     const source = frame.t===1 && measuredInput.rightMethod==='spline-slam-range' && measuredInput.slamInitialHeading===true
+       ? {...frame,v1InitialHeadingRad:liveDgxInitialHeading(input,geometry,frame.p?.[0],frame.v1InitialHeadingRad)} : frame;
+     const measured=measureTruthSnapshot(measuredInput,source);truth.push(measured.truth);wire.push(measured.wire);
    }
    progress(end,input.snapshots);
  }

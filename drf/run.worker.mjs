@@ -1,9 +1,9 @@
-import { workerDisplayField, workerMethod } from './method-client.mjs?v=20261204-echo-only-joint';
-import { preparePublicScenario } from './public-measure.mjs?v=20261204-echo-only-joint';
-import { createRunEngine } from './run-engine.mjs?v=20261205-cooperative-echo';
-import { warmTruthCache } from './prepare-scenario.mjs?v=20261204-echo-only-joint';
-import { normalizeInput } from './scenario.mjs?v=20261204-echo-only-joint';
-import { truthCacheKey } from './truth-cache.mjs?v=20261204-surveyed-fleet';
+import { workerDisplayField, workerMethod } from './method-client.mjs?v=20261205-v1-heading';
+import { preparePublicScenario } from './public-measure.mjs?v=20261205-v1-heading';
+import { createRunEngine } from './run-engine.mjs?v=20261205-v1-heading';
+import { warmTruthCache } from './prepare-scenario.mjs?v=20261205-v1-heading';
+import { normalizeInput } from './scenario.mjs?v=20261205-v1-heading';
+import { truthCacheKey } from './truth-cache.mjs?v=20261205-v1-heading';
 
 const identity = raw => {
   const input = normalizeInput(raw);
@@ -19,7 +19,7 @@ const engine = createRunEngine({ prepare:preparePublicScenario,
   },
   createMethod(side,input,domain){
     const worker=globalThis.__echoMethodUrl?new Worker(globalThis.__echoMethodUrl):
-      new Worker(new URL('./compare.worker.mjs?v=20261205-cooperative-echo',import.meta.url),{type:'module'});
+      new Worker(new URL('./compare.worker.mjs?v=20261205-v1-heading',import.meta.url),{type:'module'});
     return workerMethod(worker,side,input,domain);
   },
   emit(message) {
