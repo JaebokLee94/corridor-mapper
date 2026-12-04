@@ -13,12 +13,13 @@ export const rightMethods={
   'pair-ridge':{name:'EchoSpline-Ridge (Computational Reduction)',curves:true,pairSelector:'ridge',description:'Ridge selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
   'pair-gbdt':{name:'EchoSpline-GBDT (Computational Reduction)',curves:true,pairSelector:'gbdt',description:'GBDT selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
   'pair-extra-trees':{name:'EchoSpline-ExtraTrees (Computational Reduction)',curves:true,pairSelector:'extraTrees',description:'ExtraTrees selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
-  'spline-slam':{name:'EchoSpline-SLAM (No Direct Ranges)',curves:true,description:'Receives each vehicle’s surveyed start once. A trained motion prior and geometric fit estimate motion and wall shape from pair-labelled reflected path lengths.'},
-  'spline-slam-range':{name:'EchoSpline-SLAM (Direct Ranges)',curves:true,description:'Receives V1’s surveyed start, echoes and direct inter-vehicle distances. The first inferred wall normal is oriented upward. A trained formation prior selects the left–right reflection. Ranges leave these choices ambiguous.'},
+  'spline-slam':{name:'EchoSpline-SLAM (No Direct Ranges)',curves:true,description:'Receives each vehicle’s surveyed start once. Causal range models estimate vehicle motion from pair-labelled echoes. EchoSpline fits the wall on the estimated tracks.'},
+  'spline-slam-range':{name:'EchoSpline-SLAM (Direct Ranges)',curves:true,description:'Receives V1’s surveyed start, echoes and direct inter-vehicle distances. Direct distances constrain the vehicle formation. A trained prior supplies its world orientation and handedness, which remain ambiguous from ranges alone.'},
   // Retain EchoArc for shared URLs and saved runs; it is hidden from the menu.
   arc:{name:'EchoArc-CNN',curves:true,description:'Upper-arc ellipse votes and a frozen CNN. Peak probability threshold 0.70.'}
 };
 
+export const slamAlgorithmRevision='range-recovery-20261204';
 export const activeRightMethods=Object.keys(rightMethods).filter(id=>!rightMethods[id].deprecated);
 
 export const isGatMethod = id => id === 'gat' || id === 'gat-range-fit';

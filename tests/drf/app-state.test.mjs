@@ -17,7 +17,7 @@ import { percentile } from '../../drf/statistics.mjs';
 import { aggregateRuns } from '../../drf/sweep.mjs';
 
 import { setMethodLabel } from '../../drf/method-label.mjs';
-import { rightMethods,recordedMethodName, activeRightMethods, canonicalRightMethod, isSplineSlam } from '../../drf/right-methods.mjs';
+import { slamAlgorithmRevision, rightMethods,recordedMethodName, activeRightMethods, canonicalRightMethod, isSplineSlam } from '../../drf/right-methods.mjs';
 
 const source=readFileSync(process.env.DRF_APP_SOURCE || new URL('../../drf/app.mjs',import.meta.url),'utf8');
 const section=(start,end)=>{
@@ -82,18 +82,28 @@ test('bare visits select every bank seed uniformly while explicit seeds and relo
   }
 });
 
-test('new echo-only runs require the server to advertise echo-only positioning',()=>{
+test('new SLAM runs require the matching solver revision and the selected sensors',()=>{
   const state={server:{independentMethods:true,rightMethods:['spline-slam','spline-slam-range','wmp']}};
-  const context=vm.createContext({state});
+  const context=vm.createContext({state,slamAlgorithmRevision});
   vm.runInContext(section('function supportsServerRun','function renderExportControls'),context);
-  assert.equal(context.supportsServerRun({rightMethod:'spline-slam'}),false);
-  assert.equal(context.supportsServerRun({rightMethod:'spline-slam-range'}),false);
-  state.server.slamRangeOnly=true;
-  assert.equal(context.supportsServerRun({rightMethod:'spline-slam-range'}),true);
-  state.server.slamKnownStarts=true;
-  assert.equal(context.supportsServerRun({rightMethod:'spline-slam'}),false,'surveyed odometry is a different receiver');
-  state.server.slamEchoOnly=true;
-  assert.equal(context.supportsServerRun({rightMethod:'spline-slam'}),true);
+  const can=rightMethod=>context.supportsServerRun({rightMethod});
+  assert.equal(can('wmp'),true);
+  Object.assign(state.server,{slamEchoOnly:true,slamRangeOnly:true});
+  for(const revision of [undefined,'older','future']){
+    state.server.slamAlgorithmRevision=revision;
+    assert.equal(can('spline-slam'),false);
+    assert.equal(can('spline-slam-range'),false);
+    assert.equal(can('wmp'),true);
+  }
+  state.server.slamAlgorithmRevision=slamAlgorithmRevision;
+  assert.equal(can('spline-slam'),true);
+  assert.equal(can('spline-slam-range'),true);
+  Object.assign(state.server,{slamEchoOnly:false,slamKnownStarts:true});
+  assert.equal(can('spline-slam'),false);
+  assert.equal(can('spline-slam-range'),true);
+  Object.assign(state.server,{slamEchoOnly:true,slamRangeOnly:false});
+  assert.equal(can('spline-slam'),true);
+  assert.equal(can('spline-slam-range'),false);
 });
 
 test('saved SLAM and pair-GBDT URLs keep their mode while retired wall-GBDT URLs restore WM-P',()=>{

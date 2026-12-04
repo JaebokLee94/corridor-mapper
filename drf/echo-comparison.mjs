@@ -1,11 +1,9 @@
 import {receiverWire} from './slam-measurements.mjs?v=20261204-echo-only-joint';
-import {EchoPosePredictor} from './echo-pose-model.mjs?v=20261204-echo-only-joint';
-import {EchoOnlySlam} from './slam-echo-only.mjs?v=20261204-echo-only-joint';
-import {DirectPosePredictor} from './direct-pose-model.mjs?v=20261204-echo-only-joint';
-import {RangeOnlySlam} from './slam-range-only.mjs?v=20261204-echo-only-joint';
+import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261204-range-recovery';
+import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?v=20261204-range-recovery';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261204-derived';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
-import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261204-echo-only-joint';
+import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision } from './right-methods.mjs?v=20261204-range-recovery';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261119-cnn-stride4';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -35,6 +33,11 @@ export function echoProtocol(input={}) {
   const wallModel=current && input.rightMethod==='spline-cnn-fast';
   const rangeFit=input.rightMethod==='gat-range-fit';
   const directRanges=input.rightMethod==='spline-slam-range';
+  const recovery=isSplineSlam(input.rightMethod)?recoveryMapPolicy({direct:directRanges}):null;
+  const poseSteps=input.slamPoseSteps??echoFamilyDefaults.slamPoseSteps;
+  const mapHead=recovery?.mapHead??'base';
+  const bundlePose=poseSteps>0&&(mapHead==='soft'||mapHead==='soft-em');
+  const pairedWalls=mapHead==='em'||mapHead==='soft-em';
   const retrainedPair=current && ['pair-ridge','pair-gbdt'].includes(input.rightMethod);
   const modelRevision=wallModel?'20261204-spatial-residual':retrainedPair?'20261204-spatial-pair':rightMethods[input.rightMethod]?.pairSelector?'20261118-pair-selection':
     input.rightMethod==='spline-cnn'?'20261118-rugged-canonical':input.rightMethod==='spline-cnn-fast'?'20261118-cnn-integrated':'20261115';
@@ -59,16 +62,22 @@ export function echoProtocol(input={}) {
     wallHypothesis:input.scene==='paper-upper'?'upper':spatial?'both sides below direction confidence 2/3':'select one side by range residual',
     score:spatial?'Gaussian partial one-to-one range likelihood':'robust one-to-one multi-echo range fit',tuning:{id:'single-wall-multiecho',certified:false}},
     guarded:isSplineSlam(input.rightMethod) ? {...rightMethods[input.rightMethod],id:input.rightMethod,
-      revision:(directRanges?'range-only-v1-gauge-':'echo-only-surveyed-fleet-')+'joint-pose-wall-20261204-'+(legacySpatial?'common-tangent-7-linear-lag1':splineRevision),
+      training:'The causal pose refiner was trained offline on 13,312 simulated curved drives on an NVIDIA H200',
+      revision:`${slamAlgorithmRevision}-${directRanges?'anchor-direct':'fleet-echo'}-${legacySpatial?'common-tangent-7-linear-lag1':splineRevision}`,
       threshold:null,mapUpdateStride:input.slamMapStride??echoFamilyDefaults.slamMapStride,
-      parameters:{initializer:legacySpatial?'common-tangent':initializer,knotSpacingM:spacing,supportDistanceM:legacySpatial?8:support,
-        poseSteps:input.slamPoseSteps??echoFamilyDefaults.slamPoseSteps,referenceVehicle:1,knownStartVehicles:directRanges?'reference-only':'all',
+      parameters:{initializer:legacySpatial?'common-tangent':initializer,knotSpacingM:spacing,supportDistanceM:input.echoSupportM??(legacySpatial?8:support),
+        poseSteps,referenceVehicle:1,knownStartVehicles:directRanges?'reference-only':'all',
         ...(directRanges?{knownStartVehicle:1,gauge:'unknown absolute orientation and reflection'}:{}),useDirectRanges:directRanges,useOdometry:false,
         poseInputs:directRanges?'anchor-echoes-and-direct-ranges':'starts-and-echoes',
         inputs:directRanges?'one initial V1 position, identified pairs, reflected path lengths, direct inter-vehicle distances':'one survey of initial vehicle positions, identified pairs and reflected path lengths',
-        modelRevision:directRanges?'direct-range-gru-4096-ddf4ac2f':'echo-formation-gru-113bd857',
-        poseProposal:directRanges?'single-anchor echo and direct-range recurrent predictor with range-constrained geometry':'pair-echo graph encoder and causal recurrent position predictor',poseUpdate:'robust image-source range residuals at local wall tangents',wallReadout:'local bistatic tangents plus EchoSpline on estimated vehicle positions',
-        ...(directRanges?{orientationPrior:'initial reflector normal assigned the upward world direction; handedness selected by trained layout prior',rangeTracking:true,rangePriorSdM:3}:{})}} : !input.rightMethod || input.rightMethod==='wmp' ? guarded
+        modelRevision:slamAlgorithmRevision,mapHead,bundlePose,pairedWalls,supplementalProfile:!!recovery.profileFactory,
+        ...(recovery.profileFactory?{profileStride:3,profileReadout:'gap fill using a snapshot or causal-context height profile selected by the measured-prefix gate'}:{}),
+        poseProposal:'causal graph attention, measurement-driven damped motion filters, and a range-conditioned mixture of two motion models',
+        poseUpdate:bundlePose?'robust sliding-window pose and wall fit with soft echo association':'survey-constrained causal range-model positions',
+        wallReadout:pairedWalls?'local tangent and EchoSpline map with two-wall echo association':'local tangent and EchoSpline map',
+        ...(directRanges?{orientationPrior:'learned orientation and handedness of the distance-constrained formation',
+          formationRegistration:'causal common rotation and translation, registered at the initial V1 position',
+          incompleteInitialRanges:'range-geometry fallback; an initially disconnected fleet remains unregistered'}:{})}} : !input.rightMethod || input.rightMethod==='wmp' ? guarded
       : {...rightMethods[input.rightMethod],id:input.rightMethod,threshold:input.rightMethod==='arc'?0.7:null,
         ...(input.rightMethod==='spline-cnn-fast' ? {mapUpdateStride:input.cnnMapStride??echoFamilyDefaults.cnnMapStride,residualWeight:input.cnnResidualWeight??(current?1:echoFamilyDefaults.cnnResidualWeight)} : {}),
         ...(pairMethod ? {mapUpdateStride:input.pairMapStride??(tunedPairs?(current?3:echoFamilyDefaults.pairMapStride):1),
@@ -100,12 +109,11 @@ export class EchoComparison {
     this.currentSpatial=initializer===spatialInitializer;
     const learnedSupport=this.currentSpatial?input.echoSupportM:8;
     if(isSplineSlam(this.id)){
-      const Solver=this.id==='spline-slam-range'?RangeOnlySlam:EchoOnlySlam;
-      this.slam=new Solver({initializer:learnedInitializer,spacing:input.echoKnotM,support:input.echoSupportM,stationaryCandidates,
-        mapMode:'local',
-        vehicles:input.vehicles,mapStride:this.mapStride,finalT:input.snapshots,sigmaD:input.sigmaD,poseSteps:this.protocol.guarded.parameters.poseSteps,
-        ...(this.id==='spline-slam-range'?{rangeTracking:true,rangePriorSd:3,gaugePrior:'up',
-          directPredictor:(n,anchor)=>new DirectPosePredictor(n,anchor)}:{posePredictor:starts=>new EchoPosePredictor(starts)})});
+      const direct=this.id==='spline-slam-range';
+      this.slam=new JointRangeRecovery({...recoveryMapPolicy({direct}),direct,vehicles:input.vehicles,
+        poseEstimator:createRecoveryPose({direct,vehicles:input.vehicles,sigmaD:input.sigmaD}),
+        initializer:learnedInitializer,spacing:input.echoKnotM,support:input.echoSupportM,stationaryCandidates,
+        mapStride:this.mapStride,finalT:input.snapshots,sigmaD:input.sigmaD,poseSteps:this.protocol.guarded.parameters.poseSteps});
     }
     this.pairMethod=rightMethods[this.id]?.pairSelector;
     if(this.pairMethod)this.pairEstimator=new EchoComparison({...input,rightMethod:'wmp',echoBackend:this.echoBackend},domain,'echoSpline',stationaryCandidates);
