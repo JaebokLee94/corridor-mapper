@@ -1,4 +1,4 @@
-import { rightMethods } from './right-methods.mjs?v=20261130-common-tangent';
+import { rightMethods } from './right-methods.mjs?v=20261204-derived';
 import {confirmedExtensions} from './checked-centre.mjs?v=20261112-chain-tips';
 import { centreSpline } from './centre-spline.mjs';
 import { wallXRange, clipWallPath } from './wall-extent.mjs';

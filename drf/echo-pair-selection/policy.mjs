@@ -1,4 +1,5 @@
-import models from './models.mjs';
+import historical from './models.mjs';
+import retrained from './models-20261204.mjs';
 
 function dot(a,b) {
   let value=0;
@@ -22,7 +23,8 @@ function treeValue(tree,features) {
  * Temporary memory is O(F), excluding the once-loaded model weights.
  * Ground truth and estimator output are never inputs.
  */
-export function scoreCandidates(features,modelName) {
+export function scoreCandidates(features,modelName,useRetrained=false) {
+  const models=useRetrained && Object.hasOwn(retrained.models,modelName)?retrained:historical;
   const model=models.models[modelName];
   if (!model) throw Error('Unknown candidate scorer '+modelName);
   return features.map(row=>{

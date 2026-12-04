@@ -1,5 +1,7 @@
-import { EchoSpline } from './echospline.mjs?v=20261130-common-tangent';
-import {echoFamilyDefaults} from './right-methods.mjs?v=20261130-common-tangent';
+import {estimateStartX} from './slam-range-profile.mjs';
+import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
+import { EchoSpline } from './echospline.mjs?v=20261204-derived';
+import {echoFamilyDefaults} from './right-methods.mjs?v=20261204-derived';
 import { solve } from './pspt-math.mjs';
 
 const matrix = (n, diagonal=0) => Array.from({length:n}, (_,i) =>
@@ -13,14 +15,15 @@ const median = a => {
 
 // A horizontal first-wall approximation gives r_ij + sign*(u_iy+u_jy) ≈ z_i+z_j,
 // z_i=distance of the initial vehicle from the wall. Only relative heights are used.
-function seedOffsets(frames,n,sign) {
+function seedOffsets(frames,n,sign,x) {
   const samples=new Map();
   for(const {moves,links} of frames) for(const {i,j,paths} of links){
     const lengths=paths.map(p=>p.dHat).filter(r=>r>0);
     if(!lengths.length)continue;
     const id=i*n+j;
     if(!samples.has(id))samples.set(id,[]);
-    samples.get(id).push(Math.min(...lengths)+sign*(moves[i][1]+moves[j][1]));
+    const r=Math.min(...lengths),dx=x?x[i]+moves[i][0]-x[j]-moves[j][0]:0;
+    samples.get(id).push((x?Math.sqrt(Math.max(0,r*r-dx*dx)):r)+sign*(moves[i][1]+moves[j][1]));
   }
   const h=matrix(n,1e-6),b=Array(n).fill(0);
   for(const [id,values] of samples){
@@ -28,7 +31,7 @@ function seedOffsets(frames,n,sign) {
     h[i][i]++;h[j][j]++;h[i][j]++;h[j][i]++;b[i]+=r;b[j]+=r;
   }
   const z=solve(h,b);
-  return z.map(v=>[0,sign*(z[0]-v)]);
+  return z.map((v,i)=>[x?.[i]??0,sign*(z[0]-v)]);
 }
 
 function fitMap(frames,offsets,options){
@@ -76,6 +79,7 @@ function poseUpdate(state,offsets){
 function dataCost(map){
   const matches=map.fit?.matches;
   if(!matches?.length)return Infinity;
+  if(Number.isFinite(map.fit.rangeLoss))return map.fit.rangeLoss;
   const missing=.0625*(Math.hypot(1,1.5/.25)-1);
   return matches.reduce((s,m)=>s+.0625*(Math.hypot(1,m.e/.25)-1),0)
     +(map.rangeCount-matches.length)*missing;
@@ -89,11 +93,13 @@ function dataCost(map){
  * EchoSpline fit with a damped pose step; accept only decreasing range loss.
  * Initialization/pose ambiguity can persist. An unoriented horizontal trajectory
  * without a known wall side admits a reflected solution.
- * Per map update: at most 1+poseSteps spline fits after initialization, plus
- * O(matches + V³) per dense pose solve. Memory holds the measured prefix and fit.
+ * Each map update may fit a second wall for a profile-derived start proposal,
+ * then refits at most poseSteps times. Each pose solve costs O(matches + V³).
+ * The profile search compares O(V²) link pairs across L trial shifts, with
+ * O(T log T) work and O(T) scratch per comparison for T received frames.
  */
 export class EchoSplineSlam {
-  constructor({vehicles,upper=false,spacing=2,support=8,initializer='common-tangent',stationaryCandidates,
+  constructor({vehicles,upper=false,spacing=2,support,initializer=spatialInitializer,stationaryCandidates,
     mapStride=echoFamilyDefaults.slamMapStride,finalT,poseSteps=echoFamilyDefaults.slamPoseSteps}={}){
     if(!Number.isInteger(vehicles)||vehicles<2||vehicles>20||!Number.isInteger(mapStride)||mapStride<1||
        !Number.isInteger(poseSteps)||poseSteps<0||poseSteps>4)throw new RangeError('Invalid SLAM dimensions or update budget');
@@ -116,6 +122,14 @@ export class EchoSplineSlam {
         if(other<cost-1e-8){offsets=lower;state=alt;cost=other;}
         else if(Math.abs(other-cost)<1e-8 && alt.map.fit?.sign!==state.map.fit?.sign){
           state.map={...state.map,ambiguous:true,fit:undefined,curves:[]};
+        }
+      }
+      if(this.options.initializer===spatialInitializer && t>=21){
+        const sign=state.map.fit?.sign??1,x=estimateStartX(this.frames,this.n,sign);
+        if(x){
+          const proposal=seedOffsets(this.frames,this.n,sign,x);
+          const trial=fitMap(this.frames,proposal,this.options),loss=dataCost(trial.map);
+          if(loss<cost){offsets=proposal;state=trial;cost=loss;}
         }
       }
       for(let k=0;k<this.poseSteps&&state.map.fit;k++){

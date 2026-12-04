@@ -112,7 +112,7 @@ test('device loss and close during mapped readback reject for caller CPU fallbac
 
 
 for(const rightMethod of ['spline-cnn','spline-cnn-fast'])test(`${rightMethod} awaits the CNN branch independently of the Arc GPU flag`,async()=>{
-  const model=new EchoComparison({scene:'paper-upper',vehicles:3,rightMethod},[0,100,-20,50]);
+  const model=new EchoComparison({scene:'paper-upper',splineInitializer:'common-tangent',vehicles:3,rightMethod},[0,100,-20,50]);
   const details={token:'shared fit'},left={curves:[[[0,4],[.2,4]]],fit:details},right={curves:[[[0,5],[.2,5]]],candidates:[]};
   let supplied;
   model.stepLeft=()=>left;

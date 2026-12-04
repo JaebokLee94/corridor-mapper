@@ -1,11 +1,12 @@
+import {spatialInitializer} from '../../drf/echospline-spatial.mjs';
 import { echoProtocol } from '../../drf/echo-comparison.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import { PAPER_SETTINGS } from '../../drf/paper-preset.mjs';
-import { DEFAULT_INPUT, LAYERED_DOMAIN } from '../../drf/scenario.mjs';
 import { wallXRange } from '../../drf/wall-extent.mjs';
+import { DEFAULT_INPUT, LAYERED_DOMAIN } from '../../drf/scenario.mjs';
 import { experimentSettings as normalizeInput } from '../../drf/experiment-settings.mjs';
 import { METHOD_PROTOCOL } from '../../drf/comparison.mjs';
 import { LEGACY_RUN_PROTOCOL } from '../../drf/legacy-run-protocol.mjs';
@@ -37,7 +38,7 @@ test('shared URLs preserve the exact seed and snapshot count across reloads; onl
   const initial={...DEFAULT_INPUT,scene:'layered',seed:0xffffffff,vehicles:7,snapshots:80};
   for (const hostname of ['127.0.0.1','localhost','[::1]','jaeboklee94.github.io']) for (const hash of ['',`#v1=${encodeURIComponent(JSON.stringify(initial))}`,'#v1=invalid']) {
     const location={hash,hostname},filled=[],notices=[];let calls=0;
-    const context=vm.createContext({location,$:()=>({}),DEFAULT_INPUT,PAPER_SETTINGS,normalizeInput,matchMedia:()=>({matches:false}),
+    const context=vm.createContext({location,$:()=>({}),DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,matchMedia:()=>({matches:false}),
       crypto:{getRandomValues:array=>{calls++;array[0]=1234567;return array;}},
       fillSettings:input=>filled.push({...input}),notice:text=>notices.push(text),
       history:{replaceState:(_,__,url)=>{location.hash=url;}}});
@@ -58,7 +59,7 @@ test('bare visits select every bank seed uniformly while explicit seeds and relo
   const startup=section('const pageDefaults =','(globalThis.__drfOffline ?');
   for(const draws of [...Array.from({length:10},(_,i)=>[i]),[4294967289],[4294967295,4294967290,0]]) {
     const location={hash:''},filled=[];let calls=0;
-    const context={location,$:()=>({}),DEFAULT_INPUT,PAPER_SETTINGS,normalizeInput,matchMedia:()=>({matches:false}),
+    const context={location,$:()=>({}),DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,matchMedia:()=>({matches:false}),
       crypto:{getRandomValues:array=>{assert.ok(calls<draws.length,'RNG rejection terminates');array[0]=draws[calls++];return array;}},
       fillSettings:input=>filled.push({...input}),notice:message=>assert.fail(message),
       history:{replaceState:(_,__,url)=>{location.hash=url;}},
@@ -73,7 +74,7 @@ test('bare visits select every bank seed uniformly while explicit seeds and relo
   }
   for(const seed of [0,1,10,11,0xffffffff]) {
     const input={...DEFAULT_INPUT,seed},filled=[];
-    vm.runInNewContext(startup,{location:{hash:`#v1=${encodeURIComponent(JSON.stringify(input))}`},$:()=>({}),DEFAULT_INPUT,PAPER_SETTINGS,normalizeInput,
+    vm.runInNewContext(startup,{location:{hash:`#v1=${encodeURIComponent(JSON.stringify(input))}`},$:()=>({}),DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,
       matchMedia:()=>({matches:false}),crypto:{getRandomValues:()=>assert.fail('Explicit seeds must not be replaced')},
       fillSettings:value=>filled.push({...value}),notice:message=>assert.fail(message),history:{replaceState(){}}});
     assert.equal(filled.at(-1).seed,seed);
@@ -112,7 +113,7 @@ test('old CNN URLs migrate once to the current model without changing physical o
     {url:'http://localhost/drf.html#v1='+encodeURIComponent(JSON.stringify(previous)),runScripts:'outside-only'});
   try{
     const $=id=>window.document.getElementById(id),notices=[],protocols=[];
-    Object.assign(window,{$,form:$('settings'),state:{protocol:null},DEFAULT_INPUT,PAPER_SETTINGS,normalizeInput,canonicalRightMethod,echoProtocol,
+    Object.assign(window,{$,form:$('settings'),state:{protocol:null},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,canonicalRightMethod,echoProtocol,
       renderThresholdProtocol:value=>protocols.push(value),notice:message=>notices.push(message)});
     window.crypto.getRandomValues=()=>assert.fail('A shared seed must not be replaced');
     window.eval(section('function fillSettings(','function createLocalWorker(')+section('const pageDefaults =','(globalThis.__drfOffline ?'));
@@ -126,6 +127,11 @@ test('old CNN URLs migrate once to the current model without changing physical o
     assert.equal(notices.length,1,'An already migrated URL needs no further migration notice');
     assert.deepEqual(JSON.parse(decodeURIComponent(window.location.hash.slice(4))),restored);
     assert.equal(previous.rightMethod,'spline-cnn');
+    const version=$('settings').elements.splineInitializer;
+    assert.equal(version.value,'range-rate');
+    version.value=spatialInitializer;
+    assert.equal(window.settings().splineInitializer,spatialInitializer);
+    assert.equal(window.settings().seed,previous.seed);
   }finally{window.close();}
 });
 
@@ -137,12 +143,15 @@ test('method selectors expose only active methods and filling saved settings pre
     const protocol=echoProtocol(input);protocol.guarded.name='EchoSpline-CNN';
     Object.freeze(protocol.guarded);Object.freeze(protocol);
     const before=JSON.stringify({input,protocol}),state={protocol,scenario:{input}};
-    Object.assign(window,{$,form:$('settings'),state,PAPER_SETTINGS,canonicalRightMethod,activeRightMethods,rightMethods,
+    Object.assign(window,{$,form:$('settings'),state,PAPER_SETTINGS,spatialInitializer,canonicalRightMethod,activeRightMethods,rightMethods,
       renderThresholdProtocol:()=>assert.fail('Filling controls must not overwrite historical protocol metadata')});
     window.eval(section('function fillSettings(','function settings()'));
     window.fillSettings(input);
     assert.equal($('rightMethod').value,'spline-cnn-fast');assert.equal($('settings').elements.seed.value,'42');
     assert.equal(state.protocol,protocol);assert.equal(state.scenario.input,input);
+    const version=$('settings').elements.splineInitializer;
+    version.value='range-rate';window.fillSettings(input);
+    assert.equal(version.value,protocol.echoSpline.parameters.initializer);
     assert.equal(JSON.stringify({input,protocol}),before);
     assert.deepEqual([...$('rightMethod').options].map(option=>option.value),activeRightMethods);
     window.eval(section('for (const id of activeRightMethods)', 'function renderDeviceBenchmark('));
@@ -791,8 +800,8 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
     vm.runInContext(section('function renderSelected(','// Sweep diagnostics'),context);
     for(const rightMethod of ['wmp','spline-cnn-fast']){
       $('rightMethod').value=rightMethod;context.renderSelected();
-      assert.equal($('previousCnnNote').hidden,true);assert.equal($('rightMethod').hidden,false);
       for(const map of [maps.map,maps.baselineMap])assert.deepEqual(map.state.wallRange,[0,80]);
+      assert.equal($('previousCnnNote').hidden,true);assert.equal($('rightMethod').hidden,false);
     }
     const savedInput=Object.freeze({snapshots:3,rightMethod:'spline-cnn'}),savedProtocol=echoProtocol(savedInput);
     savedProtocol.guarded.name='EchoSpline-CNN';
@@ -1309,7 +1318,7 @@ test('shared links retain the effective family settings and restore a saved rang
   try{
     const $=id=>window.document.getElementById(id),state={};
     const scene=normalizeInput({vehicles:3,scene:'paper-upper',rightMethod:'pair-extra-trees',seed:27});
-    Object.assign(window,{$,form:$('settings'),state,PAPER_SETTINGS,normalizeInput,echoProtocol,canonicalRightMethod,
+    Object.assign(window,{$,form:$('settings'),state,PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,canonicalRightMethod,
       renderThresholdProtocol:()=>{},notice:m=>assert.fail(m)});
     $('shareDialog').showModal=()=>{};
     window.eval(section('function fillSettings(','function createLocalWorker('));
@@ -1322,8 +1331,8 @@ test('shared links retain the effective family settings and restore a saved rang
       }
       await $('shareButton').onclick();
       const url=new URL($('shareLink').value),input=JSON.parse(decodeURIComponent(url.hash.slice(4)));
-      assert.equal(input.splineInitializer,historic?'range-rate':'common-tangent');
-      assert.equal(input.pairMapStride,historic?1:4);assert.equal(input.pairWarmupFrames,historic?0:15);
+      assert.equal(input.splineInitializer,historic?'range-rate':spatialInitializer);
+      assert.equal(input.pairMapStride,historic?1:3);assert.equal(input.pairWarmupFrames,historic?0:15);
       window.fillSettings(input);
       assert.deepEqual({...window.settings()},input);
     }

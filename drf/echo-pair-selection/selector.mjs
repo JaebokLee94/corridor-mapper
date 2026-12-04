@@ -1,5 +1,5 @@
 import {createContext,applySelection} from './candidates.mjs';
-import {scoreCandidates} from './policy.mjs';
+import {scoreCandidates} from './policy.mjs?v=20261204-derived';
 
 const METHODS=['ridge','gbdt','extraTrees'];
 export const TRAINED_FLEETS=Object.freeze([3,5,7,10]);
@@ -13,7 +13,7 @@ export const TRAINED_FLEETS=Object.freeze([3,5,7,10]);
  * P vehicle pairs, E echoes and K <= 10; the ten-frame feature history uses O(P).
  * Models were trained on 3/5/7/10 vehicles. Other sizes are not accuracy-validated.
  */
-export function createPairSelector(method,fleet) {
+export function createPairSelector(method,fleet,useRetrained=false) {
   if (!METHODS.includes(method)) throw Error('Unknown pair policy '+method);
   if (!Number.isSafeInteger(fleet)||fleet<1) throw Error('Fleet size must be a positive integer');
   const context=createContext(fleet);
@@ -32,7 +32,7 @@ export function createPairSelector(method,fleet) {
     if (!selected) selected=context.fixedPairs();
     if ((wire.t-1)%10===0) {
       const choices=context.candidates(selected);
-      const scores=scoreCandidates(choices.map(c=>c.features),method);
+      const scores=scoreCandidates(choices.map(c=>c.features),method,useRetrained);
       if (!Array.isArray(scores)||scores.length!==choices.length||!scores.every(Number.isFinite)) throw Error('Invalid model candidate scores');
       let index=0;
       for (let j=1;j<scores.length;j++) if (scores[j]>scores[index]) index=j;

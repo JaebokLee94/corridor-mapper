@@ -48,7 +48,17 @@ function descriptors(points,x,links){
 function gradient(a){
   return a.map((v,i)=>(a[Math.min(a.length-1,i+1)]-a[Math.max(0,i-1)])/(i===0||i===a.length-1?.2:.4));
 }
-export function correctFit({points,x,prior,heights,near,matches},model,links,support){
+// Inputs are float32 descriptors in the training order. Leaves encode height residuals in metres.
+export function residualValue(model, features){
+  let delta=model.base;
+  for(const tree of model.trees){
+    let node=tree[0];
+    while(node.length>1)node=tree[features[node[0]]<=node[1]?node[2]:node[3]];
+    delta+=node[0];
+  }
+  return model.shrink*delta;
+}
+export function correctFit({points,x,prior,heights,near,matches},model,links,support,featureRows){
   const start=x[0],coarse=Array.from({length:Math.round((x.at(-1)-start)/.5)+1},(_,i)=>start+i*.5);
   const rows=descriptors(points,coarse,links),dy=gradient(heights),ddy=gradient(dy),curves=[];
   const ordered=[...matches].sort((a,b)=>a.x-b.x),bounds=[[0,0],[0,0],[0,0]];
@@ -66,9 +76,9 @@ export function correctFit({points,x,prior,heights,near,matches},model,links,sup
       for(let z=range[0];z<range[1];z++){const {e,g}=ordered[z];se+=e;sa+=Math.abs(e);sg+=g;seg+=e*g;sgg+=g*g;}
       features.push(n/links,se/(n||1),sa/(n||1),sg/(n||1),seg/(sgg+.1));
     });
-    const target=Float32Array.from(features);let delta=model.base;
-    for(const tree of model.trees){let node=tree[0];while(node.length>1)node=tree[target[node[0]]<=node[1]?node[2]:node[3]];delta+=node[0];}
-    line.push([q,heights[i]+model.shrink*delta]);
+    const target=Float32Array.from(features);
+    if(featureRows)featureRows[i]=target;
+    line.push([q,heights[i]+residualValue(model,target)]);
   }
   if(line.length>1)curves.push(line);return curves;
 }

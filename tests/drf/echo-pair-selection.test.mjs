@@ -24,17 +24,17 @@ function measuredWire(vehicles,t) {
   return {t,configs};
 }
 
-for(const vehicles of [3,5,7,10]) {
-  test(`pair methods preserve all 100 causal prefixes and final-only maps for ${vehicles} vehicles`,async()=>{
+for(const [initializer,retrained] of [['spatial-tangent',false],['spatial-tangent-20261204',true]])for(const vehicles of [3,5,7,10]) {
+  test(`pair methods preserve all 100 causal prefixes and final-only maps for ${vehicles} vehicles with ${initializer}`,async()=>{
     const wires=Array.from({length:100},(_,i)=>measuredWire(vehicles,i+1));
     const original=structuredClone(wires);
     for(const [rightMethod,method] of methods) {
-      const input=experimentSettings({scene:'paper-upper',vehicles,snapshots:100,rightMethod,pairMapStride:1,
+      const input=experimentSettings({scene:'paper-upper',vehicles,snapshots:100,rightMethod,pairMapStride:1,splineInitializer:initializer,
         echoKnotM:vehicles===5?4:2,echoSupportM:vehicles===5?5:8});
       assert.deepEqual(experimentSettings(JSON.parse(JSON.stringify(input))),input);
-      const options={upper:true,spacing:input.echoKnotM,support:input.echoSupportM};
+      const options={upper:true,spacing:input.echoKnotM,support:input.echoSupportM,initializer};
       const reference=new EchoSpline(options),full=new EchoSpline(options);
-      const select=createPairSelector(method,vehicles);
+      const select=createPairSelector(method,vehicles,retrained);
       const side=vehicles===10?'guarded':undefined;
       const comparison=new EchoComparison(input,domain,side);
       await comparison.loadModel();
@@ -100,7 +100,7 @@ test('pair selection reuses asynchronous spline screening and its device-loss re
   const input={scene:'paper-upper',vehicles:7,rightMethod:'pair-gbdt'};
   const model=new EchoComparison(input,domain,'guarded');
   await model.loadModel();
-  const reference=new EchoSpline({upper:true}),select=createPairSelector('gbdt',7);
+  const reference=new EchoSpline({upper:true}),select=createPairSelector('gbdt',7,true);
   let fail=false,destroyed=false;
   const gpu={
     completedCalls:0,adapterInfo:{vendor:'test'},
