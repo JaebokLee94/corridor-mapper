@@ -1,8 +1,8 @@
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-slam';
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261204-slam';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-paired-route';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261204-paired-route';
 import { createGrid } from './field.mjs?v=20261127-field-prefetch';
 import { createDisplayField } from './display-field.mjs?v=20261127-field-prefetch';
-import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261204-slam';
+import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261204-paired-route';
 import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261204-wall-x-range';
 
 /** Yield within the worker so pause/cancel commands run between snapshots.

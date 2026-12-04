@@ -103,22 +103,45 @@ test('saved SLAM and pair-GBDT URLs keep their mode while retired wall-GBDT URLs
 
 test('switching wall configurations preserves the current measurement and estimator settings in both directions',async()=>{
   const {JSDOM}=await import('jsdom');
-  const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),{runScripts:'outside-only'});
+  const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),{url:'http://localhost/drf.html',runScripts:'outside-only'});
   try{
     const $=id=>window.document.getElementById(id),form=$('settings');
-    Object.assign(window,{$,form,state:{},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,canonicalRightMethod,renderThresholdProtocol(){}});
+    Object.assign(window,{$,form,state:{frames:[]},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,
+      echoProtocol,canonicalRightMethod,isSplineSlam,renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){}});
     window.eval(section('function fillSettings(','function createLocalWorker('));
-    window.eval(section("$('wallConfiguration').onchange", "$('rightMethod').addEventListener"));
+    window.eval(section("$('wallConfiguration').onchange", "form.addEventListener('change', () => warmSelectedInput"));
     const input=normalizeInput({...DEFAULT_INPUT,wallSide:'upper',seed:234067508,snapshots:113,
       roughness:5,lambda0:7,resolution:.23,specular:false,rightMethod:'spline-cnn-fast',splineInitializer:'common-tangent'});
     window.fillSettings(input);
     const selector=$('wallConfiguration');
-    for(const [value,scene,wallSide] of [['paper-upper','paper-upper','upper'],['both','layered','both'],['upper','layered','upper']]){
+    for(const [value,scene,wallSide] of [['upper-straight','layered','upper'],['paper-upper','paper-upper','upper'],['both','layered','both'],['upper','layered','upper']]){
       selector.value=value;
       selector.dispatchEvent(new window.Event('change',{bubbles:true}));
-      assert.deepEqual({...window.settings()},{...input,scene,wallSide});
+      const expected={...input,scene,wallSide,...(value==='upper-straight'?{route:'straight'}:{})};
+      assert.deepEqual(JSON.parse(decodeURIComponent(window.location.hash.slice(4))),expected);
+      window.fillSettings(normalizeInput(expected));
+      assert.equal(selector.value,value);
+      assert.deepEqual({...window.settings()},expected);
       assert.equal($('wallGapNote').hidden,wallSide!=='both');
     }
+    selector.value='upper-straight';
+    selector.dispatchEvent(new window.Event('change',{bubbles:true}));
+    const method=$('rightMethod'),straight=selector.querySelector('[value="upper-straight"]');
+    method.value='spline-slam';
+    method.dispatchEvent(new window.Event('change'));
+    assert.equal(selector.value,'upper');
+    assert.equal(selector.selectedOptions[0].textContent,'Upper wall · curved routes');
+    assert.ok(straight.hidden && straight.disabled);
+    const slam={...input,rightMethod:'spline-slam',trajectory:'slam-curved',route:'straight'};
+    assert.deepEqual({...window.settings()},slam);
+    window.fillSettings(normalizeInput(JSON.parse(decodeURIComponent(window.location.hash.slice(4)))));
+    assert.equal(selector.value,'upper');
+    method.value=input.rightMethod;
+    method.dispatchEvent(new window.Event('change'));
+    assert.equal(straight.hidden,false);
+    assert.equal(straight.disabled,false);
+    assert.equal(selector.value,'upper-straight');
+    assert.deepEqual({...window.settings()},{...input,route:'straight'});
   }finally{window.close();}
 });
 
@@ -136,7 +159,7 @@ test('switching from a SLAM link restores the regular route, scene label and hel
       const settings=window.settings(),curved=isSplineSlam(id);
       assert.equal(settings.trajectory,curved?'slam-curved':undefined);
       assert.equal(settings.seed,15);
-      assert.equal($('wallConfiguration').selectedOptions[0].textContent,curved?'Upper wall · curved routes':'Upper wall · straight route');
+      assert.equal($('wallConfiguration').selectedOptions[0].textContent,'Upper wall · 100 m reference');
       assert.equal($('slamRouteNote').hidden,!curved);
       assert.equal($('regularRouteHelp').hidden,curved);
       assert.equal($('slamRouteHelp').hidden,!curved);

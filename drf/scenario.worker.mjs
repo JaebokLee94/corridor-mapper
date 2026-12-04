@@ -1,4 +1,4 @@
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261204-slam';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261204-paired-route';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'generate') return;
   try {

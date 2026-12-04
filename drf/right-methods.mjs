@@ -6,6 +6,7 @@ export const echoFamilyDefaults=Object.freeze({
 });
 export const rightMethods={
   gat:{name:'GAT + GPR',curves:true,description:'Jung et al. GAT on four measured snapshots, followed by DBSCAN and Gaussian process regression.'},
+  'gat-range-fit':{name:'GAT + GPR (Range Fit)',curves:true,description:'Refines the four GAT reflection points with their measured echo lengths and a local tangent line before DBSCAN and Gaussian process regression.'},
   wmp:{name:'WM-P',description:'Wall Mapping with Pair Tracking'},
   'spline-cnn':{name:'이전 EchoSpline-CNN',curves:true,deprecated:true,description:'거리 특징을 사용한 이전 모델입니다. 저장된 결과를 식별하기 위해 남겨 두며 새 계산에는 사용하지 않습니다.'},
   'spline-cnn-fast':{name:'EchoSpline-CNN',curves:true,description:'반사 후보와 벽 높이로 CNN 지도를 만듭니다. 현재 버전에서는 공간 적합과 CNN 예측의 차이를 학습한 모델로 벽 높이를 보정합니다.'},
@@ -19,6 +20,8 @@ export const rightMethods={
 };
 
 export const activeRightMethods=Object.keys(rightMethods).filter(id=>!rightMethods[id].deprecated);
+
+export const isGatMethod = id => id === 'gat' || id === 'gat-range-fit';
 
 export function isSplineSlam(id) {
   return id==='spline-slam' || id==='spline-slam-range';

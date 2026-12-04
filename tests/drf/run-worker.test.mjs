@@ -488,7 +488,7 @@ for (const stop of ['cancel','fail']) {
 
 test('independent learned estimators produce the same prefix outputs as a joint comparison',async()=>{
   const scene=await generateScenario({...input,scene:'paper-upper',seed:3296639392,snapshots:16});
-  for(const rightMethod of ['spline-cnn','spline-cnn-fast','gat','arc']){
+  for(const rightMethod of ['spline-cnn','spline-cnn-fast','gat','gat-range-fit','arc']){
     const settings={...scene.input,rightMethod},joint=new EchoComparison(settings,scene.domain),
       left=new EchoComparison(settings,scene.domain,'echoSpline'),right=new EchoComparison(settings,scene.domain,'guarded');
     await Promise.all([joint.loadModel(),right.loadModel({useGpu:rightMethod==='arc'})]);
@@ -508,7 +508,7 @@ test('independent learned estimators produce the same prefix outputs as a joint 
         }
       }
       assert.deepEqual(numerical(single),numerical(reference.guarded));
-      if(rightMethod==='gat'){
+      if(['gat','gat-range-fit'].includes(rightMethod)){
         assert.ok(stageTotalsMs.gat>=0 && stageTotalsMs.gpr>=0);
         if(wire.t===scene.wire.length)assert.ok(stageTotalsMs.gat>0 && stageTotalsMs.gpr>0);
       }else assert.equal(stageTotalsMs,undefined);

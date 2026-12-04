@@ -30,6 +30,11 @@ export function normalizeInput(raw = {}) {
   if (raw.trajectory != null && raw.trajectory !== 'slam-curved') throw new Error('Unknown vehicle trajectory');
   if (raw.trajectory === 'slam-curved' || ['spline-slam','spline-slam-range'].includes(raw.rightMethod))
     p.trajectory = 'slam-curved';
+  if (raw.route != null && raw.route !== '') {
+    if (raw.route !== 'straight' || p.scene !== 'layered' || p.wallSide !== 'upper')
+      throw new Error('The straight route is available for the layered upper wall');
+    p.route = 'straight';
+  }
   p.band = p.band === 'full' ? 'full' : Number(p.band);
   p.specular = p.specular === true || p.specular === 'true';
   if (!['layered', 'reference', 'random', PAPER_SETTINGS.scene].includes(p.scene)) throw new Error('Unknown corridor scene');
@@ -107,15 +112,20 @@ export function createSceneGeometry(input) {
       const rng = createRng(input.seed, 'paper-initial', i + 1);
       return [1 + 10 * rng.normal(), Math.min(1 + 10 * rng.normal(), bounds.ymin - 3)];
     });
+    // Select straight lanes only after accepting the same wall as the curved experiment.
+    const straight = input.route === 'straight' && !input.trajectory;
+    if (straight) wallModel.straightLaneTop = bounds.ymin - VERTICAL_CLEARANCE;
     const starts = wallModel.starts, offset = wallModel.routeOffset ?? 0;
     return { spans, walls: sampleWalls(spans, 0.1), wallModel, domain: [...domain],
       // Static display envelope: existing wall + all centreline offsets, never future measurements.
       ...(paper ? { cameraBounds: [0, domain[1], Math.min(bounds.ymin, ...starts.map(p=>p[1])) - (input.trajectory ? 1.9 : 0), bounds.ymax] }
+        : straight ? { cameraBounds: [0, wallModel.L, wallModel.straightLaneTop - 2 * LATERAL_AMPLITUDE, bounds.ymax] }
         : wallSide === 'both' ? {} : { cameraBounds: [0, wallModel.L,
         Math.min(bounds.ymin, bounds.centreRange[0] + offset - 2), Math.max(bounds.ymax, bounds.centreRange[1] + offset + 2)] }),
       wallGeneration: { attempt, attempts: attempt + 1, rejections, bounds, minVehicleClearance,
         ...(paper ? {trajectory:'straight +x, 1 m per snapshot',
           minVehicleClearance: bounds.ymin - Math.max(...starts.map(p=>p[1])) - (input.trajectory ? 1.9 : 0)} : {}),
+        ...(straight ? {trajectory:'straight', minVehicleClearance:VERTICAL_CLEARANCE} : {}),
         ...(input.trajectory ? {trajectory:input.trajectory} : {}),
         wallSide, activeWalls, minWidthRequired: wallSide === 'both' ? MIN_VERTICAL_GAP : null,
         vehicleClearanceRequired: VERTICAL_CLEARANCE, clearanceAxis: 'y',
@@ -148,6 +158,11 @@ export function truePoses(t, vehicles = 3, wallModel = null, trajectory) {
     const x0 = v < 3 ? 4 + 3 * v : 1 + 13 * (v - 3) / 16;
     const stepM = wallModel ? 2 / 3 : 0.75;
     const x = x0 + stepM * t + (trajectory === 'slam-curved' ? maneuver(t,v)[0] : 0);
+    if (wallModel?.straightLaneTop != null) {
+      // Keep the first three vehicles noncollinear throughout the run; later IDs fill the same 4 m band.
+      const laneFraction = v < 3 ? [0, 1, .5][v] : (v - 2) / 19;
+      return [x, wallModel.straightLaneTop - 2 * LATERAL_AMPLITUDE * laneFraction];
+    }
     const wallX = Math.min(x, wallModel?.L ?? 60),
       centre = wallModel ? evaluateCentre(wallModel, wallX) : { value: 15, first: 0 };
     // The route follows the finished walls' midpoint. The full lateral motion

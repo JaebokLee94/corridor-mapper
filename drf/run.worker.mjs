@@ -1,9 +1,9 @@
 import { workerDisplayField, workerMethod } from './method-client.mjs?v=20261130-common-tangent';
-import { preparePublicScenario } from './public-measure.mjs?v=20261204-slam';
-import { createRunEngine } from './run-engine.mjs?v=20261204-slam';
-import { warmTruthCache } from './prepare-scenario.mjs?v=20261204-slam';
-import { normalizeInput } from './scenario.mjs?v=20261204-slam';
-import { truthCacheKey } from './truth-cache.mjs?v=20261204-slam';
+import { preparePublicScenario } from './public-measure.mjs?v=20261204-paired-route';
+import { createRunEngine } from './run-engine.mjs?v=20261204-paired-route';
+import { warmTruthCache } from './prepare-scenario.mjs?v=20261204-paired-route';
+import { normalizeInput } from './scenario.mjs?v=20261204-paired-route';
+import { truthCacheKey } from './truth-cache.mjs?v=20261204-paired-route';
 
 const identity = raw => {
   const input = normalizeInput(raw);
@@ -19,7 +19,7 @@ const engine = createRunEngine({ prepare:preparePublicScenario,
   },
   createMethod(side,input,domain){
     const worker=globalThis.__echoMethodUrl?new Worker(globalThis.__echoMethodUrl):
-      new Worker(new URL('./compare.worker.mjs?v=20261204-slam',import.meta.url),{type:'module'});
+      new Worker(new URL('./compare.worker.mjs?v=20261204-paired-route',import.meta.url),{type:'module'});
     return workerMethod(worker,side,input,domain);
   },
   emit(message) {

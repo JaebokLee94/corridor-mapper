@@ -31,7 +31,8 @@ export function truthCacheKey(input) {
     } else if (!Number.isFinite(item)) throw new TypeError(`Invalid normalized truth setting: ${key}`);
     value[key] = item;
   }
-  if (input.trajectory) value.trajectory = input.trajectory;
+  const trajectory = input.trajectory ?? input.route;
+  if (trajectory) value.trajectory = trajectory;
   return JSON.stringify(value);
 }
 
@@ -43,7 +44,8 @@ export function validateTruthBundle(bundle, input, key = truthCacheKey(input)) {
     || !Number.isInteger(bundle.snapshots) || bundle.snapshots < 1 || bundle.snapshots > 120
     || !capacity(bundle, input) || !Array.isArray(bundle.truth) || bundle.truth.length !== bundle.snapshots) return false;
   const g = bundle.geometry;
-  if (input.trajectory && g?.wallGeneration?.trajectory !== input.trajectory) return false;
+  const trajectory = input.trajectory ?? input.route;
+  if (trajectory && g?.wallGeneration?.trajectory !== trajectory) return false;
   if (!g || !finiteArray(g.domain, 4) || g.domain[0] >= g.domain[1] || g.domain[2] >= g.domain[3]
     || !Array.isArray(g.spans) || !g.spans.length || !Array.isArray(g.walls)
     || !g.walls.every(wall => Array.isArray(wall) && wall.every(point2))) return false;

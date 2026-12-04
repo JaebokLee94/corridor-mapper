@@ -14,7 +14,7 @@ test('final maps equal the last causal outputs for every right-hand method', asy
   const geometry=createSceneGeometry(settings), domain=geometry.domain;
   const wires=Array.from({length:16},(_,i)=>generateSnapshot(settings,geometry.spans,i+1,geometry.wallModel).wire);
   const aliasMaps=new Map();
-  for(const [rightMethod,echoKnotM] of [['spline-cnn',2],['spline-cnn',4],['spline-cnn-fast',2],['spline-cnn-fast',4],['gat',2],['arc',2],['wmp',2],['spline-slam',2]]){
+  for(const [rightMethod,echoKnotM] of [['spline-cnn',2],['spline-cnn',4],['spline-cnn-fast',2],['spline-cnn-fast',4],['gat',2],['gat-range-fit',2],['arc',2],['wmp',2],['spline-slam',2]]){
     const input={...settings,rightMethod,echoKnotM};
     const live=new EchoComparison(input,domain);
     await live.loadModel();
@@ -25,7 +25,8 @@ test('final maps equal the last causal outputs for every right-hand method', asy
     for(const key of ['backend','gpuCalls','gpuCallsThisStep'])delete expected.guarded[key];
     const final=await estimateFinalMaps(input,domain,wires);
     assert.deepEqual(final,expected,rightMethod);
-    if(rightMethod==='gat'){
+    if(rightMethod==='gat' || rightMethod==='gat-range-fit'){
+      assert.equal(live.protocol.guarded.parameters.contactWindow,rightMethod==='gat'?undefined:4);
       assert.ok(final.echoSpline.curves.length && final.guarded.curves.length);
       assert.deepEqual(live.spline.limits,live.model.limits);
       assert.deepEqual(await estimateFinalMaps(input,[-240,-150,-30,20],wires),final,

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {GatGpr} from '../../drf/gat-gpr.mjs';
+import {GatGpr,refineGatContacts} from '../../drf/gat-gpr.mjs';
 import {createGatGpu,gatDenseBlockSize,gatDenseShader} from '../../drf/gat-gpu.mjs';
 import {neuralRuntime} from '../../drf/model-runtime.mjs';
 import {experimentSettings} from '../../drf/experiment-settings.mjs';
@@ -62,8 +62,8 @@ test('Eigen GEMV and GEMM reduction schedules reproduce frozen GAT WASM projecti
 
 test('GAT async projections preserve every prefix and recover once after a partial GPU failure',async()=>{
   const rt=await neuralRuntime('gat'),wires=fixture();
-  for(const failAt of [Infinity,10]){
-    const model=new GatGpr(rt,3),reference=new GatGpr(rt,3);let closed=0;
+  for(const rangeFit of [false,true])for(const failAt of [Infinity,10]){
+    const model=new GatGpr(rt,3,{rangeFit}),reference=new GatGpr(rt,3,{rangeFit});let closed=0;
     const gpu=model.gpu={completedCalls:0,async multiply(input,name,rows){
       if(this.completedCalls===failAt)throw new Error('test GPU loss');
       const weight=rt.weights[name];this.completedCalls++;
@@ -151,4 +151,39 @@ test('GAT GPU rejects calibration mismatch and records unsupported CPU fallback'
     const model=new GatGpr(await neuralRuntime('gat'),3);
     assert.equal(await model.useGpu(),false);assert.match(model.gpuFallbackReason,/unavailable/);
   }finally{restoreMissing();}
+});
+
+test('range-fit recovers the reflected ray contact for a translated, tilted plane',()=>{
+  const normalization={mu:[37,4,22],sd:[12,4,6]},angle=.33,n=[-Math.sin(angle),Math.cos(angle)],u=[n[1],-n[0]];
+  const rotate=([x,y])=>[24+u[0]*x+n[0]*y,-7+u[1]*x+n[1]*y];
+  const graph=[],expected=[];
+  for(let t=3;t>=0;t--){
+    const x=2*t, a=rotate([x,0]),b=rotate([x+4,2]),range=Math.hypot(4,18);
+    graph.push([...a,...b,range].map((v,k)=>{const j=k===4?2:k%2;return (v-normalization.mu[j])/normalization.sd[j];}).concat(0));
+    expected.push(...rotate([x+40/18,10]));
+  }
+  const prediction=Float32Array.from(expected);
+  prediction.fill(0,2);
+  assert.equal(refineGatContacts(graph,prediction,normalization),true);
+  for(const [k,value] of prediction.entries())assert.ok(Math.abs(value-expected[k])<1e-4);
+  const original=Float32Array.from(rotate([6,0]).concat(Array(6).fill(0))),invalid=original.slice();
+  assert.equal(refineGatContacts(graph,invalid,normalization),false);
+  assert.deepEqual(invalid,original);
+});
+
+test('the range-fit GP caps dense three-vehicle inputs with the reproducible subset',()=>{
+  const n=1501,points=Array.from({length:n},(_,i)=>[i/20,4+Math.sin(i/100)]);
+  const subsets=[];
+  for(const rangeFit of [false,true,true]){
+    const rt={weights:{mask:{values:new Uint8Array(144)}},call(method,[x],count){
+      assert.equal(method,'gaussianProcess');subsets.push(x);return new Float64Array(count);
+    }};
+    const model=new GatGpr(rt,3,{rangeFit});
+    model.limits=[0,100];model.pairs.set('1,2',{points});model.inliers=new Set(points);
+    model.fit();
+  }
+  assert.equal(subsets[0].length,n);
+  assert.equal(subsets[1].length,1500);
+  assert.equal(new Set(subsets[1]).size,1500);
+  assert.deepEqual(subsets[1],subsets[2]);
 });

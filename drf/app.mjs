@@ -1,6 +1,6 @@
 import { slamMapFrame, slamMapBounds } from './slam-map.mjs';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-slam';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-paired-route';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
 import { PAPER_SETTINGS } from './paper-preset.mjs';
 import { wallXRange } from './wall-extent.mjs';
@@ -8,21 +8,21 @@ import { renderMath } from './latex.mjs';
 import { setMathText } from './dom-math.mjs';
 import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261112-upper-wmp';
 import { sweepCsv } from './sweep-export.mjs';
-import { DEFAULT_INPUT, LAYERED_DOMAIN, createSceneGeometry } from './scenario.mjs?v=20261204-slam';
+import { DEFAULT_INPUT, LAYERED_DOMAIN, createSceneGeometry } from './scenario.mjs?v=20261204-paired-route';
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261204-wall-x-range';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
-import { rightMethods, activeRightMethods, canonicalRightMethod, isSplineSlam } from './right-methods.mjs?v=20261204-slam';
-import { echoProtocol } from './echo-comparison.mjs?v=20261204-slam';
+import { rightMethods, activeRightMethods, canonicalRightMethod, isSplineSlam } from './right-methods.mjs?v=20261204-paired-route';
+import { echoProtocol } from './echo-comparison.mjs?v=20261204-paired-route';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-slam';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261204-slam';
-import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261204-slam';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261204-paired-route';
+import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261204-paired-route';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261204-slam';
-import { createRunPreloader } from './run-preloader.mjs?v=20261204-slam';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261204-paired-route';
+import { createRunPreloader } from './run-preloader.mjs?v=20261204-paired-route';
 
 renderMath();
 const $ = id => document.getElementById(id), form = $('settings');
@@ -124,13 +124,16 @@ function fillSettings(input) {
     if (field) field.type === 'checkbox' ? field.checked = value : field.value = String(value);
     else state.unshownSettings[key]=value;
   }
-  $('wallConfiguration').value = input.scene === PAPER_SETTINGS.scene ? input.scene : input.wallSide;
+  $('wallConfiguration').value = input.scene === PAPER_SETTINGS.scene ? input.scene : input.route === 'straight' ? 'upper-straight' : input.wallSide;
   updateSceneRoute(input.trajectory==='slam-curved');
   $('wallGapNote').hidden = input.wallSide !== 'both';
   if (!state.protocol) renderThresholdProtocol(echoProtocol({...input,rightMethod:canonicalRightMethod(input.rightMethod)}));
 }
 function updateSceneRoute(curved) {
-  $('wallConfiguration').querySelector('[value="paper-upper"]').textContent=curved?'Upper wall · curved routes':'Upper wall · straight route';
+  const selector=$('wallConfiguration'),straight=selector.querySelector('[value="upper-straight"]');
+  if (state.unshownSettings.route === 'straight') selector.value = curved ? 'upper' : 'upper-straight';
+  straight.disabled=straight.hidden=curved;
+  selector.querySelector('[value="upper"]').textContent=curved?'Upper wall · curved routes':'Upper wall · corridor-following route';
   $('slamRouteNote').hidden=!curved;
   $('regularRouteHelp').hidden=curved;
   $('slamRouteHelp').hidden=!curved;
@@ -142,7 +145,7 @@ function settings() {
   return normalizeInput({...state.unshownSettings,...values});
 }
 function createLocalWorker(name) {
-  const revision = '20261204-slam';
+  const revision = '20261204-paired-route';
   return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
@@ -949,7 +952,9 @@ $('cancelButton').onclick = () => { cancel(); notice('Cancelled. Completed snaps
 $('wallConfiguration').onchange = event => {
   const selected = event.target.value, paper = selected === PAPER_SETTINGS.scene;
   form.elements.scene.value = paper ? selected : 'layered';
-  form.elements.wallSide.value = paper ? 'upper' : selected;
+  form.elements.wallSide.value = paper || selected === 'upper-straight' ? 'upper' : selected;
+  if (selected === 'upper-straight') state.unshownSettings.route = 'straight';
+  else delete state.unshownSettings.route;
   $('wallGapNote').hidden = selected !== 'both';
 };
 $('rightMethod').addEventListener('change', () => {

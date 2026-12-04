@@ -1,4 +1,4 @@
-import { EchoComparison } from './echo-comparison.mjs?v=20261204-slam';
+import { EchoComparison } from './echo-comparison.mjs?v=20261204-paired-route';
 // Only declared range noise and measured snapshots cross the inference boundary.
 let estimator,side;
 globalThis.onmessage=async ({data})=>{

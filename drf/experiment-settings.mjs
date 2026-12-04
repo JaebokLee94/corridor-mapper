@@ -1,8 +1,8 @@
 import {isSpatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { normalizeInput } from './scenario.mjs?v=20261204-slam';
+import { normalizeInput } from './scenario.mjs?v=20261204-paired-route';
 
-import { rightMethods, canonicalRightMethod } from './right-methods.mjs?v=20261204-slam';
-import { computationDevice } from './compute-device.mjs?v=20261204-slam';
+import { rightMethods, canonicalRightMethod } from './right-methods.mjs?v=20261204-paired-route';
+import { computationDevice } from './compute-device.mjs?v=20261204-paired-route';
 
 // A SLAM comparison changes the physical trajectory used by both estimators.
 export function experimentSettings(raw={}) {
