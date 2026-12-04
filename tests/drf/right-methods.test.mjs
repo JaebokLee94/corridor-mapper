@@ -34,15 +34,16 @@ test('the map heading owns the ordered selector; its form still saves/defaults t
   assert.equal(select.closest('#baselinePane h3')?.contains(select),true);
   assert.equal(doc.querySelector('#experimentSidebar').contains(select),false);
   assert.equal(select.form,doc.querySelector('#settings'));
-  assert.deepEqual(Object.keys(rightMethods),['gat','wmp','gbdt','spline-cnn','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees','spline-slam','arc']);
-  assert.deepEqual(Array.from(select.options).filter(o=>!o.hidden).map(o=>o.value),['gat','wmp','gbdt','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees','spline-slam']);
+  assert.deepEqual(Object.keys(rightMethods),['gat','wmp','spline-cnn','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees','spline-slam','spline-slam-range','arc']);
+  assert.deepEqual(Array.from(select.options).filter(o=>!o.hidden).map(o=>o.value),['gat','wmp','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees','spline-slam','spline-slam-range']);
   assert.deepEqual(activeRightMethods,Object.keys(rightMethods).filter(id=>id!=='spline-cnn'));
   assert.equal(rightMethods['spline-cnn'].name,'이전 EchoSpline-CNN');
   assert.equal(rightMethods['spline-cnn'].deprecated,true);
   assert.equal(experimentSettings({rightMethod:'wmf'}).rightMethod,undefined);
   for(const option of select.options)assert.equal(option.text,option.value==='spline-cnn-fast'?'EchoSpline-CNN (Rugged Wall Recovery)':rightMethods[option.value].name);
   assert.equal(select.value,'wmp');assert.equal(doc.querySelector('#showInterpolation').checked,true);
-  select.value='gbdt';assert.equal(new dom.window.FormData(select.form).get('rightMethod'),'gbdt');
+  assert.equal(select.querySelector('option[value="gbdt"]'),null);
+  select.value='pair-gbdt';assert.equal(new dom.window.FormData(select.form).get('rightMethod'),'pair-gbdt');
   select.value='arc';assert.equal(new dom.window.FormData(select.form).get('rightMethod'),'arc');
   select.value='spline-cnn-fast';assert.equal(new dom.window.FormData(select.form).get('rightMethod'),'spline-cnn-fast');
   assert.equal(rightMethods['spline-cnn-fast'].name,'EchoSpline-CNN');
@@ -51,6 +52,9 @@ test('the map heading owns the ordered selector; its form still saves/defaults t
   assert.equal(experimentSettings({rightMethod:'spline-cnn'}).rightMethod,'spline-cnn-fast');
   assert.equal(canonicalRightMethod('spline-cnn'),'spline-cnn-fast');
   assert.equal(canonicalRightMethod('wmf'),'wmp');
+  assert.equal(canonicalRightMethod('gbdt'),'wmp');
+  assert.equal(experimentSettings({rightMethod:'gbdt'}).rightMethod,undefined);
+  assert.deepEqual(echoProtocol({rightMethod:'gbdt'}),echoProtocol({rightMethod:'wmp'}));
   assert.equal(experimentSettings({rightMethod:'arc'}).rightMethod,'arc');
   assert.equal(experimentSettings({}).rightMethod,undefined);
   assert.throws(()=>experimentSettings({rightMethod:'invalid'}));
@@ -59,8 +63,8 @@ test('the map heading owns the ordered selector; its form still saves/defaults t
 test('frozen learned methods reproduce independent Python estimates on the reference grid',async()=>{
   const input=experimentSettings({scene:'paper-upper',vehicles:3,snapshots:16,seed:3296639392,sigmaDGeometry:3});
   const g=createSceneGeometry(input),ws=Array.from({length:16},(_,i)=>generateSnapshot(input,g.spans,i+1,g.wallModel).wire);
-  // Original PyTorch/SciPy and sklearn outputs. Tolerances cover float32 network arithmetic.
-  const references={gat:[1200,600,29.14453771,24.46586186,.001],arc:[16,8,7,35.52304860,.001],gbdt:[246,123,24.6,28.80830231,.001]};
+  // Original PyTorch/SciPy outputs. Tolerances cover float32 network arithmetic.
+  const references={gat:[1200,600,29.14453771,24.46586186,.001],arc:[16,8,7,35.52304860,.001]};
   let left;
   for(const [id,[length,index,x,y,tolerance]] of Object.entries(references)){
     const model=new EchoComparison({...input,rightMethod:id,splineInitializer:'range-rate'},g.domain);
@@ -68,8 +72,8 @@ test('frozen learned methods reproduce independent Python estimates on the refer
     for(const wire of ws){model.spline.observe(wire);model.model?.observe(wire);}
     useHistoricalReferenceGrid(model.spline,[0,100]);
     if(id==='gat')model.model.limits=[0,100];
-    const fit=model.spline.estimate(id==='gbdt');
-    const output=id==='gbdt'?model.correctedMap(fit,ws.at(-1).configs.length):model.model.estimate();
+    const fit=model.spline.estimate();
+    const output=model.model.estimate();
     assert.equal(output.curves[0].length,length);
     const point=output.curves[0][index];
     assert.ok(Math.abs(point[0]-x)<tolerance && Math.abs(point[1]-y)<tolerance,id);
@@ -116,6 +120,17 @@ test('family defaults and explicit historical overrides are preserved in the rec
     assert.equal(family('pair-extra-trees',{splineInitializer}).mapUpdateStride,4);
   }
   assert.deepEqual([slam.mapUpdateStride,slam.parameters.poseSteps],[8,2]);
+  for(const id of ['spline-slam','spline-slam-range']){
+    const input=experimentSettings({rightMethod:id,vehicles:3});
+    const run=new EchoComparison(input,undefined,'guarded');
+    assert.equal(experimentSettings(JSON.parse(JSON.stringify(input))).rightMethod,id);
+    assert.equal(run.id,id);assert.equal(run.protocol.guarded.id,id);
+    assert.equal(input.trajectory,'slam-curved');assert.equal(run.protocol.guarded.parameters.trajectory,'slam-curved');
+    assert.equal(run.protocol.guarded.parameters.knownStartVehicle,1);
+    assert.equal(run.protocol.guarded.parameters.useDirectRanges,id==='spline-slam-range');
+    assert.equal(run.slam.useDirectRanges,id==='spline-slam-range');
+    run.close();
+  }
   for(const id of ['pair-ridge','pair-gbdt'])assert.equal(family(id).mapUpdateStride,1);
   const input=experimentSettings({rightMethod:'pair-extra-trees',splineInitializer:'range-rate',pairMapStride:1,pairWarmupFrames:0});
   assert.deepEqual(experimentSettings(JSON.parse(JSON.stringify(input))),input);

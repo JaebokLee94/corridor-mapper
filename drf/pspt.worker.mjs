@@ -1,4 +1,4 @@
-import { PSPT } from './pspt.mjs?v=20261118-device-selection-final';
+import { PSPT } from './pspt.mjs?v=20261204-slam';
 
 // This worker receives measured snapshots only. No scenario, wall-side setting,
 // ground truth, evaluation result, or future sequence crosses this boundary.

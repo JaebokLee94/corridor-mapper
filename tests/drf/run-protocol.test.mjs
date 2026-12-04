@@ -1,4 +1,5 @@
 import { echoProtocol } from '../../drf/echo-comparison.mjs';
+import { isSplineSlam } from '../../drf/right-methods.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,9 +24,9 @@ function attachReceiver(source,state,elements={thresholdDetails:{}}) {
 function exportHandlers(source,state,makeWorker) {
   const buttons={exportJson:{textContent:'Download JSON'},exportCsv:{},exportSourceSelect:{value:'comparison'}},downloads=[],notices=[];
   const code=slice(source,'const jsonValue =',"$('exportPng').onclick");
-  new Function('state','provenance','aggregateRuns','download','Blob','$','psptSnapshotCsv','renderExportControls','sweepCsv','makeWorker','notice',code)(
+  new Function('state','provenance','aggregateRuns','download','Blob','$','psptSnapshotCsv','renderExportControls','sweepCsv','makeWorker','notice','isSplineSlam',code)(
     state,{},()=>[],(blob,name)=>downloads.push({blob,name}),Blob,id=>buttons[id],()=> 't,precision,pspt_ms\r\n1,1,2\r\n',
-    ()=>{buttons.exportJson.disabled=!!state.jsonExportWorker;},sweepCsv,makeWorker,message=>notices.push(message));
+    ()=>{buttons.exportJson.disabled=!!state.jsonExportWorker;},sweepCsv,makeWorker,message=>notices.push(message),isSplineSlam);
   return {buttons,downloads,notices};
 }
 const initial=()=>({generation:7,protocol:null,server:{},frames:[],frameTimes:[],evaluations:[],sweepRuns:[],next:0,selected:0,followLive:true,method:'compare'});

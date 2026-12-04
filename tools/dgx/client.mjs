@@ -1,3 +1,4 @@
+import { withSlamMeasurements } from '../../drf/slam-measurements.mjs';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -39,8 +40,9 @@ export async function remoteScenario(raw, endpoint, progress=()=>{}, physicalOnl
   try {await Promise.all(Array.from({length:Math.min(6,Math.ceil(input.snapshots/12))},receive));}
   finally {abort.abort();}
   if(!geometry?.spans||done!==input.snapshots) throw new Error('Missing DGX scene');
+  if(input.trajectory && geometry.wallGeneration?.trajectory!==input.trajectory) throw new Error('DGX did not use the requested trajectory');
   if(physicalOnly) return {vehicles:input.vehicles,snapshots:input.snapshots,geometry,truth};
-  return {input,...geometry,truth,wire,simulatorMs:performance.now()-started,measurementBackend:'dgx-cuda',measurementBytes:bytes};
+  return withSlamMeasurements({input,...geometry,truth,wire,simulatorMs:performance.now()-started,measurementBackend:'dgx-cuda',measurementBytes:bytes},raw?.rightMethod);
 }
 // Keep Linux/CUDA-produced paths separate from the original CPU bank. Preserve its
 // noise-independent key, capacity checks and eviction limits for seeds 1–10.
@@ -63,23 +65,23 @@ async function cachedRemoteScenario(input, endpoint, progress, options) {
 export async function prepareNodeScenario(raw, progress=()=>{}, options={}) {
   const endpoint=configuredEndpoint();
   const input=normalizeInput(raw);
-  if(!endpoint || !input.roughness || !input.lambda0) return prepareScenario(input,progress,options);
+  if(!endpoint || !input.roughness || !input.lambda0) return prepareScenario(raw,progress,options);
   if(await warmTruthCache(input)) {
-    const scenario=await prepareScenario(input,progress,options);
+    const scenario=await prepareScenario(raw,progress,options);
     return {...scenario,measurementBackend:'local-physical-cache'};
   }
   let completed=0;
   const report=(t,total)=>{completed=Math.max(completed,t);progress(completed,total);};
   options.onPhase?.('dgx');
   try {
-    if(input.seed>=1 && input.seed<=10 && input.vehicles<=10) return await cachedRemoteScenario(input,endpoint,report,options);
-    return await remoteScenario(input,endpoint,report);
+    if(input.seed>=1 && input.seed<=10 && input.vehicles<=10) return await cachedRemoteScenario(raw,endpoint,report,options);
+    return await remoteScenario(raw,endpoint,report);
   }
   catch(err) {
     if(process.env.ECHOMAP_DGX_STRICT==='1') throw err;
     console.warn('DGX measurement unavailable; generating on CPU:',err.message);
     options.onPhase?.('local-fallback');
-    const scenario=await prepareScenario(input,report);
+    const scenario=await prepareScenario(raw,report);
     return {...scenario,measurementBackend:'cpu-fallback'};
   }
 }

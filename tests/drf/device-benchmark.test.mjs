@@ -49,6 +49,40 @@ test('current CNN includes all three device variants and rotates their measured 
   assert.deepEqual(plan.filter(p=>p.round===2).map(p=>p.variant.id),['neural-gpu','cpu','gpu']);
 });
 
+test('benchmark shares the strongest requested SLAM sensor set and dispatches each CPU method independently',async()=>{
+  assert.throws(()=>benchmarkPlan(['gbdt'],1,false),/supported methods/);
+  assert.ok(benchmarkMethods.includes('pair-gbdt'));
+  for(const [methods,expected] of [
+    [['spline-slam','spline-slam-range'],'spline-slam-range'],
+    [['spline-slam-range','spline-slam'],'spline-slam-range'],
+    [['spline-slam'],'spline-slam'],
+  ]){
+    const f=fixture(),preparations=[];
+    const cases=benchmarkCases({...base,rightMethod:'wmp'});
+    const record=await startDeviceBenchmark({cases,methods,repeats:1,warmup:false,
+      prepare:async input=>{preparations.push(input.rightMethod);return scene;},
+      makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
+    assert.equal(record.status,'complete');
+    assert.deepEqual(preparations,[expected]);
+    assert.equal(record.cases[0].input.trajectory,'slam-curved');
+    assert.deepEqual(f.calls.map(call=>[call.input.rightMethod,call.input.computeDevice]),methods.map(id=>[id,'cpu']));
+  }
+});
+
+test('mixed comparisons share curved paths and ordinary-only benchmarks reset a saved SLAM path',async()=>{
+  for(const methods of [['spline-slam-range','echoSpline'],['echoSpline']]){
+    const cases=benchmarkCases({...base,rightMethod:'spline-slam'}),f=fixture(),measurements=[];
+    const record=await startDeviceBenchmark({cases,methods,repeats:1,warmup:false,
+      prepare:async input=>{measurements.push(input);return scene;},makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
+    assert.equal(record.status,'complete');
+    assert.equal(measurements.length,1);
+    const trajectory=methods.length>1?'slam-curved':undefined;
+    assert.equal(measurements[0].trajectory,trajectory);
+    assert.equal(record.cases[0].input.trajectory,trajectory);
+    for(const {input} of f.calls)assert.equal(input.trajectory,trajectory);
+  }
+});
+
 test('full production-style prefixes are serial, no truth reaches an estimator, and every output is compared', async () => {
   const f = fixture();
   const record = await startDeviceBenchmark({cases:benchmarkCases(base),methods:['echoSpline'],repeats:3,warmup:true,

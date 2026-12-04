@@ -1,12 +1,15 @@
 import {isSpatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { normalizeInput } from './scenario.mjs?v=20261114-wall-geometry';
+import { normalizeInput } from './scenario.mjs?v=20261204-slam';
 
-import { rightMethods, canonicalRightMethod } from './right-methods.mjs?v=20261204-derived';
-import { computationDevice } from './compute-device.mjs?v=20261119-cnn-stride4';
+import { rightMethods, canonicalRightMethod } from './right-methods.mjs?v=20261204-slam';
+import { computationDevice } from './compute-device.mjs?v=20261204-slam';
 
-// Keep estimator settings out of the hash, request and cache key of physical measurements.
+// A SLAM comparison changes the physical trajectory used by both estimators.
 export function experimentSettings(raw={}) {
-  const input=normalizeInput(raw), spacing=Number(raw.echoKnotM??2), support=raw.echoSupportM==null || raw.echoSupportM===''?null:Number(raw.echoSupportM);
+  const method=canonicalRightMethod(raw.rightMethod);
+  // Derive the route from the current selection even when restoring a previous mode's settings.
+  const input=normalizeInput({...raw,rightMethod:method,trajectory:undefined});
+  const spacing=Number(raw.echoKnotM??2), support=raw.echoSupportM==null || raw.echoSupportM===''?null:Number(raw.echoSupportM);
   if(![2,4].includes(spacing)||(support!==null && !(support>=1 && support<=12)))throw new RangeError('Use 2 or 4 m knots and 1–12 m support reach.');
   computationDevice(raw,raw.rightMethod);
   if(raw.echoBackend && raw.echoBackend!=='auto')input.echoBackend=raw.echoBackend;
@@ -39,7 +42,6 @@ export function experimentSettings(raw={}) {
     if(!(Number.isInteger(steps)&&steps>=0&&steps<=4))throw new RangeError('Use zero to four SLAM position refinements');
     input.slamPoseSteps=steps;
   }
-  const method=canonicalRightMethod(raw.rightMethod);
   if(!Object.hasOwn(rightMethods,method))throw new RangeError('Unknown right-hand comparison method');
   if(method!=='wmp')input.rightMethod=method;
   return input;

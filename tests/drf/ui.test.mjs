@@ -295,6 +295,23 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
     fixedMap.fit(true);assertFixed();
     fixedMap.camera.cx+=10;fixedMap.auto=false;fixedCanvas.listeners.wheel({preventDefault(){},deltaY:1,offsetX:100,offsetY:80});assertFixed();
     fixedCanvas.clientWidth=1700;fixedCanvas.clientHeight=350;fixedMap.fit();assertFixed();
+    const slamCanvas=makeCanvas(),slamMap=new DrfMap(slamCanvas);
+    const overlay={t:2,anchor:[0,0],estimated:[[5,0],[26,30]],reference:[[5,0],[18,15]],
+      tracks:[[[3,0],[4,1],[5,0]]],referenceTracks:[[[3,0],[4,1],[5,0]]]};
+    const slamState={grid:{nx:2,ny:2,domain:[0,60,0,30]},frame:{t:2},layers:{showVehicles:true,showSlamTruth:true},
+      mode:'geometry',slamBounds:[-10,70,-10,40],slamOverlay:overlay};
+    dots.length=0;labels.length=0;strokes.length=0;
+    slamMap.set(slamState);slamMap.paint(slamCanvas,1);
+    assert.equal(dots.length,2,'hollow dots represent reference vehicles, not measured or estimated poses');
+    assert.ok(labels.includes('V1 start') && labels.includes('V1') && labels.filter(x=>x==='V2').length===2);
+    assert.ok(strokes.some(s=>s.dash.length===2 && s.dash[0]===3 && s.segments.length===1));
+    const trail=strokes.find(s=>s.dash[0]===6 && s.segments.length===2);
+    assert.ok(trail && strokes.some(s=>s.dash.length===0 && JSON.stringify(s.segments)===JSON.stringify(trail.segments)),
+      'coincident curved tracks retain a solid reference line under the dashed estimate');
+    dots.length=0;labels.length=0;slamMap.set({...slamState,layers:{showVehicles:true,showSlamTruth:false}});
+    slamMap.paint(slamCanvas,1);assert.equal(dots.length,0);assert.equal(labels.filter(x=>x==='V2').length,1);
+    labels.length=0;slamMap.set({...slamState,layers:{showVehicles:false,showSlamTruth:true}});
+    slamMap.paint(slamCanvas,1);assert.equal(labels.includes('V1 start'),false);
     labels.length=0;drawProfile(canvas,[{s:[10,6],wall:0,delta:.1,w:.5,lambda:.1}],[0,80]);assert.ok(labels.filter(text=>text==='80').length>=3,'All three profiles extend to 80 m');
     labels.length=0;drawMetricHistory(canvas,[],'p95',120);assert.ok(labels.includes('120'),'The default history includes 120 snapshots');
     canvas.clientHeight=540;

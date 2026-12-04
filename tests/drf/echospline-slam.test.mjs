@@ -28,7 +28,7 @@ test('SLAM abstains before a five-frame fit, then recovers a known horizontal wa
   for(let t=1;t<=15;t++){
     const result=model.step(measurements(t));
     if(t<5){
-      assert.deepEqual(result.curves,[]);assert.deepEqual(result.estimatedPoses,[]);continue;
+      assert.deepEqual(result.curves,[]);assert.deepEqual(result.estimatedPoses,[[t-1,0]]);continue;
     }
     assert.equal(result.mapUpdated,t===15||(t-5)%4===0);
     assert.ok(result.curves.flat().length);
@@ -106,4 +106,110 @@ test('shared-link profiles recover hidden horizontal offsets from shifted range 
   }
   assert.deepEqual(estimateStartX(frames,3,1),starts);
   assert.equal(estimateStartX(frames.slice(0,3),3,1),null);
+});
+
+test('both SLAM modes keep the surveyed V1 anchor, regardless of the independent odometry origins',()=>{
+  const anchor=[30,-12],shift=[[7,5],[-300,21],[24,95]];
+  for(const useDirectRanges of [false,true]){
+    const base=new EchoSplineSlam({...options,useDirectRanges}),biased=new EchoSplineSlam({...options,useDirectRanges});
+    for(let t=1;t<=15;t++){
+      const a=measurements(t),b=measurements(t,{shift});
+      const ranges=a.configs.map(({i,j,pHat_i,pHat_j})=>({i,j,dHat:range(pHat_i,pHat_j),sigmaD:.4}));
+      // Subsequent noisy odometry is the only source of V1 movement.
+      const noise=t%2===0?[.25,-.125]:[0,0];
+      for(const packet of [a,b])for(const c of packet.configs)if(c.i===1)c.pHat_i=plus(c.pHat_i,noise);
+      const sensors={slamDirectRanges:ranges,...(t===1?{slamAnchorStart:anchor}:{})};
+      const reference=base.step({...a,...sensors}),actual=biased.step({...b,...sensors});
+      assert.deepEqual(actual,reference);
+      assert.deepEqual(actual.anchorWorld,anchor);
+      near(actual.estimatedPoses[0],plus(plus(anchor,[t-1,0]),noise));
+    }
+  }
+});
+
+test('independent relative motions recover world poses from causal ranges even without reflected paths',()=>{
+  const anchor=[12,-4],starts=[[0,0],[3,-2],[-1,4]];
+  const ranged=new EchoSplineSlam({...options,useDirectRanges:true});
+  const echoOnly=new EchoSplineSlam(options);
+  for(let t=1;t<=5;t++){
+    const k=t-1,moves=[[k,0],[k+k*.2,k*k*.08],[k-k*k*.11,.4*k]];
+    const poses=moves.map((p,i)=>plus(starts[i],p)),directRanges=[];
+    for(let i=0;i<3;i++)for(let j=i+1;j<3;j++)directRanges.push({i,j,dHat:range(poses[i],poses[j]),sigmaD:0});
+    const measured={t,moves,links:[],directRanges,...(t===1?{anchorStart:anchor}:{})};
+    const result=ranged.stepSensor(measured);
+    assert.deepEqual(echoOnly.stepSensor(measured).estimatedPoses,[plus(anchor,moves[0])]);
+    assert.deepEqual(result.curves,[]);
+    if(t===5)result.estimatedPoses.forEach((p,i)=>near(p,plus(anchor,poses[i]),1e-7));
+    assert.equal(result.estimatedPoses.length,t===5?3:1);
+  }
+});
+
+test('a rigid translating range-only fleet cannot identify its orientation; invalid packets do not advance the prefix',()=>{
+  const slam=new EchoSplineSlam({...options,useDirectRanges:true});
+  const moves=[[0,0],[0,0],[0,0]],ranges=[{i:0,j:1,dHat:3,sigmaD:.5},{i:0,j:2,dHat:4,sigmaD:.5},{i:1,j:2,dHat:5,sigmaD:.5}];
+  assert.throws(()=>slam.stepSensor({t:1,moves,links:[],directRanges:[ranges[0],ranges[0]]}),/direct range/);
+  for(let t=1;t<=5;t++){
+    const frame={t,moves:moves.map(()=>[t-1,0]),links:[],directRanges:ranges};
+    if(t===3)assert.throws(()=>slam.stepSensor({...frame,anchorStart:[1,2]}),/first snapshot/);
+    const out=slam.stepSensor(frame);
+    assert.deepEqual(out.estimatedPoses,[[t-1,0]]);
+  }
+});
+
+test('direct-range constraints weight sensor uncertainty and use both endpoints with V1 pinned',async()=>{
+  const {directObjective,rangeWeight}=await import('../../drf/slam-direct-ranges.mjs');
+  const starts=[[0,0],[3,2],[1,-1]],moves=[[0,0],[1,0],[0,0]];
+  const ranges=[{i:0,j:1,dHat:4,weight:rangeWeight(.2,.03)},{i:1,j:2,dHat:3,weight:rangeWeight(.4,.03)}];
+  const frames=[{moves,directRanges:ranges}],h=Array.from({length:4},()=>Array(4).fill(0)),b=Array(4).fill(0);
+  const expected=.5*ranges[0].weight*(Math.sqrt(20)-4)**2+.5*ranges[1].weight*(Math.sqrt(18)-3)**2;
+  assert.ok(Math.abs(directObjective(frames,starts,h,b)-expected)<1e-12);
+  assert.ok(rangeWeight(.2,0)>rangeWeight(.4,0));
+  for(let j=0;j<4;j++){
+    const perturbed=starts.map(p=>p.slice()),i=1+(j>>1),axis=j%2,eps=1e-5;
+    perturbed[i][axis]+=eps;const hi=directObjective(frames,perturbed);
+    perturbed[i][axis]-=2*eps;const lo=directObjective(frames,perturbed);
+    assert.ok(Math.abs((hi-lo)/(2*eps)+b[j])<1e-7);
+  }
+});
+
+test('missing direct ranges leave a legacy common-tangent fit identical to echo-only for every prefix',()=>{
+  const opts={...options,initializer:'common-tangent',finalT:27},a=new EchoSplineSlam(opts),b=new EchoSplineSlam({...opts,useDirectRanges:true});
+  for(let t=1;t<=27;t++){
+    const w=measurements(t,{slope:.08,spread:true});
+    assert.deepEqual(a.step(w),b.step({...w,slamDirectRanges:[]}));
+  }
+});
+
+test('repeated rigid ranges recover the measured formation up to its two echo-aligned handednesses',async()=>{
+  const {rangeShape,alignRangeShape}=await import('../../drf/slam-direct-ranges.mjs');
+  const starts=[[0,0],[-3,2],[4,-1],[2,5]],frames=[];
+  for(const error of [-.12,.12]){
+    const directRanges=[];
+    for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)directRanges.push({i,j,dHat:range(starts[i],starts[j])+error,weight:1});
+    frames.push({moves:starts.map(()=>[frames.length,0]),directRanges});
+  }
+  const shape=rangeShape(frames,4);
+  for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)assert.ok(Math.abs(range(shape[i],shape[j])-range(starts[i],starts[j]))<1e-8);
+  const aligned=alignRangeShape(shape,starts,false);
+  assert.ok(aligned.some(points=>points.every((p,i)=>range(p,starts[i])<.001)));
+  assert.ok(aligned.some(points=>points.every((p,i)=>range(p,[-starts[i][0],starts[i][1]])<.001)));
+});
+
+test('ranges under one-axis relative motion leave a reflection unresolved without echo evidence',()=>{
+  const slam=new EchoSplineSlam({vehicles:2,useDirectRanges:true,upper:true});
+  for(let t=1;t<=5;t++){
+    const moves=[[t-1,0],[t-1,.75*(t-1)]],dHat=Math.hypot(3,2+moves[1][1]);
+    const result=slam.stepSensor({t,moves,links:[],directRanges:[{i:0,j:1,dHat,sigmaD:0}]});
+    assert.deepEqual(result.estimatedPoses,[[t-1,0]]);
+  }
+});
+
+test('relative manoeuvres far below the declared range noise cannot supply heading from ranging alone',()=>{
+  const slam=new EchoSplineSlam({vehicles:2,useDirectRanges:true,upper:true});
+  for(let t=1;t<=5;t++){
+    const k=t-1,moves=[[k,0],[k+.001*k,.001*k*k]];
+    const dHat=Math.hypot(3+.001*k,2+.001*k*k)+(k%2?.2:-.2);
+    const out=slam.stepSensor({t,moves,links:[],directRanges:[{i:0,j:1,dHat,sigmaD:1}]});
+    assert.deepEqual(out.estimatedPoses,[[k,0]]);
+  }
 });

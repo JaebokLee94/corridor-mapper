@@ -23,7 +23,7 @@ export function generateChunk(input, start, end, physicalOnly = false) {
   const {geometry,walls,groups,packed,pairXY,out}=cached;
   const frames=[];
   for(let t=start;t<=end;t++) {
-    const p=truePoses(t,input.vehicles,geometry.wallModel), configs=[];
+    const p=truePoses(t,input.vehicles,geometry.wallModel,input.trajectory), configs=[];
     let pair=0;
     for(let i=0;i<p.length;i++) for(let j=i+1;j<p.length;j++) pairXY.set([...p[i],...p[j]],4*pair++);
     const scatter=input.roughness>0 && input.lambda0>0;

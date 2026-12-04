@@ -1,5 +1,5 @@
-import { preparePublicScenario } from './public-measure.mjs?v=20261114-wall-geometry';
-import { runExperiment } from './sweep.mjs?v=20261204-derived';
+import { preparePublicScenario } from './public-measure.mjs?v=20261204-slam';
+import { runExperiment } from './sweep.mjs?v=20261204-slam';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'run') return;
   try {

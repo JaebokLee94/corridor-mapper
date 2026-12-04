@@ -1,4 +1,4 @@
-import { normalizeInput, createSceneGeometry, truePoses } from './scenario.mjs?v=20261114-wall-geometry';
+import { normalizeInput, createSceneGeometry, truePoses } from './scenario.mjs?v=20261204-slam';
 import { diffuseProfile } from './diffuse.mjs';
 
 /** Reconstruct one completed sweep experiment's final-snapshot truth profile.
@@ -12,8 +12,9 @@ import { diffuseProfile } from './diffuse.mjs';
  * rather than O(V^2 W) profiles or O(T V^2) reflection histories.
  */
 export function createSweepProfileSource(raw) {
-  const input = normalizeInput(raw), { spans, wallModel, domain } = createSceneGeometry(input),
-    t = input.snapshots, positions = truePoses(t, input.vehicles, wallModel), configs = [];
+  // Historical sweep records predate the SLAM maneuver; restore their recorded physical route.
+  const input = normalizeInput({...raw, rightMethod:undefined}), { spans, wallModel, domain } = createSceneGeometry(input),
+    t = input.snapshots, positions = truePoses(t, input.vehicles, wallModel, input.trajectory), configs = [];
   for (let i = 1; i <= input.vehicles; i++) for (let j = i + 1; j <= input.vehicles; j++) configs.push({ i, j });
   let cachedIndex = -1, cachedProfile;
   return {

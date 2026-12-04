@@ -1,7 +1,8 @@
+import {alignRangeShape,directObjective,motionRangeSeed,rangeShape,rangeWeight} from './slam-direct-ranges.mjs';
 import {estimateStartX} from './slam-range-profile.mjs';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
 import { EchoSpline } from './echospline.mjs?v=20261204-derived';
-import {echoFamilyDefaults} from './right-methods.mjs?v=20261204-derived';
+import {echoFamilyDefaults} from './right-methods.mjs?v=20261204-slam';
 import { solve } from './pspt-math.mjs';
 
 const matrix = (n, diagonal=0) => Array.from({length:n}, (_,i) =>
@@ -50,7 +51,7 @@ function fitMap(frames,offsets,options){
 
 // Given the current wall and stationary-point assignments, the range derivative
 // w.r.t. either endpoint p is (p-q)/|p-q|. Fix vehicle 1 to remove translation.
-function poseUpdate(state,offsets){
+function poseUpdate(state,offsets,directFrames){
   const matches=state.map.fit?.matches;
   if(!matches?.length)return null;
   const n=2*(offsets.length-1),h=matrix(n,1),b=Array(n).fill(0);
@@ -70,6 +71,7 @@ function poseUpdate(state,offsets){
       for(const [l,u] of row)h[k][l]+=w*v*u;
     }
   }
+  if(directFrames)directObjective(directFrames,offsets,h,b);
   const d=solve(h,b),norm=Math.max(1, ...offsets.slice(1).map((_,k)=>Math.hypot(d[2*k],d[2*k+1])/.75));
   if(Math.max(...d.map(Math.abs))<.002)return null;
   return offsets.map((p,k)=>k ? [p[0]+d[2*k-2]/norm,p[1]+d[2*k-1]/norm] : p);
@@ -86,67 +88,98 @@ function dataCost(map){
 }
 
 /**
- * Echo-only, unknown-start SLAM with measured odometry in common axes (m).
- * stepSensor({t,moves[V][2],links:[{i,j,paths}]}) takes cumulative displacement
- * from each vehicle's own start, zero-based link IDs and measured path lengths.
- * The first vehicle starts at (0,0). For a fixed prefix, alternate a complete
- * EchoSpline fit with a damped pose step; accept only decreasing range loss.
- * Initialization/pose ambiguity can persist. An unoriented horizontal trajectory
- * without a known wall side admits a reflected solution.
- * Each map update may fit a second wall for a profile-derived start proposal,
- * then refits at most poseSteps times. Each pose solve costs O(matches + V³).
- * The profile search compares O(V²) link pairs across L trial shifts, with
- * O(T log T) work and O(T) scratch per comparison for T received frames.
+ * Unknown-start SLAM with common-axis measured odometry (m). stepSensor accepts
+ * {t,moves[V][2],links:[{i,j,paths}],anchorStart?,directRanges?,odomVariance?}.
+ * Only t=1 may supply V1's known world anchor. moves are displacements from
+ * each vehicle's first measurement; all sensor indices are zero-based. Optional
+ * directRanges contain {i,j,dHat,sigmaD}, and odomVariance is the relative
+ * displacement error variance per axis (m²). All returned positions/curves use
+ * the anchor's world frame (or a zero origin for an unanchored sensor replay).
+ * Each pose solve uses O(matches + direct measurements + V³) work and O(V²)
+ * matrix storage. Echo profile alignment costs O(V² L T log T) at T frames and
+ * L trial shifts. Separate direct-range shape and motion seeds use O(T V²) work.
+ * A constant relative formation leaves direct-range rotation/reflection ambiguous.
  */
 export class EchoSplineSlam {
   constructor({vehicles,upper=false,spacing=2,support,initializer=spatialInitializer,stationaryCandidates,
-    mapStride=echoFamilyDefaults.slamMapStride,finalT,poseSteps=echoFamilyDefaults.slamPoseSteps}={}){
+    useDirectRanges=false,mapStride=echoFamilyDefaults.slamMapStride,finalT,poseSteps=echoFamilyDefaults.slamPoseSteps}={}){
     if(!Number.isInteger(vehicles)||vehicles<2||vehicles>20||!Number.isInteger(mapStride)||mapStride<1||
        !Number.isInteger(poseSteps)||poseSteps<0||poseSteps>4)throw new RangeError('Invalid SLAM dimensions or update budget');
     this.n=vehicles;this.options={upper,spacing,support,initializer,stationaryCandidates};
-    this.mapStride=mapStride;this.finalT=finalT;this.poseSteps=poseSteps;
+    this.useDirectRanges=useDirectRanges;this.mapStride=mapStride;this.finalT=finalT;this.poseSteps=poseSteps;
     this.frames=[];this.offsets=null;this.curves=[];this.ambiguous=false;
   }
-  stepSensor({t,moves,links}){
+  stepSensor({t,moves,links,anchorStart,directRanges=[],odomVariance=0}){
     if(t!==this.frames.length+1||moves.length!==this.n||moves.some(p=>p.length!==2||!p.every(Number.isFinite)))
       throw new RangeError('SLAM requires consecutive measured displacements for all vehicles');
     if(!links.every(({i,j,paths})=>Number.isInteger(i)&&Number.isInteger(j)&&i>=0&&i<j&&j<this.n&&
          Array.isArray(paths)&&paths.every(p=>Number.isFinite(p.dHat))))throw new RangeError('Invalid SLAM echo links');
-    this.frames.push({t,moves,links});
+    if(anchorStart!==undefined&&(t!==1||!Array.isArray(anchorStart)||anchorStart.length!==2||!anchorStart.every(Number.isFinite)))
+      throw new RangeError('A finite world anchor for V1 is only accepted at the first snapshot');
+    const frame={t,moves,links};
+    if(this.useDirectRanges){
+      if(!Array.isArray(directRanges)||!(Number.isFinite(odomVariance)&&odomVariance>=0))throw new RangeError('Invalid SLAM direct measurements');
+      const seen=new Set();
+      frame.odomVariance=odomVariance;
+      frame.directRanges=directRanges.map(({i,j,dHat,sigmaD})=>{
+        const key=i*this.n+j;
+        if(!Number.isInteger(i)||!Number.isInteger(j)||i<0||i>=j||j>=this.n||!Number.isFinite(dHat)||
+            !(Number.isFinite(sigmaD)&&sigmaD>=0)||seen.has(key))throw new RangeError('Invalid SLAM direct range');
+        seen.add(key);
+        return {i,j,dHat,sigmaD,weight:rangeWeight(sigmaD,odomVariance)};
+      });
+    }
+    if(t===1)this.anchorWorld=anchorStart?.slice()??[0,0];
+    this.frames.push(frame);
     const update=t>=5&&(t===5||t===this.finalT||(t-5)%this.mapStride===0);
     if(update){
+      const measuredCost=(map,starts)=>dataCost(map)+(this.useDirectRanges?directObjective(this.frames,starts):0);
       let offsets=this.offsets??seedOffsets(this.frames,this.n,1);
-      let state=fitMap(this.frames,offsets,this.options),cost=dataCost(state.map);
+      let state=fitMap(this.frames,offsets,this.options),cost=measuredCost(state.map,offsets);
+      const consider=proposal=>{
+        const trial=fitMap(this.frames,proposal,this.options),loss=measuredCost(trial.map,proposal);
+        if(loss<cost){offsets=proposal;state=trial;cost=loss;}
+      };
       if(!this.options.upper&&!this.offsets){
-        const lower=seedOffsets(this.frames,this.n,-1),alt=fitMap(this.frames,lower,this.options),other=dataCost(alt.map);
+        const lower=seedOffsets(this.frames,this.n,-1),alt=fitMap(this.frames,lower,this.options),other=measuredCost(alt.map,lower);
         if(other<cost-1e-8){offsets=lower;state=alt;cost=other;}
         else if(Math.abs(other-cost)<1e-8 && alt.map.fit?.sign!==state.map.fit?.sign){
           state.map={...state.map,ambiguous:true,fit:undefined,curves:[]};
         }
       }
-      if(this.options.initializer===spatialInitializer && t>=21){
+      const motionSeed=this.useDirectRanges?motionRangeSeed(this.frames,this.n):null;
+      if(motionSeed)consider(motionSeed);
+      const shape=this.useDirectRanges?rangeShape(this.frames,this.n):null;
+      let profileSeed=null;
+      if((this.options.initializer===spatialInitializer||shape) && t>=21){
         const sign=state.map.fit?.sign??1,x=estimateStartX(this.frames,this.n,sign);
         if(x){
-          const proposal=seedOffsets(this.frames,this.n,sign,x);
-          const trial=fitMap(this.frames,proposal,this.options),loss=dataCost(trial.map);
-          if(loss<cost){offsets=proposal;state=trial;cost=loss;}
+          profileSeed=seedOffsets(this.frames,this.n,sign,x);
+          if(this.options.initializer===spatialInitializer)consider(profileSeed);
         }
       }
+      if(shape&&(!this.offsets||profileSeed)){
+        const target=profileSeed??offsets;
+        for(const aligned of alignRangeShape(shape,target,!!profileSeed))consider(aligned);
+      }
       for(let k=0;k<this.poseSteps&&state.map.fit;k++){
-        const next=poseUpdate(state,offsets);
+        const next=poseUpdate(state,offsets,this.useDirectRanges?this.frames:null);
         if(!next)break;
-        const trial=fitMap(this.frames,next,this.options),loss=dataCost(trial.map);
+        const trial=fitMap(this.frames,next,this.options),loss=measuredCost(trial.map,next);
         if(loss>=cost-1e-9)break;
         offsets=next;state=trial;cost=loss;
       }
       if(state.map.fit)this.offsets=offsets;
+      else if(motionSeed)this.offsets=motionSeed;
       this.curves=state.map.curves;this.ambiguous=!!state.map.ambiguous;
     }
-    return {curves:this.curves,candidates:[],mapUpdated:update,ambiguous:this.ambiguous,
-      estimatedPoses:this.offsets?moves.map((u,i)=>add(u,this.offsets[i])):[]};
+    const origin=this.anchorWorld;
+    return {curves:this.curves.map(line=>line.map(p=>add(p,origin))),candidates:[],mapUpdated:update,
+      ambiguous:this.ambiguous,anchorWorld:origin.slice(),
+      estimatedPoses:this.offsets?moves.map((u,i)=>add(add(u,this.offsets[i]),origin)):[add(moves[0],origin)]};
   }
-  // Simulator adapter. First positions are differenced separately for each
-  // vehicle; only the first vehicle's origin is used, after fitting, for display.
+  // Absolute odometry origins are discarded per vehicle. Legacy wires have no
+  // surveyed anchor and retain the original first measured V1 display frame.
   step(wire){
     const measured=new Map();
     for(const {i,j,pHat_i,pHat_j} of wire.configs){
@@ -162,9 +195,24 @@ export class EchoSplineSlam {
     });
     const positions=ids.map(id=>measured.get(id)),first=this.first??positions.map(p=>p.slice());
     const moves=positions.map((p,i)=>[p[0]-first[i][0],p[1]-first[i][1]]);
-    const result=this.stepSensor({t:wire.t,moves,links}),origin=first[0];
+    let ranges,odomVariance,positionVariance;
+    if(this.useDirectRanges){
+      ranges=(wire.slamDirectRanges??[]).map(({i,j,dHat,sigmaD})=>{
+        const a=indices.get(i),b=indices.get(j);
+        return {i:Math.min(a,b),j:Math.max(a,b),dHat,sigmaD};
+      });
+      positionVariance=0;
+      for(const {Sigma_i,Sigma_j} of wire.configs)for(const cov of [Sigma_i,Sigma_j])if(cov){
+        const [xx,xy,yy]=cov;
+        positionVariance=Math.max(positionVariance,(xx+yy+Math.hypot(xx-yy,2*xy))/2);
+      }
+      // Each endpoint contributes its current and initial position covariance.
+      odomVariance=wire.t===1?0:2*(positionVariance+(this.firstVariance??0));
+    }
+    const result=this.stepSensor({t:wire.t,moves,links,anchorStart:wire.slamAnchorStart??(wire.t===1?first[0]:undefined),
+      directRanges:ranges,odomVariance});
+    if(wire.t===1)this.firstVariance=positionVariance;
     this.first=first;this.vehicleIds=ids;this.indices=indices;
-    return {...result,curves:result.curves.map(line=>line.map(p=>add(p,origin))),
-      estimatedPoses:result.estimatedPoses.map(p=>add(p,origin))};
+    return result;
   }
 }

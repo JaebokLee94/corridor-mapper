@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { sweepCsv } from '../../drf/sweep-export.mjs';
+import { isSplineSlam } from '../../drf/right-methods.mjs';
+import { psptSnapshotCsv } from '../../drf/pspt-evaluate.mjs';
 
 const source = readFileSync(new URL('../../drf/app.mjs', import.meta.url), 'utf8');
 const section = (start, end) => {
@@ -24,7 +26,7 @@ function fixture(initial = {}, overrides = {}) {
   const downloads = [], notices = [], pngSources = [], aggregationInputs = [];
   const parameters = { state, $: id => elements[id], document: { createElement: () => ({}) }, provenance: {}, Blob,
     aggregateRuns: runs => { aggregationInputs.push(runs); return runs.map(run => ({ seed: run.input.seed })); },
-    sweepCsv, psptSnapshotCsv: () => 'snapshot,precision,pspt_ms\r\n1,1,2\r\n',
+    sweepCsv, psptSnapshotCsv, isSplineSlam,
     download: (blob, name) => downloads.push({ blob, name }),
     sweepPng: async rows => { pngSources.push({ kind: 'sweep', rows }); return new Blob(['sweep PNG']); },
     densityMap: { png: async () => { pngSources.push({ kind: 'density' }); return new Blob(['density PNG']); } },
@@ -82,6 +84,20 @@ test('exports are disabled when no results exist, and removed sweep sources fall
   f.select.value = 'sweep'; f.select.onchange();
   f.state.sweepRuns = []; f.render();
   assert.equal(f.select.value, 'comparison'); assert.equal(f.elements.exportCsv.disabled, false);
+});
+
+test('SLAM comparison CSV includes the recorded unknown-vehicle RMSE only in its estimator row',async()=>{
+  for(const id of ['spline-slam','spline-slam-range']){
+    const f=fixture({valid:true,protocol:{echoSpline:{name:'EchoSpline'},guarded:{id}},
+      frames:[{t:1,methods:{echoSpline:{candidates:[],ms:1},guarded:{candidates:[],ms:2}}}],
+      evaluations:[{methods:{echoSpline:{},guarded:{poseRmseM:.375}}}]});
+    f.elements.exportCsv.onclick();
+    const [header,left,right]=(await f.downloads[0].blob.text()).trim().split('\r\n').map(line=>line.split(','));
+    const index=header.indexOf('nonreference_vehicle_position_rmse_m');
+    assert.ok(index>=0);assert.equal(header.length,left.length);assert.equal(header.length,right.length);
+    assert.deepEqual([left[0],left[index]],['echoSpline','']);
+    assert.deepEqual([right[0],right[index]],[id,'0.375']);
+  }
 });
 
 test('PNG errors are reported and release the temporary disabled button', async () => {

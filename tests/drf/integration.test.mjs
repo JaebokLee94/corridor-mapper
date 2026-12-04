@@ -1,4 +1,5 @@
 import { EchoComparison,echoProtocol } from '../../drf/echo-comparison.mjs';
+import { isSplineSlam } from '../../drf/right-methods.mjs';
 import { METHOD_PROTOCOL, MethodComparison, protocolForFleet } from '../../drf/comparison.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -238,8 +239,8 @@ test('actual CSV download exports distinct per-method rows and leaves missing pr
   const scene=await scenario(),manual=calculate(scene,2,true),button={},downloads=[];
   const frames=manual.frames.map(f=>({...f,methods:{guarded:{candidates:f.candidates,ms:2},baseline:{candidates:[],ms:3}}}));
   const evaluations=manual.evaluations.map(e=>({methods:{guarded:e,baseline:{...e,precision:null,supportedCount:0}}}));
-  new Function('state','psptSnapshotCsv','download','Blob','$','METHOD_PROTOCOL',handler)(
-    {frames,evaluations,protocol:METHOD_PROTOCOL},psptSnapshotCsv,(blob,name)=>downloads.push({blob,name}),Blob,()=>button,METHOD_PROTOCOL);
+  new Function('state','psptSnapshotCsv','download','Blob','$','METHOD_PROTOCOL','isSplineSlam',handler)(
+    {frames,evaluations,protocol:METHOD_PROTOCOL},psptSnapshotCsv,(blob,name)=>downloads.push({blob,name}),Blob,()=>button,METHOD_PROTOCOL,isSplineSlam);
   button.onclick();
   assert.equal(downloads[0].name,'echomap-method-comparison.csv');
   const rows=(await downloads[0].blob.text()).trim().split('\r\n').map(line=>line.split(','));

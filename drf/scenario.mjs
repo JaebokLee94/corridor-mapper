@@ -9,6 +9,7 @@ import { specularPoints } from './specular.mjs?v=20261002-model8';
 import { diffuseProfile, sampleDiffuse } from './diffuse.mjs?v=20261002-model8';
 import { createRng } from './rng.mjs';
 import { makeWire } from './wire.mjs';
+import { measureSlamWire } from './slam-measurements.mjs';
 
 import { PAPER_SETTINGS, PAPER_DOMAIN } from './paper-preset.mjs';
 
@@ -25,6 +26,10 @@ export function normalizeInput(raw = {}) {
     p[key] = Number(p[key]);
     if (!Number.isFinite(p[key])) throw new Error(`${key}: finite number required`);
   }
+  // The physical route travels in experiment settings and has its own raw-cache key.
+  if (raw.trajectory != null && raw.trajectory !== 'slam-curved') throw new Error('Unknown vehicle trajectory');
+  if (raw.trajectory === 'slam-curved' || ['spline-slam','spline-slam-range'].includes(raw.rightMethod))
+    p.trajectory = 'slam-curved';
   p.band = p.band === 'full' ? 'full' : Number(p.band);
   p.specular = p.specular === true || p.specular === 'true';
   if (!['layered', 'reference', 'random', PAPER_SETTINGS.scene].includes(p.scene)) throw new Error('Unknown corridor scene');
@@ -58,7 +63,7 @@ export function createSceneGeometry(input) {
   const paper = input.scene === PAPER_SETTINGS.scene, domain = paper ? PAPER_DOMAIN : LAYERED_DOMAIN;
   if (!paper && input.scene !== 'layered') {
     const spans = createWalls(input).filter(span => activeWalls.includes(span.wall));
-    return { spans, walls: sampleWalls(spans, 0.1), wallModel: null, domain: [0, 60, 0, 30], wallGeneration: null };
+    return { spans, walls: sampleWalls(spans, 0.1), wallModel: null, domain: [0, 60, 0, 30], wallGeneration: input.trajectory ? {trajectory: input.trajectory} : null };
   }
   const rejections = [];
   // Preserve accepted seed maps. Only exhausted draws use route-aware placement.
@@ -82,7 +87,7 @@ export function createSceneGeometry(input) {
     let minVehicleClearance = Infinity;
     for (let t = 1; !(recover && paper) && t <= 120; t++) {
       if (!recover && minVehicleClearance < VERTICAL_CLEARANCE) break;
-      for (const [x, y] of truePoses(t, 20, wallModel)) {
+      for (const [x, y] of truePoses(t, 20, wallModel, paper ? undefined : input.trajectory)) {
         if (x > wallModel.L) continue; // Poses continue beyond the finite walls.
         for (const wall of activeWalls) minVehicleClearance = Math.min(minVehicleClearance,
           wall === 0 ? y - evaluateWall(wallModel, x, wall).value : evaluateWall(wallModel, x, wall).value - y);
@@ -105,18 +110,34 @@ export function createSceneGeometry(input) {
     const starts = wallModel.starts, offset = wallModel.routeOffset ?? 0;
     return { spans, walls: sampleWalls(spans, 0.1), wallModel, domain: [...domain],
       // Static display envelope: existing wall + all centreline offsets, never future measurements.
-      ...(paper ? { cameraBounds: [0, domain[1], Math.min(bounds.ymin, ...starts.map(p=>p[1])), bounds.ymax] }
+      ...(paper ? { cameraBounds: [0, domain[1], Math.min(bounds.ymin, ...starts.map(p=>p[1])) - (input.trajectory ? 1.9 : 0), bounds.ymax] }
         : wallSide === 'both' ? {} : { cameraBounds: [0, wallModel.L,
         Math.min(bounds.ymin, bounds.centreRange[0] + offset - 2), Math.max(bounds.ymax, bounds.centreRange[1] + offset + 2)] }),
       wallGeneration: { attempt, attempts: attempt + 1, rejections, bounds, minVehicleClearance,
-        ...(paper ? {trajectory:'straight +x, 1 m per snapshot', minVehicleClearance: bounds.ymin - Math.max(...starts.map(p=>p[1]))} : {}),
+        ...(paper ? {trajectory:'straight +x, 1 m per snapshot',
+          minVehicleClearance: bounds.ymin - Math.max(...starts.map(p=>p[1])) - (input.trajectory ? 1.9 : 0)} : {}),
+        ...(input.trajectory ? {trajectory:input.trajectory} : {}),
         wallSide, activeWalls, minWidthRequired: wallSide === 'both' ? MIN_VERTICAL_GAP : null,
         vehicleClearanceRequired: VERTICAL_CLEARANCE, clearanceAxis: 'y',
         validationFleet: { vehicles: 20, snapshots: 120, wallInterval: [0, wallModel.L] } } };
   }
   throw new Error('Could not fit a wall and vehicle route within the scene limits for this seed.');
 }
-export function truePoses(t, vehicles = 3, wallModel = null) {
+// Smooth per-vehicle maneuvers start at zero offset. Longitudinal speed stays
+// positive; lateral travel on the paper route is bounded by 1.9 m, leaving at
+// least 1.1 m below the wall. Periods are in snapshots, offsets are in metres.
+function maneuver(t, v) {
+  const u = t - 1, phase = (v + 1) * Math.PI * (3 - Math.sqrt(5));
+  const x = 2.4 * (Math.sin(phase + 2*Math.PI*u/(35 + v%7)) - Math.sin(phase));
+  const s = Math.sin(2*phase);
+  const y = 1.9 * (Math.sin(2*phase + 2*Math.PI*u/(23 + v%11)) - s)/(1 + Math.abs(s));
+  return [x, y];
+}
+export function truePoses(t, vehicles = 3, wallModel = null, trajectory) {
+  if (wallModel?.starts && trajectory === 'slam-curved') return wallModel.starts.slice(0, vehicles).map(([x,y],v) => {
+    const [dx,dy] = maneuver(t,v);
+    return [x + t - 1 + dx, y + dy];
+  });
   if (wallModel?.starts) return wallModel.starts.slice(0, vehicles).map(([x,y]) => [x + t - 1, y]);
   return Array.from({ length: vehicles }, (_, v) => {
     // Fixed initial slots and RNG addresses keep fleet prefixes equal.
@@ -126,7 +147,7 @@ export function truePoses(t, vehicles = 3, wallModel = null) {
     // Only the centreline is tangent-continued beyond the finite open exit.
     const x0 = v < 3 ? 4 + 3 * v : 1 + 13 * (v - 3) / 16;
     const stepM = wallModel ? 2 / 3 : 0.75;
-    const x = x0 + stepM * t;
+    const x = x0 + stepM * t + (trajectory === 'slam-curved' ? maneuver(t,v)[0] : 0);
     const wallX = Math.min(x, wallModel?.L ?? 60),
       centre = wallModel ? evaluateCentre(wallModel, wallX) : { value: 15, first: 0 };
     // The route follows the finished walls' midpoint. The full lateral motion
@@ -147,7 +168,7 @@ export function generateTruthSnapshot(raw, spans, t, wallModel = null) {
   const input = normalizeInput(raw);
   if ((input.scene === 'layered' || input.scene === PAPER_SETTINGS.scene) && !wallModel) throw new Error('Layered snapshots require their accepted truth wall model');
   if (!Number.isInteger(t) || t < 1 || t > input.snapshots) throw new RangeError('Truth snapshot is outside the requested time prefix');
-  const p = truePoses(t, input.vehicles, wallModel),
+  const p = truePoses(t, input.vehicles, wallModel, input.trajectory),
     activeWalls = [...new Set(spans.map(span => span.wall))];
   const truth = { t, p, configs: [] };
   for (let i = 0; i < p.length; i++) for (let j = i + 1; j < p.length; j++) {
@@ -236,7 +257,7 @@ export function measureTruthSnapshot(raw, snapshot) {
     measured.configs.push({ i, j, pHat_i: pHat[i - 1], pHat_j: pHat[j - 1],
       Sigma_i: [sigma2, 0, sigma2], Sigma_j: [sigma2, 0, sigma2], paths });
   }
-  return { truth, wire: makeWire(measured) };
+  return { truth, wire: measureSlamWire(makeWire(measured), p, input, raw?.rightMethod) };
 }
 /** Uncached composition preserves the existing truth/wire contract. */
 export function generateSnapshot(input, spans, t, wallModel = null) {
@@ -244,9 +265,10 @@ export function generateSnapshot(input, spans, t, wallModel = null) {
 }
 export async function generateScenario(raw, progress = () => {}) {
   const started = performance.now(), input = normalizeInput(raw), geometry = createSceneGeometry(input);
+  const measuredInput = raw?.rightMethod ? {...input, rightMethod:raw.rightMethod} : input;
   const truth = [], wire = [];
   for (let t = 1; t <= input.snapshots; t++) {
-    const result = generateSnapshot(input, geometry.spans, t, geometry.wallModel);
+    const result = generateSnapshot(measuredInput, geometry.spans, t, geometry.wallModel);
     truth.push(result.truth); wire.push(result.wire); progress(t, input.snapshots);
     // Yield only on the truth side; the estimator still receives one causal snapshot at a time.
     await new Promise(resolve => setTimeout(resolve, 0));

@@ -4,7 +4,7 @@ import { EchoComparison } from '../../drf/echo-comparison.mjs';
 
 function comparison(shared=true){
   const estimator=Object.create(EchoComparison.prototype);
-  estimator.id='gbdt';estimator.spline={};estimator.fixedSpline=shared?estimator.spline:{};
+  estimator.id='spline-cnn-fast';estimator.spline={};estimator.fixedSpline=shared?estimator.spline:{};
   return estimator;
 }
 
