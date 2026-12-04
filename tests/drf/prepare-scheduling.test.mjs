@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
 import { generateScenario,normalizeInput,createSceneGeometry,generateTruthSnapshot,measureTruthSnapshot } from '../../drf/scenario.mjs';
 import { createScenarioPreparer } from '../../drf/prepare-scenario.mjs';
 import { truthBankSourceHashes } from '../../tools/build-truth-bank.mjs';
@@ -64,28 +63,53 @@ test('current generator matches the verified compatibility fingerprint of the pa
   assert.deepEqual(await truthBankSourceHashes(), manifest.compatibleSourceHashes ?? manifest.sourceHashes);
 });
 
-// Generated independently at commit 6c921986acb1427ff295ab321ee134b295eb8f7b.
-// Each digest covers the complete geometry and the raw and measured packets at
-// t=1,9,17. The user-selectable straight route has a separate cache key.
-test('non-SLAM physical routes and noisy wire values retain the previous release digests',()=>{
-  const fixtures=[
-    [{scene:'layered',wallSide:'upper',route:'straight'},'74d0bfc5725bcecc7c0d98002489e6d52b0069d8b72df37036217c7b2f96f1e1'],
-    [{scene:'layered',wallSide:'upper'},'19e2f576572522185ece8583871cdf614e226d21b58a1d174f317869c64651f2'],
-    [{scene:'layered',wallSide:'lower'},'eea7c1ef5b7abcc6cc7bfe55aca0c6a5041031c3b0a2e10d1000d721a9468722'],
-    [{scene:'layered',wallSide:'both'},'3f3cf73ce6a4a184551601575c2376e72eb1d166aab9e04cd11b593069eb0302'],
-    [{scene:'paper-upper',wallSide:'upper'},'e3b54467e0bcce081dc7e855a80515f939e2a6a1e8890eac368ad544a41b2ba0'],
-    [{scene:'reference'},'0ca9c9599e2fd2cb9eeeaa1099aef6080fb3e785c5c9f5e925bc3e23df74cf59'],
-    [{scene:'random'},'0cfa2a370697a32e2ae0f7d882986769d2b2542868df4585041197790b25262e'],
-    [{scene:'layered',wallSide:'upper',trajectory:'slam-curved'},'2279801f39d420f4927b072bb25f7d73738600fd78acdd14d3a268729c2a303c'],
-  ];
-  const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-  for(const [route,expected] of fixtures){
-    const input=normalizeInput({seed:317,vehicles:3,snapshots:17,roughness:2,cellStep:.2,sigmaP:.3,sigmaD:.4,...route});
-    const geometry=createSceneGeometry(input),hashes=[digest(geometry)];
-    for(const t of [1,9,17]){
-      const raw=generateTruthSnapshot(input,geometry.spans,t,geometry.wallModel);
-      hashes.push(digest(raw),digest(measureTruthSnapshot(input,raw)));
+// Frozen from the independent 6c92198 release. Coordinates and path lengths
+// are in metres. The 1e-8 m absolute tolerance covers libm/float64 differences
+// and 10-decimal fixture storage, far below the simulator's measurement noise.
+test('physical routes and measured echoes agree with previous-release samples',async()=>{
+  const fixture=JSON.parse(await readFile(new URL('./fixtures/physical-routes-6c92198.json',import.meta.url),'utf8'));
+  function close(values,expected,label){
+    assert.equal(values.length,expected.length,label);
+    values.forEach((v,i)=>assert.ok(Math.abs(v-expected[i])<=1e-8,
+      label+'['+i+']: '+v+' vs '+expected[i]));
+  }
+  for(const route of fixture.routes){
+    const input=normalizeInput({...fixture.settings,...route.input}),g=createSceneGeometry(input);
+    const name=JSON.stringify(route.input);
+    for(const [side,wall] of route.walls.entries()){
+      const spans=g.spans.filter(s=>s.wall===side);
+      assert.equal(spans.length,wall.count,name+' wall '+side);
+      if(!spans.length)continue;
+      for(const [i,f] of [0,.25,.5,.75,1].entries()){
+        const {C}=spans[Math.round(f*(spans.length-1))];
+        const midpoint=[0,1].map(axis=>C[0][axis]+.5*(C[1][axis]+.5*(C[2][axis]+.5*C[3][axis])));
+        close(midpoint,wall.samples[i],name+' wall '+side+' sample '+i);
+      }
     }
-    assert.equal(digest(hashes),expected,JSON.stringify(route));
+    for(const frame of route.frames){
+      const raw=generateTruthSnapshot(input,g.spans,frame.t,g.wallModel);
+      const {wire}=measureTruthSnapshot(input,raw),label=name+' t='+frame.t;
+      assert.deepEqual([raw.t,wire.t],[frame.t,frame.t],label);
+      assert.equal(raw.p.length,frame.poses.length,label);
+      raw.p.forEach((pose,i)=>close(pose,frame.poses[i],label+' V'+(i+1)));
+      assert.equal(raw.configs.length,frame.pairs.length,label);
+      assert.equal(wire.configs.length,frame.pairs.length,label);
+      for(const [k,expected] of frame.pairs.entries()){
+        const c=raw.configs[k],w=wire.configs[k],pairLabel=label+' pair '+expected.ids.join('-');
+        assert.deepEqual([c.i,c.j],expected.ids,pairLabel);
+        assert.deepEqual([w.i,w.j],expected.ids,pairLabel);
+        close(w.pHat_i,frame.pHat[w.i-1],pairLabel+' measured Tx');
+        close(w.pHat_j,frame.pHat[w.j-1],pairLabel+' measured Rx');
+        for(const kind of ['specular','diffuse']){
+          assert.equal(c[kind].length,expected[kind].length,pairLabel+' '+kind);
+          c[kind].forEach((q,j)=>{
+            const [wall,x,y,rho]=expected[kind][j];
+            assert.equal(q.wall,wall,pairLabel+' '+kind+' wall');
+            close([...q.s,q.rho],[x,y,rho],pairLabel+' '+kind+' '+j);
+          });
+        }
+        close(w.paths.map(p=>p.dHat),expected.dHat,pairLabel+' measured ranges');
+      }
+    }
   }
 });
