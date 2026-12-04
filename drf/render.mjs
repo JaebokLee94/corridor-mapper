@@ -160,9 +160,10 @@ export class DrfMap {
     const previous=this.state;
     this.state=state;
     if (state.aspectMode !== previous.aspectMode) {this.auto=true;this.camera=null;}
-    const limitsChanged=(state.slamBounds || previous.slamBounds) &&
-      (!state.slamBounds || !previous.slamBounds || state.slamBounds.some((value,i)=>value!==previous.slamBounds[i]));
-    if (this.auto && (state.grid !== previous.grid || state.walls !== previous.walls || limitsChanged)) this.camera=null;
+    if (state.grid !== previous.grid || state.walls !== previous.walls) {
+      this.fitBounds=null;
+      if (this.auto) this.camera=null;
+    }
     if (state.frame !== previous.frame || state.grid !== previous.grid || state.heatField !== previous.heatField || state.scaleMode !== previous.scaleMode) this.buildHeat();
     this.draw(paintNow);
   }
@@ -200,7 +201,11 @@ export class DrfMap {
     }
     ctx.putImageData(data,0,0);
   }
-  fit(fullDomain=false) { this.fullDomain=fullDomain;this.auto=true;this.camera=null;this.draw();this.onCameraChange?.(); }
+  fit(fullDomain=false) {
+    // Capture the visible tracks only on an explicit fit, so later frames keep the same axes.
+    this.fitBounds=fullDomain ? this.state.slamBounds?.slice() : null;
+    this.fullDomain=fullDomain;this.auto=true;this.camera=null;this.draw();this.onCameraChange?.();
+  }
   zoom(factor,anchor) {
     if (!this.camera || !this.box || !this.defaultScale) return;
     factor=Math.max(factor,this.defaultScale.scaleX/this.camera.scaleX,this.defaultScale.scaleY/this.camera.scaleY);
@@ -237,8 +242,8 @@ export class DrfMap {
     const domain=g?.domain ?? this.state.domain ?? (g ? [g.xmin,g.xmax,g.ymin,g.ymax] : [0,60,0,30]);
     // Static scene bounds keep all spatial views fixed as vehicles leave the visible map.
     // Wall candidates and measured poses affect overlays only, never the camera or inference.
-    const xRange=geometry && (this.state.slamBounds?.slice(0,2)??this.state.xRange);
-    const wallPoints=this.state.walls?.flat(),cameraBounds=this.state.slamBounds??this.state.cameraBounds;
+    const xRange=geometry && (this.fitBounds?.slice(0,2)??this.state.xRange);
+    const wallPoints=this.state.walls?.flat(),cameraBounds=this.fitBounds??this.state.cameraBounds;
     const bounds=(!this.fullDomain || xRange) && cameraBounds
       ? {xmin:cameraBounds[0],xmax:cameraBounds[1],ymin:cameraBounds[2],ymax:cameraBounds[3]}
       : (!this.fullDomain || xRange) && wallPoints?.length ? boundsOf(wallPoints) : {xmin:domain[0],xmax:domain[1],ymin:domain[2],ymax:domain[3]};
@@ -695,6 +700,6 @@ export function linkMapCameras(left,right,enabled=()=>true) {
   for (const [source,target] of [[left,right],[right,left]]) source.onCameraChange=()=>{
     if (!enabled()) return;
     target.camera=source.camera ? {...source.camera} : null;
-    target.auto=source.auto;target.fullDomain=source.fullDomain;target.draw();
+    target.auto=source.auto;target.fullDomain=source.fullDomain;target.fitBounds=source.fitBounds;target.draw();
   };
 }

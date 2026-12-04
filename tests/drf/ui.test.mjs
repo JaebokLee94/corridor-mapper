@@ -312,6 +312,22 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
     const trail=strokes.find(s=>s.dash[0]===6 && s.segments.length===2);
     assert.ok(trail && strokes.some(s=>s.dash.length===0 && JSON.stringify(s.segments)===JSON.stringify(trail.segments)),
       'coincident curved tracks retain a solid reference line under the dashed estimate');
+    const initialView=slamCanvas.dataset.view;
+    const laterState={...slamState,frame:{t:100},slamBounds:[-80,200,-60,130]};
+    slamMap.set(laterState,true);
+    assert.equal(slamCanvas.dataset.view,initialView,'new SLAM estimates keep the initial viewport');
+    assert.equal(slamCanvas.dataset.snapshot,'100');
+    slamMap.fit(true);slamMap.paint(slamCanvas,1);
+    const fittedView=slamCanvas.dataset.view;
+    assert.equal(Math.round(JSON.parse(fittedView).xmax),200);
+    slamMap.set(slamState,true);
+    assert.equal(slamCanvas.dataset.view,fittedView,'replay seeking preserves the explicitly fitted view');
+    slamMap.zoom(1.3);slamMap.paint(slamCanvas,1);
+    const zoomedView=slamCanvas.dataset.view;
+    slamMap.set(laterState,true);
+    assert.equal(slamCanvas.dataset.view,zoomedView,'manual zoom persists as estimates advance');
+    slamMap.fit();slamMap.paint(slamCanvas,1);
+    assert.equal(slamCanvas.dataset.view,initialView,'reset restores the scene viewport');
     dots.length=0;labels.length=0;slamMap.set({...slamState,layers:{showVehicles:true,showSlamTruth:false}});
     slamMap.paint(slamCanvas,1);assert.equal(dots.length,0);assert.equal(labels.filter(x=>x==='V2').length,1);
     labels.length=0;slamMap.set({...slamState,layers:{showVehicles:false,showSlamTruth:true}});
