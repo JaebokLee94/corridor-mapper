@@ -1,3 +1,6 @@
+import {CurveMapPose} from './range-recovery/sparse-map-path.mjs';
+import sparseMapWeights from './range-recovery/sparse-wall-weights.mjs';
+import {createDirectSurvey} from './range-recovery/direct-survey.mjs';
 import {ProfileMap} from './range-recovery/profile-map.mjs';
 import {contextPosterior} from './range-recovery/context-posterior.mjs';
 import contextWeights from './range-recovery/context-weights.mjs';
@@ -29,7 +32,7 @@ const directModel = {base:directBase, generic:directGeneric, refine:directRefine
   harmonic:directHarmonic, lag:16, fraction:.33, sharpness:1.7, offset:1, translation:[0,1], formation:1};
 
 export function recoveryMapPolicy({direct}) {
-  return direct?{mapHead:'em',profileFactory:anchor=>new ProfileMap(profileWeights(),anchor,3,(poses,hidden)=>contextPosterior(contextWeights(),poses,hidden))}:{mapHead:'soft-em'};
+  return direct?{mapHead:'em',profileFactory:anchor=>new ProfileMap(profileWeights(),anchor,3,(poses,hidden)=>contextPosterior(contextWeights(),poses,hidden))}:{mapHead:'soft-em',prefixWindow:19};
 }
 
 // The training encoder has one row for every unordered pair. A missing echo
@@ -61,7 +64,12 @@ export function createRecoveryPose({direct=false,vehicles}) {
   const registration=direct?new RigidMotion(directRigid()):null;
   const updateRate=lag===1?1:1-Math.exp(-1/lag);
   let survey,nominal,general,firstGeneral,firstCentre,averageLogOdds;
-  return {step(packet){
+  const directSurvey=direct?createDirectSurvey():null;
+  // Three vehicles have only three independent pair readings per frame. The
+  // sparse map head was trained on wall-normal errors for the curved-route
+  // model. Elsewhere the metric survey provides the historical registration.
+  const sparsePath=direct&&vehicles===3?new CurveMapPose(sparseMapWeights()):null;
+  return {...(directSurvey?{mapPositions:()=>sparsePath?.estimate()??directSurvey.mapPositions()}:{}),step(packet){
     const wire=allPairs(packet,vehicles);
     if(wire.t===1) {
       survey=direct?Array.from({length:vehicles},()=>wire.slamAnchorStart.slice()):wire.slamKnownStarts;
@@ -84,10 +92,13 @@ export function createRecoveryPose({direct=false,vehicles}) {
     const filtered=(1-model.fraction)*logOdds+model.fraction*averageLogOdds;
     const weight=1/(1+Math.exp(-model.sharpness*filtered-offset));
     if(direct)this.profileContext={weight,hidden:refine.lastHidden};
-    return broad.map((p,i)=>p.map((v,k)=>{
+    const fallback=broad.map((p,i)=>p.map((v,k)=>{
       const common=centre[k]-firstCentre[k],relative=v-firstGeneral[i][k]-common;
-      const fallback=firstGeneral[i][k]+model.translation[k]*common+model.formation*relative;
-      return fallback+weight*(specialist[i][k]-fallback);
+      return firstGeneral[i][k]+model.translation[k]*common+model.formation*relative;
     }));
+    const baseline=fallback.map((p,i)=>p.map((v,k)=>v+weight*(specialist[i][k]-v)));
+    if(!directSurvey)return baseline;
+    sparsePath?.observe(wire,specialist,refine.lastHidden,baseline,weight);
+    return directSurvey.observe(wire,{specialist,hidden:refine.lastHidden,broad:fallback,weight});
   }};
 }

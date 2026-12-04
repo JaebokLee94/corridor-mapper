@@ -1,4 +1,6 @@
-import {EchoOnlySlam,readEchoLinks} from './slam-echo-only.mjs?v=20261204-echo-only-joint';
+import {remapPrefix} from './range-recovery/remap.mjs';
+import {PrefixWallMap} from './slam-prefix-map.mjs';
+import {EchoOnlySlam,readEchoLinks} from './slam-echo-only.mjs?v=20261204-survey-remap';
 import {RangeOnlySlam} from './slam-range-only.mjs?v=20261204-echo-only-joint';
 import {DirectPosePredictor} from './direct-pose-model.mjs?v=20261204-echo-only-joint';
 import {receiverWire} from './slam-measurements.mjs?v=20261204-echo-only-joint';
@@ -37,7 +39,7 @@ function connectedPositiveRanges(ranges,vehicles) {
  */
 export class JointRangeRecovery {
   constructor({vehicles,direct=false,sigmaD=.4,finalT,mapStride=8,poseSteps=2,spacing=2,
-               mapHead='base',poseEstimator,profileFactory,...options}={}) {
+               mapHead='base',poseEstimator,profileFactory,prefixWindow=0,...options}={}) {
     if (!poseEstimator || typeof poseEstimator.step!=='function') throw new TypeError('A causal pose estimator is required');
     if (!heads.includes(mapHead)) throw new RangeError('Unknown joint SLAM map head');
     this.n=vehicles;
@@ -47,9 +49,12 @@ export class JointRangeRecovery {
     this.mapHead=mapHead;
     this.poseEstimator=poseEstimator;
     this.profileFactory=direct?profileFactory:undefined;
+    this.mapRecords=direct&&poseEstimator.mapPositions?[]:null;
     this.base=new EchoOnlySlam({...this.settings,posePredictor:undefined});
     this.bundle=poseSteps>0&&(mapHead==='soft'||mapHead==='soft-em')?new SoftRangeBundle({...this.settings,direct}):null;
     this.paired=mapHead==='em'||mapHead==='soft-em'?new PairedAssociationMap({step:spacing}):null;
+    this.prefixMap=!direct&&prefixWindow?new PrefixWallMap(prefixWindow,replayPose=>
+      new JointRangeRecovery({...this.settings,mapHead,poseEstimator:replayPose})):null;
     this.t=0;
     this.curves=[];
   }
@@ -122,13 +127,18 @@ export class JointRangeRecovery {
     // The profile trains and scores on these final inferred positions. Never
     // feed the supplemental curves back into EchoSpline or the pose solve.
     if (this.profile && echoObserved) this.profile.observe(wire.t,this.poses,wire.configs,this.poseEstimator.profileContext);
+    this.mapRecords?.push({t:wire.t,links,online:this.poses,scheduled:base.mapUpdated&&wire.t>1});
     if (update) {
-      const fitted=this.paired?this.paired.curves(curves):curves;
+      const history=this.mapRecords&&this.poseEstimator.mapPositions();
+      let fitted;
+      if (history) fitted=remapPrefix(this.base,this.mapRecords,history,!!this.paired);
+      else fitted=this.paired?this.paired.curves(curves):curves;
       this.curves=this.profile?this.profile.curves(fitted):fitted;
     } else if (!this.paired && !this.profile && !holdWorld) this.curves=curves;
     this.t=wire.t;
     const {knownStartsWorld,...result}=base;
-    return {...result,estimatedPoses:copy(this.poses),curves:this.curves,mapUpdated:update,posePopulation:'all',
+    const published=this.prefixMap?.step(wire,this.poses,update,this.curves)??this.curves;
+    return {...result,estimatedPoses:copy(this.poses),curves:published,mapUpdated:update,posePopulation:'all',
       ...(this.useDirectRanges?{ambiguous:true}:{knownStartsWorld}),anchorWorld:this.anchor.slice(),
       poseEvidence:{...base.poseEvidence,observedVehicles:heard.size,priorOnly:wire.t>1&&!heard.size,mapHead:this.mapHead,supplementalProfile:!!this.profile,
         ...(this.useDirectRanges?{directRangeCount:ranges.length,echoOnlyPrior:base.poseEvidence.priorOnly,unresolvedOrientation:true,worldFrameRegistered:true,delayedInitialization:false}:{})}};
