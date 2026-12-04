@@ -141,6 +141,14 @@ test('family defaults and explicit historical overrides are preserved in the rec
     assert.equal(run.protocol.guarded.parameters.useDirectRanges,id==='spline-slam-range');
     assert.equal(run.slam.useDirectRanges,id==='spline-slam-range');
     assert.equal(run.protocol.guarded.parameters.useOdometry,false);
+    assert.equal(run.protocol.guarded.parameters.modelRevision,'range-recovery-20261204');
+    assert.equal(run.protocol.guarded.parameters.mapHead,run.slam.mapHead);
+    assert.equal(run.protocol.guarded.parameters.bundlePose,!!run.slam.bundle);
+    assert.equal(run.protocol.guarded.parameters.supplementalProfile,id==='spline-slam-range');
+    assert.equal(run.protocol.guarded.parameters.profileStride,id==='spline-slam-range'?3:undefined);
+    const unrefined=family(id,{slamPoseSteps:0,splineInitializer:'spatial-tangent',echoSupportM:5.5});
+    assert.equal(unrefined.parameters.bundlePose,false);
+    assert.equal(unrefined.parameters.supportDistanceM,5.5);
     assert.equal(run.protocol.guarded.parameters.poseInputs,id==='spline-slam-range'?'anchor-echoes-and-direct-ranges':'starts-and-echoes');
     run.close();
   }

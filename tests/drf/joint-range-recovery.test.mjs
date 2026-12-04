@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {JointRangeRecovery,createRecoveryFactory} from '../../drf/joint-range-recovery.mjs';
+const start=[[3,-1],[6,1],[0,2]],pair=[[1,2],[1,3],[2,3]],copy=x=>structuredClone(x);
+function packet(t,direct=false,empty=false){
+ const configs=pair.map(([i,j])=>{const a=start[i-1],b=start[j-1];return {i,j,paths:empty?[]:[{dHat:Math.hypot(a[0]-b[0],25-a[1]-b[1]),sigmaD:.4}],get pHat_i(){throw Error('pose leak');}};});
+ const w={t,configs,get moves(){throw Error('motion leak');}};
+ if(direct){if(t===1)w.slamAnchorStart=start[0].slice();Object.defineProperty(w,'slamKnownStarts',{get(){throw Error('fleet survey leak')}});
+ w.slamDirectRanges=empty?[]:pair.map(([i,j])=>({i,j,dHat:Math.hypot(start[i-1][0]-start[j-1][0],start[i-1][1]-start[j-1][1]),sigmaD:.4}));}
+ else {if(t===1)w.slamKnownStarts=copy(start);Object.defineProperty(w,'slamDirectRanges',{get(){throw Error('direct leak')}});}
+ return w;
+}
+function spy(direct,records=[]){return {step(w){records.push(Object.keys(w).sort());for(const c of w.configs)assert.deepEqual(Object.keys(c).sort(),['i','j','paths']);
+ assert.equal('moves' in w,false);assert.equal('slamDirectRanges' in w,direct);assert.equal('slamKnownStarts' in w,!direct&&w.t===1);assert.equal('slamAnchorStart' in w,direct&&w.t===1);
+ return start.map(p=>[p[0]+w.t*.3,p[1]+.02*Math.sin(w.t)]);}};}
+for(const direct of [false,true])for(const mapHead of ['base','soft','em','soft-em'])test(`authorized receiver only, no sensor hold; ${direct} ${mapHead}`,()=>{
+ const calls=[],e=new JointRangeRecovery({vehicles:3,direct,mapHead,finalT:15,poseEstimator:spy(direct,calls)});
+ const first=e.step(packet(1,direct)),initial=copy(first.estimatedPoses);assert.deepEqual(first.anchorWorld,start[0]);assert.deepEqual(direct?first.estimatedPoses[0]:first.estimatedPoses,direct?start[0]:start);assert.equal('knownStartsWorld' in first,!direct);
+ let prev=first;for(let i=2;i<=12;i++)prev=e.step(packet(i,direct));const before=copy(prev.estimatedPoses);
+ for(let i=13;i<=15;i++){const silent=e.step(packet(i,direct,true));assert.deepEqual(silent.estimatedPoses,before);assert.equal(silent.mapUpdated,false);assert.equal(silent.curves,prev.curves);assert.equal(silent.poseEvidence.priorOnly,true);}
+ assert.equal(calls.length,15);assert.deepEqual(first.estimatedPoses,initial);
+});
+test('partial registration falls back to direct relative-only/recovered-world behavior without calling new pose model',()=>{
+ for(const edgeCount of [0,1,2]){const e=new JointRangeRecovery({vehicles:3,direct:true,mapHead:'soft-em',poseEstimator:{step(){throw Error('unexpected learned pose');}}});const first=packet(1,true);first.slamDirectRanges=first.slamDirectRanges.slice(0,edgeCount);const a=e.step(first),b=e.step(packet(2,true));assert.equal('knownStartsWorld' in a,false);
+ if(edgeCount<2){assert.deepEqual(a.estimatedPoses,[start[0]]);assert.deepEqual(b.estimatedPoses,[]);assert.equal(b.poseEvidence.worldFrameRegistered,false);assert.deepEqual(b.relativePoses[0],[0,0]);}
+ else {assert.equal(a.estimatedPoses.length,3);assert.equal(b.estimatedPoses.length,3);assert.equal(b.ambiguous,true);}}
+});
+test('custom knot, support, kernel, map stride, zero pose iterations, factory',async()=>{
+ const kernel=()=>{throw Error('diagnostic sentinel kernel called')};const callback=await createRecoveryFactory(o=>spy(o.direct),{mapHead:'soft-em',poseSteps:0,spacing:3.5,support:5.5,mapStride:3,stationaryCandidates:kernel})({vehicles:3,sigmaD:.4,finalT:16,mode:'spline-slam'});
+ assert.equal(callback.bundle,null);assert.equal(callback.paired.step,3.5);assert.equal(callback.base.spline.grid.stationaryCandidates,kernel);assert.equal(callback.base.spline.grid.spacing,3.5);assert.equal(callback.base.spline.fixedSupport,5.5);
+ const est=new JointRangeRecovery({vehicles:3,mapStride:3,poseSteps:1,spacing:3.5,mapHead:'soft',finalT:16,poseEstimator:spy(false)});
+ assert.equal(est.bundle.options.iterations,1);assert.equal(est.bundle.options.segmentSpacing,2.625);
+ const due=[];for(let i=1;i<=16;i++)if(est.step(packet(i)).mapUpdated)due.push(i);assert.deepEqual(due,[1,5,8,11,14,16]);
+});
+test('validation before updating a stateful pose model allows retrying malformed ranges or echo paths',()=>{
+ const calls=[],e=new JointRangeRecovery({vehicles:3,direct:true,poseEstimator:spy(true,calls)});const bad=packet(1,true);bad.slamDirectRanges.push(bad.slamDirectRanges[0]);assert.throws(()=>e.step(bad),/repeated/);assert.equal(calls.length,0);e.step(packet(1,true));const echo=packet(2,true);echo.configs[0].paths[0].dHat=NaN;assert.throws(()=>e.step(echo),/Invalid/);assert.equal(calls.length,1);e.step(packet(2,true));assert.equal(calls.length,2);
+});
+test('both receivers canonicalize pair IDs, permuted pair arrays and unordered multipath lengths for learned edge tables',()=>{
+ for(const direct of [false,true]){const shots=[];
+  for(const flip of [false,true]){const seen=[];const est=new JointRangeRecovery({vehicles:3,direct,poseEstimator:{step(w){seen.push(copy(w));return start;}}});
+   for(let t=1;t<=2;t++){const w=packet(t,direct);for(const c of w.configs){c.paths.push({dHat:3+.1*c.i,sigmaD:.8});if(flip){[c.i,c.j]=[c.j,c.i];c.paths.reverse();}}if(flip){w.configs.reverse();if(direct){w.slamDirectRanges.reverse();for(const r of w.slamDirectRanges)[r.i,r.j]=[r.j,r.i];}}est.step(w);}
+   shots.push(seen);}
+  assert.deepEqual(shots[0],shots[1]);}
+});
+test('a complete noisy range graph retains its learned pose when one short measured edge crosses zero',()=>{
+ const calls=[],est=new JointRangeRecovery({vehicles:3,direct:true,poseEstimator:spy(true,calls)}),w=packet(1,true);
+ w.slamDirectRanges[0].dHat=-.06;const frame=est.step(w);
+ assert.equal(calls.length,1);assert.equal(frame.poseEvidence.directRangeCount,3);assert.equal(frame.poseEvidence.worldFrameRegistered,true);assert.deepEqual(frame.estimatedPoses[0],start[0]);
+});
+test('ten-car complete capture with one negative reading remains registered; disconnected positive subgraphs wait',()=>{
+ const n=10,anchor=[2,1],survey=Array.from({length:n},(_,i)=>[2+i,1]);
+ for(const condition of ['one-negative','disconnected','all-nonpositive']){
+  let calls=0;const estimator=new JointRangeRecovery({vehicles:n,direct:true,poseEstimator:{step(){calls++;return survey;}}});
+  const configs=[],ranges=[];for(let i=1;i<=n;i++)for(let j=i+1;j<=n;j++){
+   configs.push({i,j,paths:[]});let value=j-i;
+   if(condition==='one-negative'&&i===1&&j===2||condition==='disconnected'&&i<=5&&j>5||condition==='all-nonpositive')value=(i+j)%2?-.045:0;
+   ranges.push({i,j,dHat:value,sigmaD:.4});}
+  const a=estimator.step({t:1,configs,slamDirectRanges:ranges,slamAnchorStart:anchor});assert.equal(calls,condition==='one-negative'?1:0);
+  if(condition==='one-negative'){assert.equal(a.estimatedPoses.length,n);assert.equal(a.poseEvidence.directRangeCount,45);}
+  else{assert.deepEqual(a.estimatedPoses,[anchor]);assert.equal(a.poseEvidence.worldFrameRegistered,false);
+   const later=estimator.step({t:2,configs,slamDirectRanges:ranges.map(r=>({...r,dHat:r.j-r.i}))});
+   assert.deepEqual(later.estimatedPoses,[]);assert.equal(later.relativePoses.length,n);assert.deepEqual(later.relativePoses[0],[0,0]);}
+ }
+});
+
+test('Direct profile samples final poses and advances its readout only on a wall update with echoes',()=>{
+  const events=[],observed=new Map(),sampled=[],reads=[];
+  const profileFactory=anchor=>{
+    assert.deepEqual(anchor,start[0]);
+    events.push(['anchor',1]);
+    return {
+      observe(t,poses){
+        events.push(['observe',t]);
+        observed.set(t,copy(poses));
+        if ((t-1)%3===0) sampled.push(t);
+      },
+      curves(base){
+        const t=events.at(-1)[1];
+        assert.deepEqual(events.at(-1),['observe',t]);
+        reads.push(t);
+        return [...base,[[101,t],[102,t],[103,t]]];
+      },
+    };
+  };
+  const estimator=new JointRangeRecovery({vehicles:3,direct:true,mapHead:'soft-em',poseSteps:1,
+    finalT:12,mapStride:3,poseEstimator:spy(true),profileFactory});
+  let last;
+  for(let t=1;t<=12;t++){
+    const wire=packet(t,true,t===11);
+    if(t===8)for(const row of wire.configs)row.paths=[];
+    const frame=estimator.step(wire);
+    if(t===8||t===11){
+      assert.equal(observed.has(t),false);
+      assert.equal(frame.mapUpdated,false);
+    }else assert.deepEqual(observed.get(t),frame.estimatedPoses);
+    if(frame.mapUpdated)assert.deepEqual(frame.curves.at(-1),[[101,t],[102,t],[103,t]]);
+    else assert.equal(frame.curves,last.curves);
+    assert.equal(frame.poseEvidence.supplementalProfile,true);
+    assert.equal('knownStartsWorld' in frame,false);
+    last=frame;
+  }
+  assert.deepEqual(sampled,[1,4,7,10]);
+  assert.deepEqual(reads,[1,5,12]);
+  assert.deepEqual(events.filter(([label])=>label==='anchor'),[['anchor',1]]);
+  const prohibited=()=>{throw new Error('unexpected supplemental profile')};
+  new JointRangeRecovery({vehicles:3,poseEstimator:spy(false),profileFactory:prohibited}).step(packet(1));
+  const partial=packet(1,true);
+  partial.slamDirectRanges.length=1;
+  new JointRangeRecovery({vehicles:3,direct:true,poseEstimator:spy(true),profileFactory:prohibited}).step(partial);
+});

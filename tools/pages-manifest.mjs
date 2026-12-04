@@ -7,7 +7,13 @@ originalCacheFiles.push(...truthBank.entries.map(entry => `assets/truth-cache/${
 const originalDiagnosticFiles = ['diagnostic-ui.mjs', 'diagnostic-profile.mjs', 'sweep-export.mjs'].map(path => `drf/${path}`);
 const originalMathFiles = ['latex-LICENSE.txt', 'latex.mjs', 'latex-assets.mjs', 'dom-math.mjs', 'render-math.mjs'].map(path => `drf/${path}`);
 const originalComputeFiles = ['drf/experiment-settings.mjs','drf/echospline.mjs','drf/common-tangent.mjs','drf/echospline-slam.mjs','drf/trajectory-domain.mjs','drf/spline-gpu.mjs','drf/echo-comparison.mjs','drf/paper-preset.mjs','drf/public-measure.mjs','drf/field-reuse.mjs', 'drf/pspt-curvature.mjs', 'drf/pspt-recovery.mjs'];
+const rangeRecoveryRuntime = ['profile-map','fuse-curves','profile-weights','context-posterior','context-weights','recovery-pose','causal-refinement','sequence-gate','gauge-head','decode-slam-weights',
+  'rigid-motion','direct-rigid','harmonic-motion','echo-harmonic','direct-harmonic','echo-base','echo-generic','echo-refine','echo-gate','direct-base','direct-generic','direct-refine','direct-gate','direct-orientation'];
+
 export const runtimeFiles = [
+  ...['joint-range-recovery','soft-range-bundle','association-bp','paired-association-map'].map(f=>'drf/'+f+'.mjs'),
+  'drf/range-recovery-policy.mjs',
+  ...rangeRecoveryRuntime.map(name=>'drf/range-recovery/'+name+'.mjs'),
   ...['compute-device','device-benchmark','gat-gpu'].map(f=>'drf/'+f+'.mjs'),
   ...['right-methods','method-label','range-assignment','partial-range-assignment','echospline-spatial','slam-range-profile','slam-map','slam-direct-ranges','slam-measurements','slam-echo-only','slam-range-only','echo-tangent-map','echo-pose-features','echo-pose-model','models/echo-pose','direct-pose-features','direct-pose-model','models/direct-pose','slam-odometry','slam-wall','models/slam-spatial','order-statistic','model-runtime','echospline-cnn','spline-cnn-range','spline-cnn-gpu','models/spline-cnn-fast','echoarc-cnn','arc-gpu','arc-gpu-norm','arc-gpu-math','gat-gpr','echospline-gbdt','models/arc','models/gbdt','models/cnn-spatial-residual','models/gat','models/kernels'].map(f=>'drf/'+f+'.mjs'),
   ...['candidates','choose','models','models-20261204','policy','selector'].map(f=>'drf/echo-pair-selection/'+f+'.mjs'),
