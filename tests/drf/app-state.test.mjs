@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import { PAPER_SETTINGS } from '../../drf/paper-preset.mjs';
 import { DEFAULT_INPUT, LAYERED_DOMAIN } from '../../drf/scenario.mjs';
+import { wallXRange } from '../../drf/wall-extent.mjs';
 import { experimentSettings as normalizeInput } from '../../drf/experiment-settings.mjs';
 import { METHOD_PROTOCOL } from '../../drf/comparison.mjs';
 import { LEGACY_RUN_PROTOCOL } from '../../drf/legacy-run-protocol.mjs';
@@ -448,7 +449,7 @@ test('view reset preserves simulation, selection and replay, and clearing a run 
   const context=vm.createContext({state,$,form,rightMethods,activeRightMethods,setMethodLabel,performance:{now:()=>300},hoverGeneration:0,hoverTimer:0,replayFrame:0,
     runWorker:{},evalWorker:{},hoverWorker:{},DEFAULT_INPUT:{snapshots:60},pageDefaults:{snapshots:60,vehicles:3},LAYERED_DOMAIN,URL,location:new URL('http://localhost/drf.html?interpolation=extended#old'),
     history:{replaceState(_state,_title,url){context.location=url;}},
-    document,createDiagnosticView,interpolationResult,renderInterpolationPanel(){},setMathText:(node,parts)=>{node.textContent=parts.map(part=>typeof part==='string'?part:part.tex).join('');},
+    document,createDiagnosticView,wallXRange,interpolationResult,renderInterpolationPanel(){},setMathText:(node,parts)=>{node.textContent=parts.map(part=>typeof part==='string'?part:part.tex).join('');},
     map:{set(){},fit(){fitCalls++;}},baselineMap:{set(){},fit(){fitCalls++;}},densityMap:{set(){},fit(){fitCalls++;}},contrastMap:{set(){},fit(){fitCalls++;}},previewWalls:()=>[],previewBounds:undefined,previewDomain:undefined,
     fmt:v=>Number.isFinite(v) ? String(v) : '—',percentile,
     requestAnimationFrame:fn=>{const id=++nextFrame;pending.set(id,fn);return id;},cancelAnimationFrame:id=>pending.delete(id),clearTimeout(){},
@@ -780,17 +781,18 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
     const snapshots=[1,2,3].map(t=>({t})), joined={t:1}, early={t:2,grid:wideGrid};
     const sample=(t,at,field)=>({t,at,field,result:{ms:1},evaluation:{}});
     const state={method:'compare',mode:'running',followLive:true,selected:1,grid:sceneGrid,frames:[joined],evaluations:[],
-      scenario:{input:{snapshots:3},domain:LAYERED_DOMAIN,cameraBounds:LAYERED_DOMAIN,walls:[],wire:snapshots,truth:snapshots},
+      scenario:{input:{snapshots:3},domain:LAYERED_DOMAIN,cameraBounds:LAYERED_DOMAIN,walls:[[[0,8],[80,12]]],wire:snapshots,truth:snapshots},
       methodFrames:{echoSpline:[sample(1,5),sample(2,10,early)],guarded:[sample(1,15)]}};
     const maps={};
     for(const name of ['map','baselineMap','densityMap','contrastMap'])maps[name]={set(value){this.state=value;}};
     const context=vm.createContext({$,document,form:$('settings'),state,rightMethods,activeRightMethods,setMethodLabel,
-      ...maps,hoverGeneration:0,LAYERED_DOMAIN,interpolationResult,fmt:String,performance,
+      ...maps,hoverGeneration:0,LAYERED_DOMAIN,wallXRange,interpolationResult,fmt:String,performance,
       percentile,renderInterpolationPanel(){},drawComparisonHistory(){},renderDiagnostics(){}});
     vm.runInContext(section('function renderSelected(','// Sweep diagnostics'),context);
     for(const rightMethod of ['wmp','spline-cnn-fast']){
       $('rightMethod').value=rightMethod;context.renderSelected();
       assert.equal($('previousCnnNote').hidden,true);assert.equal($('rightMethod').hidden,false);
+      for(const map of [maps.map,maps.baselineMap])assert.deepEqual(map.state.wallRange,[0,80]);
     }
     const savedInput=Object.freeze({snapshots:3,rightMethod:'spline-cnn'}),savedProtocol=echoProtocol(savedInput);
     savedProtocol.guarded.name='EchoSpline-CNN';
