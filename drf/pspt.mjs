@@ -31,9 +31,10 @@ const CHI2_001 = Object.freeze([10.827566170662733, 13.815510557964274, 16.26623
   26.124481558376143, 27.87716487125657, 29.588298445074418, 31.264133620239992,
   32.90949040736022, 34.52817897487089, 36.123273680398135, 37.69729821835383,
   39.25235479076847, 40.79021670690252, 42.31239633167997]);
-const SNAP_KEYS = new Set(["t", "configs"]), CONFIG_KEYS = new Set(["i", "j", "pHat_i", "pHat_j", "Sigma_i", "Sigma_j", "paths"]),
+const SNAP_KEYS = new Set(["t", "configs", "slamAnchorStart", "slamDirectRanges"]), CONFIG_KEYS = new Set(["i", "j", "pHat_i", "pHat_j", "Sigma_i", "Sigma_j", "paths"]),
   PATH_KEYS = new Set(["dHat", "sigmaD"]), OPTION_KEYS = new Set(Object.keys(DEFAULTS)),
   PREPARE_KEYS = new Set(["clustering"]);
+const DIRECT_RANGE_KEYS = new Set(["i", "j", "dHat", "sigmaD"]);
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const quad = (v, M) => dot(v, matVec(M, v));
 const key = (gid, side) => `${gid}:${side}`;
@@ -56,7 +57,7 @@ function validateClustering(clustering) {
 }
 
 // Range-only estimators share the wire checks but do not use WM-P range clusters.
-export function validateMeasuredSnapshot(snapshot, vehicles = new Map()) {
+export function validateMeasuredSnapshot(snapshot, vehicles = new Map(), slamMode) {
   allowKeys(snapshot, SNAP_KEYS, "snapshot");
   if (!Array.isArray(snapshot.configs) || !snapshot.configs.length) throw new RangeError("snapshot needs at least one measured configuration");
   for (const c of snapshot.configs) {
@@ -80,6 +81,27 @@ export function validateMeasuredSnapshot(snapshot, vehicles = new Map()) {
     }
   }
   if (vehicles.size < 2 || vehicles.size > 20) throw new RangeError("PSPT supports 2 through 20 measured vehicles");
+  if (slamMode === 'spline-slam' || slamMode === 'spline-slam-range') {
+    if (Object.hasOwn(snapshot, 'slamAnchorStart')) {
+      const anchor = snapshot.slamAnchorStart;
+      if (wire.t !== 1 || !Array.isArray(anchor) || anchor.length !== 2 || !anchor.every(Number.isFinite))
+        throw new RangeError('V1 requires one finite surveyed start at snapshot 1');
+      wire.slamAnchorStart = anchor.slice();
+    }
+    if (slamMode === 'spline-slam-range' && Object.hasOwn(snapshot, 'slamDirectRanges')) {
+      if (!Array.isArray(snapshot.slamDirectRanges)) throw new TypeError('Expected direct vehicle ranges');
+      const seen = new Set();
+      wire.slamDirectRanges = snapshot.slamDirectRanges.map(reading => {
+        allowKeys(reading, DIRECT_RANGE_KEYS, 'direct range');
+        const {i, j, dHat, sigmaD} = reading, key = i + ':' + j;
+        if (!(i < j) || !pairs.has(key) || seen.has(key) || !Number.isInteger(i) || !Number.isInteger(j)
+          || !Number.isFinite(dHat) || !Number.isFinite(sigmaD) || sigmaD < 0)
+          throw new RangeError('Invalid or repeated direct range');
+        seen.add(key);
+        return {i, j, dHat, sigmaD};
+      });
+    }
+  }
   return wire;
 }
 

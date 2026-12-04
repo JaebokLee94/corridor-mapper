@@ -1,4 +1,4 @@
-import { rightMethods } from './right-methods.mjs?v=20261204-derived';
+import { rightMethods } from './right-methods.mjs?v=20261204-slam';
 import {confirmedExtensions} from './checked-centre.mjs?v=20261112-chain-tips';
 import { centreSpline } from './centre-spline.mjs';
 import { wallXRange, clipWallPath } from './wall-extent.mjs';
@@ -160,7 +160,9 @@ export class DrfMap {
     const previous=this.state;
     this.state=state;
     if (state.aspectMode !== previous.aspectMode) {this.auto=true;this.camera=null;}
-    if (this.auto && (state.grid !== previous.grid || state.walls !== previous.walls)) this.camera=null;
+    const limitsChanged=(state.slamBounds || previous.slamBounds) &&
+      (!state.slamBounds || !previous.slamBounds || state.slamBounds.some((value,i)=>value!==previous.slamBounds[i]));
+    if (this.auto && (state.grid !== previous.grid || state.walls !== previous.walls || limitsChanged)) this.camera=null;
     if (state.frame !== previous.frame || state.grid !== previous.grid || state.heatField !== previous.heatField || state.scaleMode !== previous.scaleMode) this.buildHeat();
     this.draw(paintNow);
   }
@@ -235,8 +237,8 @@ export class DrfMap {
     const domain=g?.domain ?? this.state.domain ?? (g ? [g.xmin,g.xmax,g.ymin,g.ymax] : [0,60,0,30]);
     // Static scene bounds keep all spatial views fixed as vehicles leave the visible map.
     // Wall candidates and measured poses affect overlays only, never the camera or inference.
-    const xRange=geometry && this.state.xRange;
-    const wallPoints=this.state.walls?.flat(),cameraBounds=this.state.cameraBounds;
+    const xRange=geometry && (this.state.slamBounds?.slice(0,2)??this.state.xRange);
+    const wallPoints=this.state.walls?.flat(),cameraBounds=this.state.slamBounds??this.state.cameraBounds;
     const bounds=(!this.fullDomain || xRange) && cameraBounds
       ? {xmin:cameraBounds[0],xmax:cameraBounds[1],ymin:cameraBounds[2],ymax:cameraBounds[3]}
       : (!this.fullDomain || xRange) && wallPoints?.length ? boundsOf(wallPoints) : {xmin:domain[0],xmax:domain[1],ymin:domain[2],ymax:domain[3]};
@@ -356,7 +358,31 @@ export class DrfMap {
       if (layers.showSpecular) for (const q of config.specular ?? []) marker(q.s,{r:4.5,stroke:reflectionColor,lineWidth:1.75});
       if (layers.showDiffuse) for (const q of config.diffuse ?? []) marker(q.s,{r:2.25,fill:reflectionColor});
     }
-    if (layers.showVehicles) {
+    const vehicleLabels=(entries,points)=>{
+      const labels=[];
+      ctx.font=uiFont(14,600);
+      for (const [text,[x,y],color] of entries) {
+        const tw=ctx.measureText(text).width;
+        const side=tw/2+16,candidates=[[x,y-15],[x,y+27],[x-side,y+6],[x+side,y+6],[x-side,y-18],[x-side,y+30],[x+side,y-18],[x+side,y+30]];
+        for (let offset=39;offset<=box.h;offset+=24) candidates.push([x,y-offset],[x,y+offset+12],[x-side,y-offset],[x-side,y+offset+12]);
+        const position=candidates.find(([lx,ly])=> {
+          const left=lx-tw/2-6,right=lx+tw/2+6,top=ly-18,bottom=ly+6;
+          return left>=box.x+2 && right<=box.x+box.w-2 && top>=box.y+2 && bottom<=box.y+box.h-2
+            && !labels.some(a=>left<a.right && right>a.left && top<a.bottom && bottom>a.top)
+            && !points.some(([, [vx,vy]])=>left<vx+7 && right>vx-7 && top<vy+7 && bottom>vy-7);
+        });
+        // Keep every vehicle dot/track; omit only a number that has no room in the plot.
+        if (!position) continue;
+        const [lx,ly]=position,left=lx-tw/2-6;
+        labels.push({left,right:lx+tw/2+6,top:ly-18,bottom:ly+6});
+        if (lx!==x || ly!==y-15) { ctx.beginPath();ctx.strokeStyle=muted;ctx.lineWidth=1;ctx.moveTo(x,y);ctx.lineTo(Math.max(left,Math.min(lx+tw/2+6,x)),ly-6);ctx.stroke(); }
+        ctx.beginPath();ctx.roundRect?.(left,ly-18,tw+12,24,7);ctx.globalAlpha=.75;ctx.fillStyle=background;ctx.fill();ctx.globalAlpha=1;
+        ctx.lineWidth=1;ctx.strokeStyle=line;ctx.stroke();
+        ctx.textAlign="center";ctx.fillStyle=color??ink;ctx.fillText(text,lx,ly);
+      }
+    };
+    const slam=geometry && this.state.slamOverlay;
+    if (layers.showVehicles && !slam) {
       const tracks=new Map();
       for (const snapshot of history) {
         if (snapshot.t > (this.state.frame?.t ?? 0)) continue;
@@ -373,32 +399,8 @@ export class DrfMap {
         path(points,casing,geometry ? 5.5 : 4.5,[],geometry ? .9 : .7);path(points,color,geometry ? 2.5 : 1.75);
         if (points.length>1) square(points[0],geometry ? 7 : 6,color);
       }
-      const labels=[],positions=[...current].map(([id,p])=>[id,marker(p,{r:geometry ? 5.5 : 4.5,fill:color,ring:2,ringColor:casing})]);
-      ctx.font=uiFont(14,600);
-      for (const [id,[x,y]] of positions) {
-        const text=`V${id}`,tw=ctx.measureText(text).width;
-        const side=tw/2+16,candidates=[[x,y-15],[x,y+27],[x-side,y+6],[x+side,y+6],[x-side,y-18],[x-side,y+30],[x+side,y-18],[x+side,y+30]];
-        for (let offset=39;offset<=box.h;offset+=24) candidates.push([x,y-offset],[x,y+offset+12],[x-side,y-offset],[x-side,y+offset+12]);
-        const position=candidates.find(([lx,ly])=> {
-          const left=lx-tw/2-6,right=lx+tw/2+6,top=ly-18,bottom=ly+6;
-          return left>=box.x+2 && right<=box.x+box.w-2 && top>=box.y+2 && bottom<=box.y+box.h-2
-            && !labels.some(a=>left<a.right && right>a.left && top<a.bottom && bottom>a.top)
-            && !positions.some(([, [vx,vy]])=>left<vx+7 && right>vx-7 && top<vy+7 && bottom>vy-7);
-        });
-        // Keep every vehicle dot/track; omit only a number that has no room in the plot.
-        if (!position) continue;
-        const [lx,ly]=position,left=lx-tw/2-6;
-        labels.push({left,right:lx+tw/2+6,top:ly-18,bottom:ly+6});
-        if (lx!==x || ly!==y-15) { ctx.beginPath();ctx.strokeStyle=muted;ctx.lineWidth=1;ctx.moveTo(x,y);ctx.lineTo(Math.max(left,Math.min(lx+tw/2+6,x)),ly-6);ctx.stroke(); }
-        ctx.beginPath();ctx.roundRect?.(left,ly-18,tw+12,24,7);ctx.globalAlpha=.75;ctx.fillStyle=background;ctx.fill();ctx.globalAlpha=1;
-        ctx.lineWidth=1;ctx.strokeStyle=line;ctx.stroke();
-        ctx.textAlign="center";ctx.fillStyle=ink;ctx.fillText(text,lx,ly);
-      }
-    }
-    if(geometry && layers.showVehicles)for(const p of this.state.estimatedPoses??[]){
-      const [x,y]=screen(p);
-      ctx.beginPath();ctx.moveTo(x-6,y);ctx.lineTo(x+6,y);ctx.moveTo(x,y-6);ctx.lineTo(x,y+6);
-      ctx.lineWidth=5;ctx.strokeStyle=background;ctx.stroke();ctx.lineWidth=2;ctx.strokeStyle=ink;ctx.stroke();
+      const positions=[...current].map(([id,p])=>[id,marker(p,{r:geometry ? 5.5 : 4.5,fill:color,ring:2,ringColor:casing})]);
+      vehicleLabels(positions.map(([id,p])=>['V'+id,p]),positions);
     }
     // Paint every casing first so overlapping patch casings cannot erase green
     // support. Flat caps preserve endpoint gaps instead of extending each line.
@@ -416,6 +418,33 @@ export class DrfMap {
     if(useCentres) {
       const knots=new Set(this.centreGeometry.links.flatMap(link=>[link.points[0],link.points.at(-1)]));
       for(const p of knots)if(insideWallRange(p))marker(p,{r:2.8,fill:'#009e73',ring:1,ringColor:background});
+    }
+    if (slam) {
+      const estimates=layers.showVehicles?slam.estimated:[];
+      const actual=layers.showSlamTruth?slam.reference:[];
+      const color=token('slam-estimate','#98510a'),entries=[],points=[];
+      if(layers.showSlamTruth)for(const line of slam.referenceTracks)path(line,trackColor,2.5,[],.8);
+      if(layers.showVehicles)for(const line of slam.tracks)path(line,color,2,[6,4],.95);
+      for(let i=0;i<Math.min(actual.length,estimates.length);i++)path([actual[i],estimates[i]],muted,1,[3,3],.8);
+      if(layers.showVehicles && slam.anchor){
+        const [x,y]=screen(slam.anchor);
+        ctx.beginPath();ctx.moveTo(x,y-10);ctx.lineTo(x+10,y);ctx.lineTo(x,y+10);ctx.lineTo(x-10,y);ctx.closePath();
+        ctx.strokeStyle=background;ctx.lineWidth=4;ctx.stroke();ctx.strokeStyle=ink;ctx.lineWidth=2;ctx.stroke();
+        const anchor=['V1 start',[x,y],ink];entries.push(anchor);points.push(anchor);
+      }
+      for(const [i,p] of actual.entries()){
+        const at=marker(p,{r:6,fill:background,stroke:trackColor,lineWidth:2});
+        const row=['V'+(i+1),at,trackColor];points.push(row);
+        const q=estimates[i] && screen(estimates[i]);
+        if(!q || Math.hypot(at[0]-q[0],at[1]-q[1])>16)entries.push(row);
+      }
+      for(const [i,p] of estimates.entries()){
+        const [x,y]=screen(p);
+        ctx.beginPath();ctx.moveTo(x-5,y);ctx.lineTo(x+5,y);ctx.moveTo(x,y-5);ctx.lineTo(x,y+5);
+        ctx.strokeStyle=background;ctx.lineWidth=4;ctx.stroke();ctx.strokeStyle=color;ctx.lineWidth=2.5;ctx.stroke();
+        const row=['V'+(i+1),[x,y],color];points.push(row);entries.push(row);
+      }
+      vehicleLabels(entries,points);
     }
     ctx.restore();
     ctx.font=uiFont(14);ctx.fillStyle=muted;ctx.strokeStyle=line;ctx.lineWidth=1;

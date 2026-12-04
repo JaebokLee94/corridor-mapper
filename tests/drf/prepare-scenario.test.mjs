@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { normalizeInput, generateScenario } from '../../drf/scenario.mjs';
 import { buildTruthBundle, createScenarioPreparer } from '../../drf/prepare-scenario.mjs';
-import { createTruthCache, getTruthCacheStats } from '../../drf/truth-cache.mjs';
+// Read the same ESM singleton used by the run and sweep entries.
+import { createTruthCache, getTruthCacheStats } from '../../drf/truth-cache.mjs?v=20261204-slam';
 import { createGrid, createField } from '../../drf/field.mjs';
 import { MethodComparison, protocolForFleet } from '../../drf/comparison.mjs';
 import { createPSPTEvaluator } from '../../drf/pspt-evaluate.mjs';

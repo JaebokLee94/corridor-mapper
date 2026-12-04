@@ -1,5 +1,6 @@
+import { slamMapFrame, slamMapBounds } from './slam-map.mjs';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-derived';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-slam';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
 import { PAPER_SETTINGS } from './paper-preset.mjs';
 import { wallXRange } from './wall-extent.mjs';
@@ -7,21 +8,21 @@ import { renderMath } from './latex.mjs';
 import { setMathText } from './dom-math.mjs';
 import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261112-upper-wmp';
 import { sweepCsv } from './sweep-export.mjs';
-import { DEFAULT_INPUT, LAYERED_DOMAIN, createSceneGeometry } from './scenario.mjs?v=20261114-wall-geometry';
+import { DEFAULT_INPUT, LAYERED_DOMAIN, createSceneGeometry } from './scenario.mjs?v=20261204-slam';
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261204-wall-x-range';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
-import { rightMethods, activeRightMethods, canonicalRightMethod } from './right-methods.mjs?v=20261204-derived';
-import { echoProtocol } from './echo-comparison.mjs?v=20261204-derived';
-import { METHOD_PROTOCOL } from './comparison.mjs?v=20261112-upper-wmp';
+import { rightMethods, activeRightMethods, canonicalRightMethod, isSplineSlam } from './right-methods.mjs?v=20261204-slam';
+import { echoProtocol } from './echo-comparison.mjs?v=20261204-slam';
+import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-slam';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261204-derived';
-import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261204-derived';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261204-slam';
+import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261204-slam';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261204-derived';
-import { createRunPreloader } from './run-preloader.mjs?v=20261104-background2';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261204-slam';
+import { createRunPreloader } from './run-preloader.mjs?v=20261204-slam';
 
 renderMath();
 const $ = id => document.getElementById(id), form = $('settings');
@@ -124,8 +125,15 @@ function fillSettings(input) {
     else state.unshownSettings[key]=value;
   }
   $('wallConfiguration').value = input.scene === PAPER_SETTINGS.scene ? input.scene : input.wallSide;
+  updateSceneRoute(input.trajectory==='slam-curved');
   $('wallGapNote').hidden = input.wallSide !== 'both';
   if (!state.protocol) renderThresholdProtocol(echoProtocol({...input,rightMethod:canonicalRightMethod(input.rightMethod)}));
+}
+function updateSceneRoute(curved) {
+  $('wallConfiguration').querySelector('[value="paper-upper"]').textContent=curved?'Upper wall · curved routes':'Upper wall · straight route';
+  $('slamRouteNote').hidden=!curved;
+  $('regularRouteHelp').hidden=curved;
+  $('slamRouteHelp').hidden=!curved;
 }
 function settings() {
   if (Number(form.elements.namedItem('sigmaD').value) === 0) throw new Error('Both methods require a range standard deviation greater than zero. Zero range noise can make the joint pose update singular.');
@@ -134,7 +142,7 @@ function settings() {
   return normalizeInput({...state.unshownSettings,...values});
 }
 function createLocalWorker(name) {
-  const revision = '20261204-derived';
+  const revision = '20261204-slam';
   return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
@@ -630,7 +638,7 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   const curveView=echoOnly||!!right.curves && state.method==='compare';
   setMethodLabel($('interpolationLabel'),(legacy?'Map':right.name)+' interpolation');
   $('showInterpolation').disabled=curveView;
-  const layers = Object.fromEntries(['showEllipses', 'showVehicles', 'showProxy', 'showTruth', 'showSpecular', 'showDiffuse'].map(id => [id, $(id).checked]));
+  const layers = Object.fromEntries(['showEllipses', 'showVehicles', 'showSlamTruth', 'showProxy', 'showTruth', 'showSpecular', 'showDiffuse'].map(id => [id, $(id).checked]));
   const interpolate = $('showInterpolation').checked, kind = $('interpolationKind').value;
   $('centreLegend').hidden=curveView || !interpolate || !['centre','checked'].includes(kind) || !layers.showProxy;
   $('interpolationKind').disabled = curveView || !interpolate && state.method === 'compare';
@@ -690,11 +698,29 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   $('primaryMapName').classList.toggle('baseline-name',selected===second);
   $('secondaryMapName').textContent=longName(second);
   const selector=$('rightMethod'),primaryTitle=$('primaryMapName'),secondaryTitle=$('secondaryMapName');
-  const showSlam=rightId==='spline-slam' && state.method!==first;
-  $('slamPoseLegend').hidden=!showSlam;
+  const showSlam=isSplineSlam(rightId) && state.method!==first;
+  const poseOverlay=showSlam?slamMapFrame(scenario,methodT(second),methodResult(second),state.methodFrames?.[second],state.frames):null;
+  const poseBounds=poseOverlay?slamMapBounds(display.cameraBounds,display.domain,poseOverlay,layers.showVehicles,layers.showSlamTruth,layers.showProxy):null;
+  $('trajectoryLegend').hidden=showSlam && rightSolo;
+  for(const id of ['slamPoseLegend','slamTrueLegend','slamAnchorLegend','slamTruthToggle','slamVehicleDetails'])$(id).hidden=!showSlam;
   if(showSlam){
     const error=methodEvaluation(second)?.poseRmseM;
-    $('slamPoseLabel').textContent=Number.isFinite(error)?`SLAM positions · RMSE ${error.toFixed(2)} m`:'SLAM positions';
+    const peers=poseOverlay?.reference.length===2?'V2':'V2–V'+(poseOverlay?.reference.length??0);
+    const score=Number.isFinite(error)?`RMSE (${peers}) ${error.toFixed(2)} m`:'Awaiting position estimates';
+    $('slamPoseLabel').textContent=poseOverlay?`· Snapshot ${poseOverlay.t} · ${score}`:'';
+    if($('slamVehicleDetails').open){
+      const format=p=>p?`(${p[0].toFixed(2)}, ${p[1].toFixed(2)})`:'—';
+      $('slamTableCaption').textContent='World coordinates in metres'+(poseOverlay?.anchor?' · V1 start '+format(poseOverlay.anchor):'');
+      const rows=(poseOverlay?.reference??[]).map((p,i)=>{
+        const estimate=poseOverlay.estimated[i],row=document.createElement('tr');
+        for(const [k,text] of ['V'+(i+1),format(estimate),format(p),estimate?Math.hypot(estimate[0]-p[0],estimate[1]-p[1]).toFixed(2):'—'].entries()){
+          const cell=document.createElement(k===0?'th':'td');if(k===0)cell.scope='row';
+          cell.textContent=text;row.append(cell);
+        }
+        return row;
+      });
+      $('slamPoseRows').replaceChildren(...rows);
+    }
   }
   $('previousCnnNote').hidden=rightId!=='spline-cnn';
   const rightPrimary=state.method===second;
@@ -718,7 +744,8 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   for(const [view,method,labelId] of [[map,selected,'primaryProgress'],[baselineMap,second,'secondaryProgress']]){
     const paneFrame=displayedFrame(method);
     // A heatmap or the other estimator can finish between two updates of this pane.
-    if (framesOnly && view.state?.grid===display.grid && view.state?.frame===paneFrame && view.state?.mode==='geometry') continue;
+    if (framesOnly && view.state?.grid===display.grid && view.state?.frame===paneFrame && view.state?.mode==='geometry'
+      && (!poseBounds || poseBounds.every((v,i)=>v===view.state.slamBounds?.[i]))) continue;
     const t=methodT(method),sample=records[method],result=methodResult(method),label=$(labelId);
     label.textContent=result?.backend??(result?'CPU':'');
     label.hidden=!independently || !label.textContent;
@@ -747,7 +774,7 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
     }
     view.set({...display,frame:paneFrame,truth:scenario?.truth[t-1],wire:scenario?.wire[t-1],
       history:scenario?.wire.slice(0,t),observed:methodEvaluation(method)?.observed,bridges:visibleBridges(method),
-      curves:result?.curves,estimatedPoses:result?.estimatedPoses,candidates:result?.candidates??[],mode:'geometry',xRange:[-10,display.domain[1]+10]},framesOnly);
+      curves:result?.curves,slamOverlay:method===second?poseOverlay:null,slamBounds:poseBounds,candidates:result?.candidates??[],mode:'geometry',xRange:[-10,display.domain[1]+10]},framesOnly);
   }
   const previousGrid=densityMap.state?.frame?.grid, fieldGrid=fieldFrame?.grid;
   const fieldMoved=previousGrid && fieldGrid && (previousGrid.nx!==fieldGrid.nx || previousGrid.ny!==fieldGrid.ny ||
@@ -921,18 +948,13 @@ $('firstSnapshot').onclick = resetView;
 $('cancelButton').onclick = () => { cancel(); notice('Cancelled. Completed snapshots remain available.'); };
 $('wallConfiguration').onchange = event => {
   const selected = event.target.value, paper = selected === PAPER_SETTINGS.scene;
-  const wasPaper = form.elements.scene.value === PAPER_SETTINGS.scene;
   form.elements.scene.value = paper ? selected : 'layered';
   form.elements.wallSide.value = paper ? 'upper' : selected;
   $('wallGapNote').hidden = selected !== 'both';
-  if (paper !== wasPaper) {
-    const defaults = paper ? PAPER_SETTINGS : DEFAULT_INPUT;
-    for (const key of ['snapshots','roughness','lambda0','resolution']) form.elements[key].value = defaults[key];
-    form.elements.specular.checked = defaults.specular;
-  }
 };
 $('rightMethod').addEventListener('change', () => {
   const rerun=state.frames.length>0;
+  updateSceneRoute(isSplineSlam($('rightMethod').value));
   form.dispatchEvent(new Event('change'));
   if(rerun)void prepare();
 });
@@ -972,7 +994,8 @@ document.addEventListener('keydown', event => {
     $('timeSlider').value = state.selected; renderSelected();
   }
 });
-for (const id of ['showInterpolation', 'interpolationKind', 'showEllipses', 'showVehicles', 'showProxy', 'showTruth', 'showSpecular', 'showDiffuse', 'heatField', 'scaleMode','historyMetric','interpolationChartMetric','aspectMode']) $(id).onchange = renderSelected;
+$('slamVehicleDetails').ontoggle=()=>{if($('slamVehicleDetails').open)renderSelected();};
+for (const id of ['showInterpolation', 'interpolationKind', 'showEllipses', 'showVehicles', 'showSlamTruth', 'showProxy', 'showTruth', 'showSpecular', 'showDiffuse', 'heatField', 'scaleMode','historyMetric','interpolationChartMetric','aspectMode']) $(id).onchange = renderSelected;
 $('fitView').onclick = () => { for (const view of [map,baselineMap,densityMap,contrastMap]) view.fit(true); }; $('zoomIn').onclick = () => map.zoom(1.3); $('zoomOut').onclick = () => map.zoom(1 / 1.3);
 for (const [prefix,view] of [['density',densityMap],['contrast',contrastMap]]) {
   $(prefix+'ZoomIn').onclick = () => view.zoom(1.3);
@@ -1006,6 +1029,7 @@ function renderDeviceBenchmark(record) {
     body.append(tr);
   }
   const summary = { schema: record.schema, status: record.status, completed: record.completed, total: record.total,
+    cases:record.cases.map(({id,input})=>({id,trajectory:input.trajectory??'scene default'})),
     source: record.source && {revision:record.source.revision,dirtySourceHash:record.source.dirtySourceHash}, saved: record.saved ?? false, saveError: record.saveError, error: record.error, summary: record.summary,
     excluded: record.trials.filter(t => t.status !== 'complete' || t.rejection).map(t => ({ caseId:t.caseId, method:t.method,
       device:t.variant.id, stage:t.stage, round:t.round, status:t.status, error:t.error, reason:t.rejection ?? t.reason })) };
@@ -1185,7 +1209,7 @@ $('exportCsv').onclick = () => {
   const rows=[];let header;
   for (const method of Object.keys(protocol)) {
     const frames=state.frames.map(f=>({...f,candidates:f.methods[method].candidates,psptMs:f.methods[method].ms}));
-    const lines=psptSnapshotCsv(frames,state.evaluations.map(e=>e.methods[method]),{includeInterpolation:true,includePose:protocol.guarded?.id==='spline-slam'}).replace(/^\ufeff/,'').trim().split('\r\n');
+    const lines=psptSnapshotCsv(frames,state.evaluations.map(e=>e.methods[method]),{includeInterpolation:true,includePose:isSplineSlam(protocol.guarded?.id)}).replace(/^\ufeff/,'').trim().split('\r\n');
     header=lines[0].replace('pspt_ms','estimator_ms');
     const loaded = protocol[method], revision = loaded.revision ?? 'legacy-unversioned';
     rows.push(...lines.slice(1).map(line=>[loaded.id??method,loaded.threshold,csvValue(loaded.tuning?.id??loaded.training??''),line,csvValue(revision)].join(',')));
@@ -1222,6 +1246,7 @@ try {
   const hasSharedInput=location.hash.startsWith('#v1='),raw=hasSharedInput ? JSON.parse(decodeURIComponent(location.hash.slice(4))) : pageDefaults;
   initialInput=normalizeInput({...raw,splineInitializer:raw.splineInitializer??'common-tangent',scene:raw.scene === PAPER_SETTINGS.scene ? raw.scene : 'layered'});
   if(raw.rightMethod==='spline-cnn')notice('이전 EchoSpline-CNN 설정을 현재 EchoSpline-CNN으로 전환했습니다.');
+  if(raw.rightMethod==='gbdt')notice('EchoSpline-GBDT 벽 높이 모델이 종료되어 비교 기법을 WM-P로 설정했습니다.');
   // Keep shared experiments reproducible. Bare visits use the precomputed bank.
   if (!hasSharedInput) {
     const draw=new Uint32Array(1);
@@ -1285,8 +1310,9 @@ $('shareButton').onclick=async()=>{
         input.cnnMapStride=right.mapUpdateStride??4;input.cnnResidualWeight=right.residualWeight??1;
       }else if(right.pairSelector){
         input.pairMapStride=right.mapUpdateStride??1;input.pairWarmupFrames=right.warmupFrames??0;
-      }else if(right.id==='spline-slam'){
+      }else if(isSplineSlam(right.id)){
         input.slamMapStride=right.mapUpdateStride;input.slamPoseSteps=right.parameters.poseSteps;
+        input.trajectory='slam-curved';
       }
     }
     location.hash=`v1=${encodeURIComponent(JSON.stringify(input))}`;

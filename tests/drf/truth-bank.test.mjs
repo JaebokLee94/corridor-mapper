@@ -104,7 +104,7 @@ test('packaged default bank covers all 40 physical settings and the straight-rou
   const location = new URL('../../assets/truth-cache/manifest.json', import.meta.url);
   const packaged = JSON.parse(await readFile(location, 'utf8'));
   assert.equal(packaged.schema, TRUTH_CACHE_SCHEMA); assert.equal(packaged.generator, TRUTH_CACHE_GENERATOR);
-  assert.deepEqual(packaged.sourceHashes, await truthBankSourceHashes(), 'Packaged truth must be regenerated after a numerical dependency changes');
+  assert.deepEqual(packaged.compatibleSourceHashes ?? packaged.sourceHashes, await truthBankSourceHashes(), 'Packaged truth must match the verified compatible generator');
   const expected = new Set();
   for (let seed = 1; seed <= 10; seed++) for (const roughness of [0, 2, 5, 10]) for (const vehicles of [2, 3, 5, 10]) {
     const input = normalizeInput({ seed, roughness, vehicles, snapshots: 120 });

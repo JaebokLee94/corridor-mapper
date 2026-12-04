@@ -1,5 +1,6 @@
-import { normalizeInput, createSceneGeometry, generateTruthSnapshot, measureTruthSnapshot, generateSnapshot } from './scenario.mjs?v=20261114-wall-geometry';
-import { getTruthBundle } from './truth-cache.mjs';
+import { withSlamMeasurements } from './slam-measurements.mjs';
+import { normalizeInput, createSceneGeometry, generateTruthSnapshot, measureTruthSnapshot, generateSnapshot } from './scenario.mjs?v=20261204-slam';
+import { getTruthBundle } from './truth-cache.mjs?v=20261204-slam';
 
 const eligible = input => input.seed >= 1 && input.seed <= 10 && input.vehicles <= 10;
 /** Read existing raw paths only. A miss must never generate paths, add noise or
@@ -69,7 +70,7 @@ export function createScenarioPreparer({ cache = { getTruthBundle }, yieldTask =
     if (!eligible(input)) {
       onPhase('generating');
       onCache({ source: 'uncached', vehicles: input.vehicles, snapshots: input.snapshots });
-      return prepareUncached(input, progress, yieldTask, onMeasured);
+      return withSlamMeasurements(await prepareUncached(input, progress, yieldTask, onMeasured), raw?.rightMethod);
     }
     let latest = 0;
     const report = t => { latest = Math.max(latest, t); progress(latest, input.snapshots); };
@@ -89,7 +90,7 @@ export function createScenarioPreparer({ cache = { getTruthBundle }, yieldTask =
       onMeasured?.(wire, bundle.geometry.domain);
       if (t % 8 === 0) await yieldTask();
     }
-    return { input, ...structuredClone(bundle.geometry), truth, wire, simulatorMs: performance.now() - started };
+    return withSlamMeasurements({ input, ...structuredClone(bundle.geometry), truth, wire, simulatorMs: performance.now() - started }, raw?.rightMethod);
   };
 }
 
