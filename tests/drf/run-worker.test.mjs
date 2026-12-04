@@ -579,7 +579,16 @@ test('only the selected SLAM worker receives its surveyed starts or direct range
  for(const rightMethod of ['spline-slam','spline-slam-range']){
    const seen={echoSpline:[],guarded:[],field:[]},events=[];
    const engine=createRunEngine({emit:event=>events.push(event),
-     createMethod:side=>({step(w){seen[side].push(Object.keys(w).sort());return {curves:[],candidates:[],ms:0};},close(){}}),
+     createMethod:side=>({step(w){
+       seen[side].push(Object.keys(w).sort());
+       for(const c of w.configs){
+         if(side==='guarded'){
+           assert.deepEqual(Object.keys(c).sort(),['i','j','paths']);
+           for(const path of c.paths) assert.deepEqual(Object.keys(path).sort(),['dHat','sigmaD']);
+         }else assert.ok(c.pHat_i && c.pHat_j && c.Sigma_i && c.Sigma_j);
+       }
+       return {curves:[],candidates:[],ms:0};
+     },close(){}}),
      createFieldClient:(grid,numerical)=>{
        const field=createDisplayField(grid,numerical);
        return {step(w){seen.field.push(Object.keys(w).sort());return field.step(w);},close(){}};

@@ -32,11 +32,18 @@ export function withSlamMeasurements(scene, method) {
 // Give each worker only its declared sensors, even when benchmark recordings
 // store the union required to replay several receivers on the same physical scene.
 export function receiverWire(snapshot, method) {
-  const result={t:snapshot.t,configs:snapshot.configs};
-  if(method==='spline-slam' && snapshot.slamKnownStarts!==undefined)result.slamKnownStarts=snapshot.slamKnownStarts;
-  if(method==='spline-slam-range'){
-    if(snapshot.slamAnchorStart!==undefined)result.slamAnchorStart=snapshot.slamAnchorStart;
-    if(snapshot.slamDirectRanges!==undefined)result.slamDirectRanges=snapshot.slamDirectRanges;
+  const ranged=method==='spline-slam-range';
+  if (!ranged && method!=='spline-slam') return {t:snapshot.t,configs:snapshot.configs};
+  // The comparison's left map may still need measured positions. Project before
+  // posting to either SLAM worker, without even reading those position fields.
+  const configs=snapshot.configs.map(({i,j,paths})=>({i,j,paths:paths.map(({dHat,sigmaD})=>
+    sigmaD===undefined?{dHat}:{dHat,sigmaD})}));
+  const result={t:snapshot.t,configs};
+  if (snapshot.t===1) {
+    if (ranged && snapshot.slamAnchorStart!==undefined) result.slamAnchorStart=snapshot.slamAnchorStart.slice();
+    if (!ranged && snapshot.slamKnownStarts!==undefined) result.slamKnownStarts=snapshot.slamKnownStarts.map(p=>p.slice());
   }
+  if (ranged && snapshot.slamDirectRanges!==undefined)
+    result.slamDirectRanges=snapshot.slamDirectRanges.map(({i,j,dHat,sigmaD})=>({i,j,dHat,sigmaD}));
   return result;
 }

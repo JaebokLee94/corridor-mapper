@@ -9,7 +9,7 @@ import { specularPoints } from './specular.mjs?v=20261002-model8';
 import { diffuseProfile, sampleDiffuse } from './diffuse.mjs?v=20261002-model8';
 import { createRng } from './rng.mjs';
 import { makeWire } from './wire.mjs';
-import { measureSlamWire } from './slam-measurements.mjs?v=20261204-surveyed-fleet';
+import { measureSlamWire } from './slam-measurements.mjs?v=20261204-echo-only-joint';
 
 import { PAPER_SETTINGS, PAPER_DOMAIN } from './paper-preset.mjs';
 

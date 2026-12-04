@@ -1,5 +1,5 @@
-import { preparePublicScenario } from './public-measure.mjs?v=20261204-surveyed-fleet';
-import { runExperiment } from './sweep.mjs?v=20261204-surveyed-fleet';
+import { preparePublicScenario } from './public-measure.mjs?v=20261204-echo-only-joint';
+import { runExperiment } from './sweep.mjs?v=20261204-echo-only-joint';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'run') return;
   try {

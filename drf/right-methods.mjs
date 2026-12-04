@@ -13,8 +13,8 @@ export const rightMethods={
   'pair-ridge':{name:'EchoSpline-Ridge (Computational Reduction)',curves:true,pairSelector:'ridge',description:'Ridge selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
   'pair-gbdt':{name:'EchoSpline-GBDT (Computational Reduction)',curves:true,pairSelector:'gbdt',description:'GBDT selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
   'pair-extra-trees':{name:'EchoSpline-ExtraTrees (Computational Reduction)',curves:true,pairSelector:'extraTrees',description:'ExtraTrees selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
-  'spline-slam':{name:'EchoSpline-SLAM (No Direct Ranges)',curves:true,description:'Starts every vehicle at its surveyed position, follows measured displacements, and fits the wall to reflected path lengths.'},
-  'spline-slam-range':{name:'EchoSpline-SLAM (With Direct Ranges)',curves:true,description:'Starts vehicle 1 at its surveyed position and estimates the other starts from displacements, wall echoes and direct inter-vehicle ranges.'},
+  'spline-slam':{name:'EchoSpline-SLAM (No Direct Ranges)',curves:true,description:'Receives each vehicle’s surveyed start once. A trained motion prior and geometric fit estimate motion and wall shape from pair-labelled reflected path lengths.'},
+  'spline-slam-range':{name:'EchoSpline-SLAM (Direct Ranges)',curves:true,description:'Receives V1’s surveyed start, echoes and direct inter-vehicle distances. The first inferred wall normal is oriented upward. A trained formation prior selects the left–right reflection. Ranges leave these choices ambiguous.'},
   // Retain EchoArc for shared URLs and saved runs; it is hidden from the menu.
   arc:{name:'EchoArc-CNN',curves:true,description:'Upper-arc ellipse votes and a frozen CNN. Peak probability threshold 0.70.'}
 };
@@ -25,6 +25,17 @@ export const isGatMethod = id => id === 'gat' || id === 'gat-range-fit';
 
 export function isSplineSlam(id) {
   return id==='spline-slam' || id==='spline-slam-range';
+}
+
+// The same executable ID also appears in saved runs with older position sensors.
+export function recordedMethodName(protocol){
+  if(protocol?.id==='spline-slam' && protocol.parameters?.poseInputs!=='starts-and-echoes'){
+    return protocol.parameters?.knownStartVehicles==='all'
+      ? 'EchoSpline-SLAM (Recorded Odometry)' : 'EchoSpline-SLAM (Recorded V1 + Odometry)';
+  }
+  if(protocol?.id==='spline-slam-range' && protocol.parameters?.poseInputs!=='anchor-echoes-and-direct-ranges')
+    return 'EchoSpline-SLAM (Recorded V1 + Odometry + Direct Ranges)';
+  return rightMethods[protocol?.id]?.name ?? protocol?.name;
 }
 
 // Migrate new execution requests only; saved result IDs retain their original meaning.

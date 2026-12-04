@@ -1,5 +1,5 @@
-import {normalizeInput,measureTruthSnapshot} from './scenario.mjs?v=20261204-surveyed-fleet';
-import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261204-surveyed-fleet';
+import {normalizeInput,measureTruthSnapshot} from './scenario.mjs?v=20261204-echo-only-joint';
+import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261204-echo-only-joint';
 
 const publicOrigin='https://jaeboklee94.github.io', endpoint='https://echomap-measure.umkuku-auth.workers.dev/v1/physical';
 // Keep cached physical paths and online inference separate. Public clients apply the same seeded noise locally.

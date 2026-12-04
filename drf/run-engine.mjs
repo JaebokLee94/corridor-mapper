@@ -1,10 +1,10 @@
-import {receiverWire} from './slam-measurements.mjs?v=20261204-surveyed-fleet';
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-surveyed-fleet';
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261204-surveyed-fleet';
+import {receiverWire} from './slam-measurements.mjs?v=20261204-echo-only-joint';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-echo-only-joint';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261204-echo-only-joint';
 import { createGrid } from './field.mjs?v=20261127-field-prefetch';
 import { createDisplayField } from './display-field.mjs?v=20261127-field-prefetch';
-import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261204-surveyed-fleet';
-import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261204-surveyed-fleet';
+import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261204-echo-only-joint';
+import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261204-echo-only-joint';
 
 /** Yield within the worker so pause/cancel commands run between snapshots.
  * No page acknowledgement, animation callback or parent timer is required.

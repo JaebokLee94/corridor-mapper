@@ -1,4 +1,4 @@
-import { rightMethods } from './right-methods.mjs?v=20261204-surveyed-fleet';
+import { rightMethods } from './right-methods.mjs?v=20261204-echo-only-joint';
 import {confirmedExtensions} from './checked-centre.mjs?v=20261112-chain-tips';
 import { centreSpline } from './centre-spline.mjs';
 import { wallXRange, clipWallPath } from './wall-extent.mjs';
@@ -324,7 +324,12 @@ export class DrfMap {
       ctx.save();
       ctx.transform(c.scaleX,0,0,-c.scaleY,origin[0],origin[1]);
       for (const config of wire?.configs ?? []) {
-        const a=config.pHat_i,b=config.pHat_j,dx=b[0]-a[0],dy=b[1]-a[1],distance=Math.hypot(dx,dy),angle=Math.atan2(dy,dx),cos=Math.cos(angle),sin=Math.sin(angle);
+        const useEstimated=geometry && this.state.inferredEllipseFoci;
+        const estimates=this.state.slamOverlay?.estimated;
+        const a=useEstimated?estimates?.[config.i-1]:config.pHat_i;
+        const b=useEstimated?estimates?.[config.j-1]:config.pHat_j;
+        if(!a || !b)continue;
+        const dx=b[0]-a[0],dy=b[1]-a[1],distance=Math.hypot(dx,dy),angle=Math.atan2(dy,dx),cos=Math.cos(angle),sin=Math.sin(angle);
         const cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2;
         for (const q of config.paths) {
           if (ellipseIndex++%ellipseStride!==0 || !(q.dHat>distance)) continue;

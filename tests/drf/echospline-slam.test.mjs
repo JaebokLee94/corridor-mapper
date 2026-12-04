@@ -236,18 +236,19 @@ test('fixed surveyed starts plus causal odometry give every world pose, independ
   }
 });
 
-test('the selected no-range estimator applies calibrated causal odometry to all surveyed vehicles; ranging remains independent',async()=>{
+test('empty echoes cannot transmit odometry to the selected all-start estimator',async()=>{
   const opts={scene:'paper-upper',vehicles:3,snapshots:9,sigmaP:.3,rightMethod:'spline-slam'};
-  const run=new EchoComparison(opts,undefined,'guarded'),ranged=new EchoComparison({...opts,rightMethod:'spline-slam-range'},undefined,'guarded');
-  const starts=[[3,4],[-1,5],[7,-8]];
+  const run=new EchoComparison(opts,undefined,'guarded'),starts=[[3,4],[-1,5],[7,-8]];
   for(let t=1;t<=9;t++){
     const w=measurements(t);
     if(t===1)w.slamKnownStarts=starts;
-    // Only the first absolute odometry reading has a 1 m x error, for every vehicle.
-    for(const c of w.configs){c.paths=[];if(t===1){c.pHat_i[0]++;c.pHat_j[0]++;}}
+    for(const c of w.configs){
+      c.paths=[];
+      for(const key of ['pHat_i','pHat_j','Sigma_i','Sigma_j'])
+        Object.defineProperty(c,key,{get(){throw Error('Undeclared SLAM position input: '+key)}});
+    }
     const result=await run.stepSide('guarded',w);
-    if(t===9)result.estimatedPoses.forEach((p,i)=>near(p,[starts[i][0]+8-11/21,starts[i][1]]));
-    assert.equal(ranged.slam.odometry,undefined);
+    assert.deepEqual(result.estimatedPoses,starts);
   }
-  run.close();ranged.close();
+  run.close();
 });

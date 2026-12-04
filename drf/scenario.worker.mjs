@@ -1,4 +1,4 @@
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261204-surveyed-fleet';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261204-echo-only-joint';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'generate') return;
   try {

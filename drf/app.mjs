@@ -1,6 +1,6 @@
-import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261204-surveyed-fleet';
+import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261204-echo-only-joint';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-surveyed-fleet';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-echo-only-joint';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
 import { PAPER_SETTINGS } from './paper-preset.mjs';
 import { wallXRange } from './wall-extent.mjs';
@@ -8,20 +8,20 @@ import { renderMath } from './latex.mjs';
 import { setMathText } from './dom-math.mjs';
 import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261112-upper-wmp';
 import { sweepCsv } from './sweep-export.mjs';
-import { DEFAULT_INPUT, LAYERED_DOMAIN, createSceneGeometry } from './scenario.mjs?v=20261204-surveyed-fleet';
+import { DEFAULT_INPUT, LAYERED_DOMAIN, createSceneGeometry } from './scenario.mjs?v=20261204-echo-only-joint';
 import { percentile } from './statistics.mjs';
-import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261204-surveyed-fleet';
+import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261204-echo-only-joint';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
-import { rightMethods, activeRightMethods, canonicalRightMethod, isSplineSlam } from './right-methods.mjs?v=20261204-surveyed-fleet';
-import { echoProtocol } from './echo-comparison.mjs?v=20261204-surveyed-fleet';
+import { rightMethods, recordedMethodName, activeRightMethods, canonicalRightMethod, isSplineSlam } from './right-methods.mjs?v=20261204-echo-only-joint';
+import { echoProtocol } from './echo-comparison.mjs?v=20261204-echo-only-joint';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261204-surveyed-fleet';
-import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261204-fixed-viewport';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261204-echo-only-joint';
+import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261204-echo-only-joint';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261204-surveyed-fleet';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261204-echo-only-joint';
 import { createRunPreloader } from './run-preloader.mjs?v=20261204-surveyed-fleet';
 
 renderMath();
@@ -40,8 +40,14 @@ function renderThresholdProtocol(protocol = echoProtocol()) {
       const cadence=stride>1 ? (wmp.warmupFrames>0 ? ` The first ${wmp.warmupFrames} maps update every snapshot, then every ${stride} snapshots and at the final snapshot.` : ` Maps update every ${stride} snapshots and at the final snapshot.`) : '';
       const blend=weight==null?'':` The fitted physics map receives ${weight} of the CNN residual.`;
       const pose=!wmp.parameters?.poseSteps?'':` Up to ${wmp.parameters.poseSteps} pose refinements per map update.`;
-      const description=!wmp.description && wmp.id==='spline-slam' && wmp.parameters?.knownStartVehicles!=='all'
-        ? 'This recorded run estimates the other starts from V1’s start, measured displacements and reflected ranges.' : info.description??info.name;
+      let description=info.description??info.name;
+      if(wmp.id==='spline-slam' && wmp.parameters?.poseInputs!=='starts-and-echoes'){
+        description=wmp.parameters?.knownStartVehicles==='all'
+          ? 'This recorded run used every surveyed start and measured displacements throughout the run.'
+          : 'This recorded run estimated the other starts from V1’s start, measured displacements and reflected ranges.';
+      }
+      if(wmp.id==='spline-slam-range' && wmp.parameters?.poseInputs!=='anchor-echoes-and-direct-ranges')
+        description='This recorded run used V1’s surveyed start, measured displacements, echoes and direct distances.';
       $('thresholdDetails').textContent=description+cadence+blend+pose+(wmp.training?' '+wmp.training+'.':'');
       return;
     }
@@ -239,7 +245,11 @@ function supportsServerRun(input) {
 }
 function serverSupportsMethod(input) {
   const method=input?.rightMethod;
-  return !method || state.server?.rightMethods?.includes(method) && (method!=='spline-slam' || state.server.slamKnownStarts===true);
+  if(!method)return true;
+  if(!state.server?.rightMethods?.includes(method))return false;
+  if(method==='spline-slam')return state.server.slamEchoOnly===true;
+  if(method==='spline-slam-range')return state.server.slamRangeOnly===true;
+  return true;
 }
 function renderExportControls() {
   const comparison = state.valid && state.frames.length > 0, sweep = state.sweepRuns.length > 0;
@@ -637,7 +647,10 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   const first=legacy?'guarded':'echoSpline', second=legacy?'baseline':'guarded';
   const rightId=legacy?'wmf':state.protocol?.guarded?.id ?? form.elements.namedItem('rightMethod')?.value ?? 'wmp';
   const right=rightMethods[rightId]??state.protocol?.guarded??rightMethods.wmp;
-  const names=legacy?['WM-P','WM-F']:['EchoSpline',right.name];
+  const savedRight=state.protocol?.guarded;
+  const rightName=recordedMethodName(savedRight)??right.name;
+  const inferredEllipseFoci=isSplineSlam(rightId) && (!savedRight || ['starts-and-echoes','anchor-echoes-and-direct-ranges'].includes(savedRight.parameters?.poseInputs));
+  const names=legacy?['WM-P','WM-F']:['EchoSpline',rightName];
   const buttons=[$('methodGuarded'),$('methodBaseline')];
   [first,second].forEach((key,k)=>{buttons[k].dataset.method=key;setMethodLabel(buttons[k],names[k]);buttons[k].title=names[k];});
   if(!['compare',first,second].includes(state.method))state.method='compare';
@@ -702,7 +715,7 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
     history: scenario?.wire.slice(0, fieldT),aspectMode:$('aspectMode').value };
   $('mapPair').dataset.mode=state.method;
   $('baselinePane').hidden=state.method!=='compare';
-  const longName=k=>!legacy && k===second && rightId!=='wmp' ? (rightId==='wmf'?'WM-F (Wall Mapping with Fixed Segments)':right.name) : ({echoSpline:'EchoSpline',guarded:'WM-P (Wall Mapping with Pair Tracking)',baseline:'WM-F (Wall Mapping with Fixed Segments)'})[k];
+  const longName=k=>!legacy && k===second && rightId!=='wmp' ? (rightId==='wmf'?'WM-F (Wall Mapping with Fixed Segments)':rightName) : ({echoSpline:'EchoSpline',guarded:'WM-P (Wall Mapping with Pair Tracking)',baseline:'WM-F (Wall Mapping with Fixed Segments)'})[k];
   $('primaryMapName').textContent=longName(selected);
   $('primaryMapName').classList.toggle('baseline-name',selected===second);
   $('secondaryMapName').textContent=longName(second);
@@ -712,16 +725,22 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   const poseBounds=poseOverlay?slamMapBounds(display.cameraBounds,display.domain,poseOverlay,layers.showVehicles,layers.showSlamTruth,layers.showProxy):null;
   $('trajectoryLegend').hidden=showSlam && rightSolo;
   for(const id of ['slamPoseLegend','slamTrueLegend','slamAnchorLegend','slamTruthToggle','slamVehicleDetails'])$(id).hidden=!showSlam;
+  $('slamSensorNote').hidden=!showSlam;
   if(showSlam){
+    $('slamSensorNote').textContent=inferredEllipseFoci
+      ? (rightId==='spline-slam'?'Positions after the start are estimated from reflected ranges.':'Ranges and V1’s start leave the map’s absolute rotation and reflection ambiguous.')+' Map ellipses use estimated positions.'
+      : 'Recorded run with displacement measurements. The current method estimates motion from ranges.';
     const error=methodEvaluation(second)?.poseRmseM;
     const allStarts=poseOverlay?.knownStarts;
     const count=poseOverlay?.reference.length??0;
-    const peers=allStarts?'V1–V'+count:(count===2?'V2':'V2–V'+count);
+    const peers=poseOverlay?.allVehicles?'V1–V'+count:(count===2?'V2':'V2–V'+count);
     const fleetStarts=allStarts?.length || (!poseOverlay && (state.protocol?state.protocol.guarded?.parameters?.knownStartVehicles==='all':rightId==='spline-slam'));
     $('slamStartLegendLabel').textContent=fleetStarts?'Known vehicle starts':'V1 start';
     $('slamStartColumn').hidden=!fleetStarts;
     const score=Number.isFinite(error)?`RMSE (${peers}) ${error.toFixed(2)} m`:'Awaiting position estimates';
-    $('slamPoseLabel').textContent=poseOverlay?`· Snapshot ${poseOverlay.t} · ${score}`:'';
+    const trajectory=inferredEllipseFoci && Number.isFinite(poseOverlay?.trajectoryRmseM)
+      ? ' · Trajectory RMSE '+poseOverlay.trajectoryRmseM.toFixed(2)+' m' : '';
+    $('slamPoseLabel').textContent=poseOverlay?`· Snapshot ${poseOverlay.t} · ${score}`+trajectory:'';
     if($('slamVehicleDetails').open){
       const format=p=>p?`(${p[0].toFixed(2)}, ${p[1].toFixed(2)})`:'—';
       $('slamTableCaption').textContent='World coordinates in metres'+(!allStarts && poseOverlay?.anchor?' · V1 start '+format(poseOverlay.anchor):'');
@@ -740,6 +759,10 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   const rightPrimary=state.method===second;
   const title=rightPrimary?primaryTitle:secondaryTitle;
   if(selector.parentElement!==title.parentElement)title.parentElement.append(selector);
+  for(const [id,option] of [['spline-slam',$('echoOnlyMethod')],['spline-slam-range',$('directRangeMethod')]]){
+    const displayName=id===rightId?rightName:rightMethods[id].name;
+    if(option.textContent!==displayName)option.textContent=displayName;
+  }
   selector.hidden=legacy || !activeRightMethods.includes(rightId);
   primaryTitle.hidden=!selector.hidden && rightPrimary;secondaryTitle.hidden=!selector.hidden && !rightPrimary;
   $('baselineCanvas').setAttribute('aria-label',names[1]+' wall estimate, sharing the '+names[0]+' camera');
@@ -788,7 +811,7 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
     }
     view.set({...display,frame:paneFrame,truth:scenario?.truth[t-1],wire:scenario?.wire[t-1],
       history:scenario?.wire.slice(0,t),observed:methodEvaluation(method)?.observed,bridges:visibleBridges(method),
-      curves:result?.curves,slamOverlay:method===second?poseOverlay:null,slamBounds:poseBounds,candidates:result?.candidates??[],mode:'geometry',xRange:[-10,display.domain[1]+10]},framesOnly);
+      curves:result?.curves,slamOverlay:method===second?poseOverlay:null,inferredEllipseFoci:method===second && inferredEllipseFoci,slamBounds:poseBounds,candidates:result?.candidates??[],mode:'geometry',xRange:[-10,display.domain[1]+10]},framesOnly);
   }
   const previousGrid=densityMap.state?.frame?.grid, fieldGrid=fieldFrame?.grid;
   const fieldMoved=previousGrid && fieldGrid && (previousGrid.nx!==fieldGrid.nx || previousGrid.ny!==fieldGrid.ny ||
@@ -1089,7 +1112,7 @@ function renderSweep() {
   if (document.hidden || $('sweepPanel').hidden) return;
   const aggregates = aggregateRuns(state.sweepRuns);
   for (const [method, canvas] of [[aggregates.some(row=>row.method==='baseline')?'guarded':'echoSpline','sweepChart'],[aggregates.some(row=>row.method==='baseline')?'baseline':'guarded','sweepBaselineChart']])
-    { const protocol=aggregates.find(r=>r.method===method)?.protocol, title=rightMethods[protocol?.id]?.name ?? protocol?.name ?? ({echoSpline:'EchoSpline',guarded:'WM-P',baseline:'WM-F'})[method];$(canvas).previousElementSibling.textContent=title;$(canvas).setAttribute('aria-label',title+' observed recall');drawSweep($(canvas), aggregates.filter(row => row.method === method), [], 'recall'); }
+    { const protocol=aggregates.find(r=>r.method===method)?.protocol, title=recordedMethodName(protocol) ?? ({echoSpline:'EchoSpline',guarded:'WM-P',baseline:'WM-F'})[method];$(canvas).previousElementSibling.textContent=title;$(canvas).setAttribute('aria-label',title+' observed recall');drawSweep($(canvas), aggregates.filter(row => row.method === method), [], 'recall'); }
   const body = $('sweepTable').querySelector('tbody'); body.replaceChildren();
   const statistic = (metric, total, scale = 1, places = 3) => {
     const counts = `valid ${metric.n}/${total}, failed ${metric.failed}, missing ${metric.missing}`;
@@ -1097,7 +1120,7 @@ function renderSweep() {
   };
   for (const row of aggregates) {
     const tr = document.createElement('tr');
-    for (const value of [rightMethods[row.protocol?.id]?.name ?? row.protocol?.name ?? ({echoSpline:"EchoSpline",guarded:"WM-P",baseline:"WM-F"})[row.method] ?? row.method, row.roughness, row.sigmaD, row.n, statistic(row.precision, row.n, 100, 1), statistic(row.recall, row.n, 100, 1), statistic(row.p95, row.n), statistic(row.offwall, row.n, 100, 1)]) {
+    for (const value of [recordedMethodName(row.protocol) ?? ({echoSpline:"EchoSpline",guarded:"WM-P",baseline:"WM-F"})[row.method] ?? row.method, row.roughness, row.sigmaD, row.n, statistic(row.precision, row.n, 100, 1), statistic(row.recall, row.n, 100, 1), statistic(row.p95, row.n), statistic(row.offwall, row.n, 100, 1)]) {
       const cell = document.createElement('td');
       const terms = String(value).split(' ± ');
       if (terms.length === 2) setMathText(cell, [terms[0] + ' ', { tex: String.raw`\pm` }, ' ' + terms[1]]);
@@ -1223,11 +1246,12 @@ $('exportCsv').onclick = () => {
   const protocol = state.protocol;
   const csvValue = value => /[\",\r\n]/.test(String(value)) ? '"'+String(value).replaceAll('"','""')+'"' : String(value);
   const rows=[];let header;
-  const poseMetric=isSplineSlam(protocol.guarded?.id) && (protocol.guarded?.parameters?.knownStartVehicles==='all'
+  const includeTrajectoryPose=['starts-and-echoes','anchor-echoes-and-direct-ranges'].includes(protocol.guarded?.parameters?.poseInputs);
+  const poseMetric=isSplineSlam(protocol.guarded?.id) && (includeTrajectoryPose || protocol.guarded?.parameters?.knownStartVehicles==='all'
     || state.frames.some(f=>f.methods?.guarded?.knownStartsWorld?.length) ? 'all' : 'nonreference');
   for (const method of Object.keys(protocol)) {
     const frames=state.frames.map(f=>({...f,candidates:f.methods[method].candidates,psptMs:f.methods[method].ms}));
-    const lines=psptSnapshotCsv(frames,state.evaluations.map(e=>e.methods[method]),{includeInterpolation:true,includePose:poseMetric}).replace(/^\ufeff/,'').trim().split('\r\n');
+    const lines=psptSnapshotCsv(frames,state.evaluations.map(e=>e.methods[method]),{includeInterpolation:true,includePose:poseMetric,includeTrajectoryPose}).replace(/^\ufeff/,'').trim().split('\r\n');
     header=lines[0].replace('pspt_ms','estimator_ms');
     const loaded = protocol[method], revision = loaded.revision ?? 'legacy-unversioned';
     rows.push(...lines.slice(1).map(line=>[loaded.id??method,loaded.threshold,csvValue(loaded.tuning?.id??loaded.training??''),line,csvValue(revision)].join(',')));

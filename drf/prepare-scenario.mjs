@@ -1,4 +1,4 @@
-import { normalizeInput, createSceneGeometry, generateTruthSnapshot, measureTruthSnapshot, generateSnapshot } from './scenario.mjs?v=20261204-surveyed-fleet';
+import { normalizeInput, createSceneGeometry, generateTruthSnapshot, measureTruthSnapshot, generateSnapshot } from './scenario.mjs?v=20261204-echo-only-joint';
 import { getTruthBundle } from './truth-cache.mjs?v=20261204-surveyed-fleet';
 
 const eligible = input => input.seed >= 1 && input.seed <= 10 && input.vehicles <= 10;
