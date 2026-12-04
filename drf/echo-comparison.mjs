@@ -1,9 +1,10 @@
 import {receiverWire} from './slam-measurements.mjs?v=20261204-echo-only-joint';
-import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261204-survey-remap';
+import {ReportRefinement} from './range-recovery/report-refinement.mjs?v=20261205-cooperative-echo';
+import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261205-cooperative-echo';
 import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?v=20261204-survey-remap';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261204-derived';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
-import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision } from './right-methods.mjs?v=20261204-survey-remap';
+import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision } from './right-methods.mjs?v=20261205-cooperative-echo';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261119-cnn-stride4';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -33,6 +34,7 @@ export function echoProtocol(input={}) {
   const wallModel=current && input.rightMethod==='spline-cnn-fast';
   const rangeFit=input.rightMethod==='gat-range-fit';
   const directRanges=input.rightMethod==='spline-slam-range';
+  const reportRevision=directRanges?'survey-remap-20261204':slamAlgorithmRevision;
   const recovery=isSplineSlam(input.rightMethod)?recoveryMapPolicy({direct:directRanges}):null;
   const poseSteps=input.slamPoseSteps??echoFamilyDefaults.slamPoseSteps;
   const mapHead=recovery?.mapHead??'base';
@@ -63,14 +65,16 @@ export function echoProtocol(input={}) {
     score:spatial?'Gaussian partial one-to-one range likelihood':'robust one-to-one multi-echo range fit',tuning:{id:'single-wall-multiecho',certified:false}},
     guarded:isSplineSlam(input.rightMethod) ? {...rightMethods[input.rightMethod],id:input.rightMethod,
       training:'The causal pose refiner was trained offline on 13,312 simulated curved drives on an NVIDIA H200',
-      revision:`${slamAlgorithmRevision}-${directRanges?'anchor-direct':'fleet-echo'}-${legacySpatial?'common-tangent-7-linear-lag1':splineRevision}`,
+      revision:`${reportRevision}-${directRanges?'anchor-direct':'fleet-echo'}-${legacySpatial?'common-tangent-7-linear-lag1':splineRevision}`,
       threshold:null,mapUpdateStride:input.slamMapStride??echoFamilyDefaults.slamMapStride,
       parameters:{initializer:legacySpatial?'common-tangent':initializer,knotSpacingM:spacing,supportDistanceM:input.echoSupportM??(legacySpatial?8:support),
         poseSteps,referenceVehicle:1,knownStartVehicles:directRanges?'reference-only':'all',
         ...(directRanges?{knownStartVehicle:1,gauge:'unknown absolute orientation and reflection'}:{}),useDirectRanges:directRanges,useOdometry:false,
         poseInputs:directRanges?'anchor-echoes-and-direct-ranges':'starts-and-echoes',
         inputs:directRanges?'one initial V1 position, identified pairs, reflected path lengths, direct inter-vehicle distances':'one survey of initial vehicle positions, identified pairs and reflected path lengths',
-        modelRevision:slamAlgorithmRevision,mapHead,bundlePose,pairedWalls,supplementalProfile:!!recovery.profileFactory,
+        modelRevision:reportRevision,mapHead,bundlePose,pairedWalls,supplementalProfile:!!recovery.profileFactory,
+        ...(!directRanges?{reportedPoseUpdate:'current reflected ranges, previous wall tangents and a damped motion prior',
+          reportedWallUpdate:'ellipse-normal clustering over the last 34 sampled frames'}:{}),
         ...(recovery.prefixWindow?{wallPoseWindow:recovery.prefixWindow,wallPoseRegistration:'anchored quadratic fit of observed prefix; online positions unchanged'}:{}),
         ...(recovery.profileFactory?{profileStride:3,profileReadout:'gap fill using a snapshot or causal-context height profile selected by the measured-prefix gate'}:{}),
         poseProposal:'causal graph attention, measurement-driven damped motion filters, and a range-conditioned mixture of two motion models',
@@ -114,6 +118,7 @@ export class EchoComparison {
       const direct=this.id==='spline-slam-range';
       this.slam=new JointRangeRecovery({...recoveryMapPolicy({direct}),direct,vehicles:input.vehicles,
         poseEstimator:createRecoveryPose({direct,vehicles:input.vehicles,sigmaD:input.sigmaD}),
+        reportRefinement:direct?undefined:new ReportRefinement({vehicles:input.vehicles,sigmaD:input.sigmaD}),
         initializer:learnedInitializer,spacing:input.echoKnotM,support:input.echoSupportM,stationaryCandidates,
         mapStride:this.mapStride,finalT:input.snapshots,sigmaD:input.sigmaD,poseSteps:this.protocol.guarded.parameters.poseSteps});
     }

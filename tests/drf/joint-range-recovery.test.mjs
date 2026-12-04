@@ -35,9 +35,11 @@ test('custom knot, support, kernel, map stride, zero pose iterations, factory',a
 test('validation before updating a stateful pose model allows retrying malformed ranges or echo paths',()=>{
  const calls=[],e=new JointRangeRecovery({vehicles:3,direct:true,poseEstimator:spy(true,calls)});const bad=packet(1,true);bad.slamDirectRanges.push(bad.slamDirectRanges[0]);assert.throws(()=>e.step(bad),/repeated/);assert.equal(calls.length,0);e.step(packet(1,true));const echo=packet(2,true);echo.configs[0].paths[0].dHat=NaN;assert.throws(()=>e.step(echo),/Invalid/);assert.equal(calls.length,1);e.step(packet(2,true));assert.equal(calls.length,2);
 });
-test('both receivers canonicalize pair IDs, permuted pair arrays and unordered multipath lengths for learned edge tables',()=>{
+test('pose and report updates canonicalize pair IDs, permuted pair arrays and unordered multipath lengths',()=>{
  for(const direct of [false,true]){const shots=[];
-  for(const flip of [false,true]){const seen=[];const est=new JointRangeRecovery({vehicles:3,direct,poseEstimator:{step(w){seen.push(copy(w));return start;}}});
+  for(const flip of [false,true]){const seen=[];const est=new JointRangeRecovery({vehicles:3,direct,
+    poseEstimator:{step(w){seen.push(copy(w));return start;}},
+    reportRefinement:{step(w,out){assert.deepEqual(w,seen.at(-1));return out;}}});
    for(let t=1;t<=2;t++){const w=packet(t,direct);for(const c of w.configs){c.paths.push({dHat:3+.1*c.i,sigmaD:.8});if(flip){[c.i,c.j]=[c.j,c.i];c.paths.reverse();}}if(flip){w.configs.reverse();if(direct){w.slamDirectRanges.reverse();for(const r of w.slamDirectRanges)[r.i,r.j]=[r.j,r.i];}}est.step(w);}
    shots.push(seen);}
   assert.deepEqual(shots[0],shots[1]);}
@@ -130,4 +132,31 @@ test('the map can re-register a past packet while every emitted Direct position 
    else{assert.ok(frame.mapUpdated);assert.ok(frame.curves.length);assert.notDeepEqual(frame.curves,baseline.curves);}
  }
  before.forEach(([saved,bytes])=>assert.equal(JSON.stringify(saved),bytes));
+});
+
+test('publication refinement consumes canonical sensor data without feeding back its positions or replaying it recursively',()=>{
+ const history=[],outputs=[],seen=[];
+ const report={step(w,out){
+  seen.push({t:w.t,p:copy(out.estimatedPoses),keys:Object.keys(w).sort()});
+  assert.ok(!w.configs.some(c=>'pHat_i' in c));
+  return {estimatedPoses:out.estimatedPoses.map(([x,y])=>[x+20,y-10]),curves:out.curves};
+ }};
+ const a=new JointRangeRecovery({vehicles:3,mapHead:'soft-em',mapStride:4,prefixWindow:5,poseEstimator:spy(false),reportRefinement:report});
+ const b=new JointRangeRecovery({vehicles:3,mapHead:'soft-em',mapStride:4,prefixWindow:5,poseEstimator:spy(false)});
+ for(let t=1;t<=9;t++){
+  const out=a.step(packet(t)),base=b.step(packet(t));outputs.push(out);history.push(copy(out));
+  assert.deepEqual(seen.at(-1).p,base.estimatedPoses);
+  assert.deepEqual(out.estimatedPoses,base.estimatedPoses.map(([x,y])=>[x+20,y-10]));
+  assert.deepEqual(out.curves,base.curves);
+ }
+ assert.equal(seen.length,9);
+ assert.deepEqual(outputs,history);
+});
+
+test('an initially unregistered Direct receiver retains its relative-only result',()=>{
+ const unavailable=new JointRangeRecovery({vehicles:3,direct:true,poseEstimator:spy(true),
+  reportRefinement:{step(){throw Error('An initially unregistered fleet must keep its relative-only result');}}});
+ const wire=packet(1,true);wire.slamDirectRanges=[];
+ const fallback=unavailable.step(wire);assert.deepEqual(fallback.estimatedPoses,[start[0]]);
+ assert.equal(fallback.poseEvidence.worldFrameRegistered,false);
 });

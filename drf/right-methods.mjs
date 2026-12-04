@@ -19,7 +19,7 @@ export const rightMethods={
   arc:{name:'EchoArc-CNN',curves:true,description:'Upper-arc ellipse votes and a frozen CNN. Peak probability threshold 0.70.'}
 };
 
-export const slamAlgorithmRevision='survey-remap-20261204';
+export const slamAlgorithmRevision='cooperative-echo-20261205';
 export const activeRightMethods=Object.keys(rightMethods).filter(id=>!rightMethods[id].deprecated);
 
 export const isGatMethod = id => id === 'gat' || id === 'gat-range-fit';

@@ -1,4 +1,4 @@
-import { EchoComparison } from './echo-comparison.mjs?v=20261204-survey-remap';
+import { EchoComparison } from './echo-comparison.mjs?v=20261205-cooperative-echo';
 // Only declared sensor noise and measured snapshots cross the inference boundary.
 let estimator,side;
 globalThis.onmessage=async ({data})=>{
