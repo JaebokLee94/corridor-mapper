@@ -74,7 +74,7 @@ test('a rejected incomplete packet leaves SLAM ready for valid inputs, final-onl
   const input={scene:'paper-upper',vehicles:3,snapshots:9,rightMethod:'spline-slam',slamMapStride:7,slamPoseSteps:1};
   const model=new EchoComparison(input,undefined,'guarded'),wires=[];
   let last;
-  for(let t=1;t<=9;t++){const packet=measurements(t);wires.push(packet);last=await model.stepSide('guarded',packet);}
+  for(let t=1;t<=9;t++){const packet=measurements(t);if(t===1)packet.slamKnownStarts=[[0,0],[0,1],[0,3]];wires.push(packet);last=await model.stepSide('guarded',packet);}
   assert.equal(last.mapUpdated,true);
   const final=await estimateFinalMaps(input,undefined,wires);
   assert.deepEqual(final.guarded.estimatedPoses,last.estimatedPoses);
@@ -212,4 +212,42 @@ test('relative manoeuvres far below the declared range noise cannot supply headi
     const out=slam.stepSensor({t,moves,links:[],directRanges:[{i:0,j:1,dHat,sigmaD:1}]});
     assert.deepEqual(out.estimatedPoses,[[k,0]]);
   }
+});
+
+test('fixed surveyed starts plus causal odometry give every world pose, independently of echoes, truth and direct ranges',()=>{
+  const starts=[[22,-7],[11,5],[-3,-17]],model=new EchoSplineSlam({...options,allStartsKnown:true});
+  assert.throws(()=>model.step(measurements(1)),/every surveyed starting position/);
+  for(let t=1;t<=15;t++){
+    const w=measurements(t,{spread:true,shift:[[543,10],[-99,-10],[56,89]]});
+    if(t===1)w.slamKnownStarts=starts.map(p=>p.slice());
+    Object.defineProperties(w,{slamDirectRanges:{get(){throw Error('read forbidden range');}},
+      truth:{get(){throw Error('read ground truth');}},slamAnchorStart:{get(){throw Error('read other receiver');}}});
+    // Independent odometry displacement per vehicle. Deliberately suppress all
+    // echoes so that no wall or echo-based pose update can supply these answers.
+    for(const c of w.configs)c.paths=[];
+    if(t===2)assert.throws(()=>model.step({...measurements(t),slamKnownStarts:starts}),/snapshot 1/);
+    const result=model.step(w),k=t-1;
+    assert.deepEqual(result.knownStartsWorld,starts);
+    assert.deepEqual(result.anchorWorld,starts[0]);
+    result.estimatedPoses.forEach((p,i)=>near(p,plus(starts[i],[k,[0,.08*k,-.04*k][i]])));
+    assert.deepEqual(result.curves,[]);
+    result.knownStartsWorld[0][0]=0;result.estimatedPoses[0][1]=0;
+    if(t===1)w.slamKnownStarts[2][0]=99;
+  }
+});
+
+test('the selected no-range estimator applies calibrated causal odometry to all surveyed vehicles; ranging remains independent',async()=>{
+  const opts={scene:'paper-upper',vehicles:3,snapshots:9,sigmaP:.3,rightMethod:'spline-slam'};
+  const run=new EchoComparison(opts,undefined,'guarded'),ranged=new EchoComparison({...opts,rightMethod:'spline-slam-range'},undefined,'guarded');
+  const starts=[[3,4],[-1,5],[7,-8]];
+  for(let t=1;t<=9;t++){
+    const w=measurements(t);
+    if(t===1)w.slamKnownStarts=starts;
+    // Only the first absolute odometry reading has a 1 m x error, for every vehicle.
+    for(const c of w.configs){c.paths=[];if(t===1){c.pHat_i[0]++;c.pHat_j[0]++;}}
+    const result=await run.stepSide('guarded',w);
+    if(t===9)result.estimatedPoses.forEach((p,i)=>near(p,[starts[i][0]+8-11/21,starts[i][1]]));
+    assert.equal(ranged.slam.odometry,undefined);
+  }
+  run.close();ranged.close();
 });

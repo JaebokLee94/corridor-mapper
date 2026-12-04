@@ -82,6 +82,16 @@ test('bare visits select every bank seed uniformly while explicit seeds and relo
   }
 });
 
+test('new no-direct-range runs use a server that advertises all surveyed starts',()=>{
+  const state={server:{independentMethods:true,rightMethods:['spline-slam','spline-slam-range','wmp']}};
+  const context=vm.createContext({state});
+  vm.runInContext(section('function supportsServerRun','function renderExportControls'),context);
+  assert.equal(context.supportsServerRun({rightMethod:'spline-slam'}),false);
+  assert.equal(context.supportsServerRun({rightMethod:'spline-slam-range'}),true);
+  state.server.slamKnownStarts=true;
+  assert.equal(context.supportsServerRun({rightMethod:'spline-slam'}),true);
+});
+
 test('saved SLAM and pair-GBDT URLs keep their mode while retired wall-GBDT URLs restore WM-P',()=>{
   const startup=section('const pageDefaults =','(globalThis.__drfOffline ?');
   for(const id of ['spline-slam','spline-slam-range','pair-gbdt','gbdt']){
@@ -906,6 +916,8 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
             assert.deepEqual(shown.slamOverlay.estimated,[[t,2],[t+8,7]]);
             assert.deepEqual(shown.slamOverlay.reference,[[t,2],[t+5,3]]);
             assert.equal($('slamVehicleDetails').hidden,false);
+            assert.equal($('slamStartLegendLabel').textContent,'V1 start');
+            assert.equal($('slamStartColumn').hidden,true);
             assert.match($('slamPoseLabel').textContent,new RegExp('Snapshot '+t+' .*RMSE .*5.00 m'));
             assert.equal($('slamPoseRows').rows[1].cells[0].textContent,'V2');
             assert.equal($('slamPoseRows').rows[1].cells[3].textContent,'5.00');
@@ -913,6 +925,16 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
           }
         }
       }
+      $('rightMethod').value='spline-slam';
+      for(const f of state.methodFrames.guarded){
+        f.result.knownStartsWorld=[[1,2],[6,3]];
+        f.evaluation.poseRmseM=Math.sqrt(25/2);
+      }
+      context.renderSelected();
+      assert.equal($('slamStartLegendLabel').textContent,'Known vehicle starts');
+      assert.match($('slamPoseLabel').textContent,/RMSE \(V1–V2\) 3.54 m/);
+      assert.equal($('slamStartColumn').hidden,false);
+      assert.equal($('slamPoseRows').rows[1].cells[4].textContent,'(6.00, 3.00)');
       state.method='echoSpline';context.renderSelected();assert.equal($('slamVehicleDetails').hidden,true);
       state.method='compare';state.replay=false;state.scenario.truth=originalTruth;state.methodFrames.guarded=originalRight;
       $('slamVehicleDetails').open=false;$('rightMethod').value='wmp';

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { generateScenario } from '../../drf/scenario.mjs';
+import { createHash } from 'node:crypto';
+import { generateScenario,normalizeInput,createSceneGeometry,generateTruthSnapshot,measureTruthSnapshot } from '../../drf/scenario.mjs';
 import { createScenarioPreparer } from '../../drf/prepare-scenario.mjs';
 import { truthBankSourceHashes } from '../../tools/build-truth-bank.mjs';
 
@@ -61,4 +62,30 @@ test('uncached generation yields between snapshots so a queued cancellation is o
 test('current generator matches the verified compatibility fingerprint of the packaged legacy routes', async () => {
   const manifest = JSON.parse(await readFile(new URL('../../assets/truth-cache/manifest.json', import.meta.url), 'utf8'));
   assert.deepEqual(await truthBankSourceHashes(), manifest.compatibleSourceHashes ?? manifest.sourceHashes);
+});
+
+// Generated independently at commit 6c921986acb1427ff295ab321ee134b295eb8f7b.
+// Each digest covers the complete geometry and the raw and measured packets at
+// t=1,9,17. The user-selectable straight route has a separate cache key.
+test('non-SLAM physical routes and noisy wire values retain the previous release digests',()=>{
+  const fixtures=[
+    [{scene:'layered',wallSide:'upper',route:'straight'},'74d0bfc5725bcecc7c0d98002489e6d52b0069d8b72df37036217c7b2f96f1e1'],
+    [{scene:'layered',wallSide:'upper'},'19e2f576572522185ece8583871cdf614e226d21b58a1d174f317869c64651f2'],
+    [{scene:'layered',wallSide:'lower'},'eea7c1ef5b7abcc6cc7bfe55aca0c6a5041031c3b0a2e10d1000d721a9468722'],
+    [{scene:'layered',wallSide:'both'},'3f3cf73ce6a4a184551601575c2376e72eb1d166aab9e04cd11b593069eb0302'],
+    [{scene:'paper-upper',wallSide:'upper'},'e3b54467e0bcce081dc7e855a80515f939e2a6a1e8890eac368ad544a41b2ba0'],
+    [{scene:'reference'},'0ca9c9599e2fd2cb9eeeaa1099aef6080fb3e785c5c9f5e925bc3e23df74cf59'],
+    [{scene:'random'},'0cfa2a370697a32e2ae0f7d882986769d2b2542868df4585041197790b25262e'],
+    [{scene:'layered',wallSide:'upper',trajectory:'slam-curved'},'2279801f39d420f4927b072bb25f7d73738600fd78acdd14d3a268729c2a303c'],
+  ];
+  const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+  for(const [route,expected] of fixtures){
+    const input=normalizeInput({seed:317,vehicles:3,snapshots:17,roughness:2,cellStep:.2,sigmaP:.3,sigmaD:.4,...route});
+    const geometry=createSceneGeometry(input),hashes=[digest(geometry)];
+    for(const t of [1,9,17]){
+      const raw=generateTruthSnapshot(input,geometry.spans,t,geometry.wallModel);
+      hashes.push(digest(raw),digest(measureTruthSnapshot(input,raw)));
+    }
+    assert.equal(digest(hashes),expected,JSON.stringify(route));
+  }
 });

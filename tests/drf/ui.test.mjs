@@ -316,6 +316,10 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
     slamMap.paint(slamCanvas,1);assert.equal(dots.length,0);assert.equal(labels.filter(x=>x==='V2').length,1);
     labels.length=0;slamMap.set({...slamState,layers:{showVehicles:false,showSlamTruth:true}});
     slamMap.paint(slamCanvas,1);assert.equal(labels.includes('V1 start'),false);
+    labels.length=0;
+    slamMap.set({...slamState,slamOverlay:{...overlay,knownStarts:[[0,0],[45,15]]}});
+    slamMap.paint(slamCanvas,1);
+    assert.ok(labels.includes('V1 start') && labels.includes('V2 start'),'each surveyed start has its own marker and label');
     labels.length=0;drawProfile(canvas,[{s:[10,6],wall:0,delta:.1,w:.5,lambda:.1}],[0,80]);assert.ok(labels.filter(text=>text==='80').length>=3,'All three profiles extend to 80 m');
     labels.length=0;drawMetricHistory(canvas,[],'p95',120);assert.ok(labels.includes('120'),'The default history includes 120 snapshots');
     canvas.clientHeight=540;

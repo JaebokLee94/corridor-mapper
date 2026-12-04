@@ -23,6 +23,17 @@ const primaryKeys = ['method', 'proxy', 'observed', 'medianError', 'p95', 'offwa
   'firstSupportErrors', 'firstSupportCount', 'holdRate', 'supportedCount', 'pendingCount', 'rejectedCount'];
 const primary = e => Object.fromEntries(primaryKeys.map(key => [key, e[key]]));
 
+test('SLAM position RMSE uses Euclidean error over the recorded fleet population',()=>{
+  const scenario=scene();scenario.truth[0].p=[[5,7],[15,3],[20,8]];
+  const result={...frame(1,[]),curves:[],estimatedPoses:[[8,11],[15,3],[20,8]]};
+  const score=r=>createPSPTEvaluator(scenario,grid).step(r,{diagnostics:{}}).poseRmseM;
+  assert.equal(score(result),0,'a V1-only prior scores the other vehicles');
+  const all={...result,knownStartsWorld:scenario.truth[0].p};
+  assert.equal(score(all),Math.sqrt(25/3));
+  assert.equal(score({...all,estimatedPoses:[result.estimatedPoses[0]]}),null,'a partial fleet has no all-vehicle RMSE');
+  assert.match(psptSnapshotCsv([all],[{poseRmseM:score(all)}],{includePose:true}),/all_vehicle_position_rmse_m/);
+});
+
 test('PSPT evaluation labels geometry only, independent of truth path classes and wall-side setting', () => {
   const a = scene(), b = structuredClone(a), f = frame(1, [candidate('1:h', [30, 22])]);
   b.input.wallSide = 'both';

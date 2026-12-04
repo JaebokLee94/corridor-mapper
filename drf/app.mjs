@@ -1,6 +1,6 @@
-import { slamMapFrame, slamMapBounds } from './slam-map.mjs';
+import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261204-surveyed-fleet';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-paired-route';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-surveyed-fleet';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
 import { PAPER_SETTINGS } from './paper-preset.mjs';
 import { wallXRange } from './wall-extent.mjs';
@@ -8,21 +8,21 @@ import { renderMath } from './latex.mjs';
 import { setMathText } from './dom-math.mjs';
 import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261112-upper-wmp';
 import { sweepCsv } from './sweep-export.mjs';
-import { DEFAULT_INPUT, LAYERED_DOMAIN, createSceneGeometry } from './scenario.mjs?v=20261204-paired-route';
+import { DEFAULT_INPUT, LAYERED_DOMAIN, createSceneGeometry } from './scenario.mjs?v=20261204-surveyed-fleet';
 import { percentile } from './statistics.mjs';
-import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261204-wall-x-range';
+import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261204-surveyed-fleet';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
-import { rightMethods, activeRightMethods, canonicalRightMethod, isSplineSlam } from './right-methods.mjs?v=20261204-paired-route';
-import { echoProtocol } from './echo-comparison.mjs?v=20261204-paired-route';
-import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-slam';
+import { rightMethods, activeRightMethods, canonicalRightMethod, isSplineSlam } from './right-methods.mjs?v=20261204-surveyed-fleet';
+import { echoProtocol } from './echo-comparison.mjs?v=20261204-surveyed-fleet';
+import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261204-paired-route';
-import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261204-paired-route';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261204-surveyed-fleet';
+import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261204-surveyed-fleet';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261204-paired-route';
-import { createRunPreloader } from './run-preloader.mjs?v=20261204-paired-route';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261204-surveyed-fleet';
+import { createRunPreloader } from './run-preloader.mjs?v=20261204-surveyed-fleet';
 
 renderMath();
 const $ = id => document.getElementById(id), form = $('settings');
@@ -39,8 +39,10 @@ function renderThresholdProtocol(protocol = echoProtocol()) {
       const stride=wmp.mapUpdateStride,weight=wmp.residualWeight;
       const cadence=stride>1 ? (wmp.warmupFrames>0 ? ` The first ${wmp.warmupFrames} maps update every snapshot, then every ${stride} snapshots and at the final snapshot.` : ` Maps update every ${stride} snapshots and at the final snapshot.`) : '';
       const blend=weight==null?'':` The fitted physics map receives ${weight} of the CNN residual.`;
-      const pose=wmp.parameters?.poseSteps==null?'':` Up to ${wmp.parameters.poseSteps} pose refinements per map update.`;
-      $('thresholdDetails').textContent=(info.description??info.name)+cadence+blend+pose+(wmp.training?' '+wmp.training+'.':'');
+      const pose=!wmp.parameters?.poseSteps?'':` Up to ${wmp.parameters.poseSteps} pose refinements per map update.`;
+      const description=!wmp.description && wmp.id==='spline-slam' && wmp.parameters?.knownStartVehicles!=='all'
+        ? 'This recorded run estimates the other starts from V1’s start, measured displacements and reflected ranges.' : info.description??info.name;
+      $('thresholdDetails').textContent=description+cadence+blend+pose+(wmp.training?' '+wmp.training+'.':'');
       return;
     }
     $('thresholdDetails').textContent=`EchoSpline uses ${p.knotSpacingM} m knots and ${p.supportDistanceM==null?'one measured observation interval':p.supportDistanceM+' m'} of support reach. WM-P uses the fixed selection threshold ${wmp.threshold.toFixed(4)}.`;
@@ -145,7 +147,7 @@ function settings() {
   return normalizeInput({...state.unshownSettings,...values});
 }
 function createLocalWorker(name) {
-  const revision = '20261204-paired-route';
+  const revision = '20261204-surveyed-fleet';
   return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
@@ -233,7 +235,11 @@ function controls() {
   $('newSeed').disabled = active || sweeping;
 }
 function supportsServerRun(input) {
-  return state.server?.independentMethods && (!input?.rightMethod || state.server.rightMethods?.includes(input.rightMethod));
+  return state.server?.independentMethods && serverSupportsMethod(input);
+}
+function serverSupportsMethod(input) {
+  const method=input?.rightMethod;
+  return !method || state.server?.rightMethods?.includes(method) && (method!=='spline-slam' || state.server.slamKnownStarts===true);
 }
 function renderExportControls() {
   const comparison = state.valid && state.frames.length > 0, sweep = state.sweepRuns.length > 0;
@@ -708,15 +714,20 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   for(const id of ['slamPoseLegend','slamTrueLegend','slamAnchorLegend','slamTruthToggle','slamVehicleDetails'])$(id).hidden=!showSlam;
   if(showSlam){
     const error=methodEvaluation(second)?.poseRmseM;
-    const peers=poseOverlay?.reference.length===2?'V2':'V2–V'+(poseOverlay?.reference.length??0);
+    const allStarts=poseOverlay?.knownStarts;
+    const count=poseOverlay?.reference.length??0;
+    const peers=allStarts?'V1–V'+count:(count===2?'V2':'V2–V'+count);
+    const fleetStarts=allStarts?.length || (!poseOverlay && (state.protocol?state.protocol.guarded?.parameters?.knownStartVehicles==='all':rightId==='spline-slam'));
+    $('slamStartLegendLabel').textContent=fleetStarts?'Known vehicle starts':'V1 start';
+    $('slamStartColumn').hidden=!fleetStarts;
     const score=Number.isFinite(error)?`RMSE (${peers}) ${error.toFixed(2)} m`:'Awaiting position estimates';
     $('slamPoseLabel').textContent=poseOverlay?`· Snapshot ${poseOverlay.t} · ${score}`:'';
     if($('slamVehicleDetails').open){
       const format=p=>p?`(${p[0].toFixed(2)}, ${p[1].toFixed(2)})`:'—';
-      $('slamTableCaption').textContent='World coordinates in metres'+(poseOverlay?.anchor?' · V1 start '+format(poseOverlay.anchor):'');
+      $('slamTableCaption').textContent='World coordinates in metres'+(!allStarts && poseOverlay?.anchor?' · V1 start '+format(poseOverlay.anchor):'');
       const rows=(poseOverlay?.reference??[]).map((p,i)=>{
         const estimate=poseOverlay.estimated[i],row=document.createElement('tr');
-        for(const [k,text] of ['V'+(i+1),format(estimate),format(p),estimate?Math.hypot(estimate[0]-p[0],estimate[1]-p[1]).toFixed(2):'—'].entries()){
+        for(const [k,text] of ['V'+(i+1),format(estimate),format(p),estimate?Math.hypot(estimate[0]-p[0],estimate[1]-p[1]).toFixed(2):'—',...(allStarts?[format(allStarts[i])]:[])].entries()){
           const cell=document.createElement(k===0?'th':'td');if(k===0)cell.scope='row';
           cell.textContent=text;row.append(cell);
         }
@@ -1131,7 +1142,7 @@ async function runSweep(jobs, resumeId) {
       completedCount = completed;
       if (!progress || progress.type === 'sweep-result') renderSweep();
     };
-    handle = state.sweep = state.server && (resumeId || !jobs[0]?.rightMethod || state.server.rightMethods?.includes(jobs[0].rightMethod)) ? startServerSweep(state.server, jobs, onProgress, { resumeId }) : startSweep(jobs, onProgress);
+    handle = state.sweep = state.server && (resumeId || serverSupportsMethod(jobs[0])) ? startServerSweep(state.server, jobs, onProgress, { resumeId }) : startSweep(jobs, onProgress);
     controls();
     const result = await handle.promise;
     if (generation !== state.generation) return;
@@ -1212,9 +1223,11 @@ $('exportCsv').onclick = () => {
   const protocol = state.protocol;
   const csvValue = value => /[\",\r\n]/.test(String(value)) ? '"'+String(value).replaceAll('"','""')+'"' : String(value);
   const rows=[];let header;
+  const poseMetric=isSplineSlam(protocol.guarded?.id) && (protocol.guarded?.parameters?.knownStartVehicles==='all'
+    || state.frames.some(f=>f.methods?.guarded?.knownStartsWorld?.length) ? 'all' : 'nonreference');
   for (const method of Object.keys(protocol)) {
     const frames=state.frames.map(f=>({...f,candidates:f.methods[method].candidates,psptMs:f.methods[method].ms}));
-    const lines=psptSnapshotCsv(frames,state.evaluations.map(e=>e.methods[method]),{includeInterpolation:true,includePose:isSplineSlam(protocol.guarded?.id)}).replace(/^\ufeff/,'').trim().split('\r\n');
+    const lines=psptSnapshotCsv(frames,state.evaluations.map(e=>e.methods[method]),{includeInterpolation:true,includePose:poseMetric}).replace(/^\ufeff/,'').trim().split('\r\n');
     header=lines[0].replace('pspt_ms','estimator_ms');
     const loaded = protocol[method], revision = loaded.revision ?? 'legacy-unversioned';
     rows.push(...lines.slice(1).map(line=>[loaded.id??method,loaded.threshold,csvValue(loaded.tuning?.id??loaded.training??''),line,csvValue(revision)].join(',')));

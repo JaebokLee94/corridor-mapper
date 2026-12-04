@@ -1,9 +1,9 @@
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-paired-route';
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261204-paired-route';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-surveyed-fleet';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261204-surveyed-fleet';
 import { createGrid, createField } from './field.mjs?v=20261119-cnn-stride4';
 import { percentile } from './statistics.mjs';
-import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261204-wall-x-range';
-import { EchoComparison } from './echo-comparison.mjs?v=20261204-paired-route';
+import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261204-surveyed-fleet';
+import { EchoComparison } from './echo-comparison.mjs?v=20261204-surveyed-fleet';
 
 function summarize(frame, evaluation) {
   const keys = ['precision', 'surfacePrecision', 'recall', 'holdRate', 'firstSupportPrecision',
@@ -36,7 +36,7 @@ export async function runExperiment(raw, progress = () => {}, prepare = generate
     let frame, evaluations, fieldMs = 0, evaluationMs = 0;
     const estimatorMs = { echoSpline: 0, guarded: 0 };
     for (const wire of scenario.wire) {
-      frame = field.step(wire); fieldMs += frame.ms;
+      frame = field.step({t:wire.t,configs:wire.configs}); fieldMs += frame.ms;
       const methods = await estimator.step(wire);
       for (const key of Object.keys(methods)) estimatorMs[key] += methods[key].ms;
       timings.push(frame.ms + methods.guarded.ms + methods.echoSpline.ms);
@@ -106,7 +106,7 @@ export function startSweep(jobs, onProgress, workerCount = Math.min(4, Math.max(
   }
   const count = Math.min(jobs.length, workerCount);
   for (let k = 0; k < count; k++) {
-    const worker = new Worker(new URL('./sweep.worker.mjs?v=20261204-paired-route', import.meta.url), { type: 'module' }); workers.push(worker);
+    const worker = new Worker(new URL('./sweep.worker.mjs?v=20261204-surveyed-fleet', import.meta.url), { type: 'module' }); workers.push(worker);
     worker.onmessage = ({ data }) => {
       if (cancelled || settled) return;
       if (data.type === 'error') { settled = true; stop(); fail(new Error(data.message)); return; }

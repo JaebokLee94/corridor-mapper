@@ -26,3 +26,18 @@ test('a physical service that ignores the straight route cannot supply its measu
  const oldService=async()=>new Response(gzipSync(JSON.stringify({start:1,end:1,geometry,frames:[frame]})));
  await assert.rejects(fetchPublicScene(input,()=>{},oldService),/does not support the requested trajectory/);
 });
+
+test('public physical block replay releases only the requested surveys before estimator dispatch',async()=>{
+ const raw={scene:'reference',vehicles:3,snapshots:2,seed:265,sigmaP:.5,sigmaD:.4,roughness:0};
+ const input=normalizeInput({...raw,rightMethod:'spline-slam'}),geometry=createSceneGeometry(input);
+ const frames=[1,2].map(t=>generateTruthSnapshot(input,geometry.spans,t,geometry.wallModel));
+ const fetchBlock=async()=>new Response(gzipSync(JSON.stringify({start:1,end:2,geometry,frames})));
+ const noRange=await fetchPublicScene({...raw,rightMethod:'spline-slam'},()=>{},fetchBlock);
+ const ranged=await fetchPublicScene({...raw,rightMethod:'spline-slam-range'},()=>{},fetchBlock);
+ assert.deepEqual(noRange.wire[0].slamKnownStarts,frames[0].p);
+ assert.deepEqual(Object.keys(noRange.wire[1]).sort(),['configs','t']);
+ assert.ok(noRange.wire.every(w=>!('slamDirectRanges' in w)));
+ assert.ok(ranged.wire.every(w=>!('slamKnownStarts' in w)));
+ assert.deepEqual(ranged.wire[0].slamAnchorStart,frames[0].p[0]);
+ assert.deepEqual(noRange.wire.map(w=>w.configs),ranged.wire.map(w=>w.configs));
+});

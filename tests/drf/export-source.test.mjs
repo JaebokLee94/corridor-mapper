@@ -86,14 +86,14 @@ test('exports are disabled when no results exist, and removed sweep sources fall
   assert.equal(f.select.value, 'comparison'); assert.equal(f.elements.exportCsv.disabled, false);
 });
 
-test('SLAM comparison CSV includes the recorded unknown-vehicle RMSE only in its estimator row',async()=>{
-  for(const id of ['spline-slam','spline-slam-range']){
-    const f=fixture({valid:true,protocol:{echoSpline:{name:'EchoSpline'},guarded:{id}},
+test('SLAM comparison CSV labels the recorded vehicle population and leaves the EchoSpline metric blank',async()=>{
+  for(const [id,population] of [['spline-slam','reference-only'],['spline-slam-range','reference-only'],['spline-slam','all']]){
+    const f=fixture({valid:true,protocol:{echoSpline:{name:'EchoSpline'},guarded:{id,parameters:{knownStartVehicles:population}}},
       frames:[{t:1,methods:{echoSpline:{candidates:[],ms:1},guarded:{candidates:[],ms:2}}}],
       evaluations:[{methods:{echoSpline:{},guarded:{poseRmseM:.375}}}]});
     f.elements.exportCsv.onclick();
     const [header,left,right]=(await f.downloads[0].blob.text()).trim().split('\r\n').map(line=>line.split(','));
-    const index=header.indexOf('nonreference_vehicle_position_rmse_m');
+    const index=header.indexOf((population==='all'?'all':'nonreference')+'_vehicle_position_rmse_m');
     assert.ok(index>=0);assert.equal(header.length,left.length);assert.equal(header.length,right.length);
     assert.deepEqual([left[0],left[index]],['echoSpline','']);
     assert.deepEqual([right[0],right[index]],[id,'0.375']);

@@ -1,8 +1,10 @@
+import {usesKnownWallReadout,knownWallCurves} from './slam-wall.mjs?v=20261204-surveyed-fleet';
+import {SlamOdometry} from './slam-odometry.mjs';
 import {alignRangeShape,directObjective,motionRangeSeed,rangeShape,rangeWeight} from './slam-direct-ranges.mjs';
 import {estimateStartX} from './slam-range-profile.mjs';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
 import { EchoSpline } from './echospline.mjs?v=20261204-derived';
-import {echoFamilyDefaults} from './right-methods.mjs?v=20261204-paired-route';
+import {echoFamilyDefaults} from './right-methods.mjs?v=20261204-surveyed-fleet';
 import { solve } from './pspt-math.mjs';
 
 const matrix = (n, diagonal=0) => Array.from({length:n}, (_,i) =>
@@ -88,9 +90,13 @@ function dataCost(map){
 }
 
 /**
- * Unknown-start SLAM with common-axis measured odometry (m). stepSensor accepts
- * {t,moves[V][2],links:[{i,j,paths}],anchorStart?,directRanges?,odomVariance?}.
- * Only t=1 may supply V1's known world anchor. moves are displacements from
+ * SLAM with common-axis measured odometry (m). stepSensor accepts
+ * {t,moves[V][2],links:[{i,j,paths}],knownStarts?,anchorStart?,directRanges?,odomVariance?}.
+ * In the known-start mode, t=1 supplies V world coordinates; each current pose
+ * equals its surveyed start plus its causally filtered measured displacement.
+ * Filtering is the identity at zero position noise. EchoSpline observes
+ * those poses and reflected paths once per snapshot, O(V + links) input work.
+ * In the unknown-start mode only t=1 may supply V1's known world anchor. moves are displacements from
  * each vehicle's first measurement; all sensor indices are zero-based. Optional
  * directRanges contain {i,j,dHat,sigmaD}, and odomVariance is the relative
  * displacement error variance per axis (m²). All returned positions/curves use
@@ -102,22 +108,55 @@ function dataCost(map){
  */
 export class EchoSplineSlam {
   constructor({vehicles,upper=false,spacing=2,support,initializer=spatialInitializer,stationaryCandidates,
-    useDirectRanges=false,mapStride=echoFamilyDefaults.slamMapStride,finalT,poseSteps=echoFamilyDefaults.slamPoseSteps}={}){
+    useDirectRanges=false,allStartsKnown=false,sigmaP=0,sigmaD=.4,mapStride=echoFamilyDefaults.slamMapStride,finalT,poseSteps=echoFamilyDefaults.slamPoseSteps}={}){
     if(!Number.isInteger(vehicles)||vehicles<2||vehicles>20||!Number.isInteger(mapStride)||mapStride<1||
        !Number.isInteger(poseSteps)||poseSteps<0||poseSteps>4)throw new RangeError('Invalid SLAM dimensions or update budget');
+    if(allStartsKnown&&useDirectRanges)throw new RangeError('The surveyed-fleet mode does not use direct ranges');
     this.n=vehicles;this.options={upper,spacing,support,initializer,stationaryCandidates};
     this.useDirectRanges=useDirectRanges;this.mapStride=mapStride;this.finalT=finalT;this.poseSteps=poseSteps;
-    this.frames=[];this.offsets=null;this.curves=[];this.ambiguous=false;
+    if(allStartsKnown){
+      this.knownMap=new EchoSpline(this.options);
+      this.odometry=new SlamOdometry(sigmaP);
+      this.sigmaP=sigmaP;
+      this.useKnownWallReadout=usesKnownWallReadout(initializer,spacing,support,sigmaP,sigmaD);
+    }
+    this.lastT=0;this.frames=[];this.offsets=null;this.curves=[];this.ambiguous=false;
   }
-  stepSensor({t,moves,links,anchorStart,directRanges=[],odomVariance=0}){
-    if(t!==this.frames.length+1||moves.length!==this.n||moves.some(p=>p.length!==2||!p.every(Number.isFinite)))
+  stepSensor(packet){
+    const {t,moves,links}=packet;
+    if(t!==this.lastT+1||moves.length!==this.n||moves.some(p=>p.length!==2||!p.every(Number.isFinite)))
       throw new RangeError('SLAM requires consecutive measured displacements for all vehicles');
     if(!links.every(({i,j,paths})=>Number.isInteger(i)&&Number.isInteger(j)&&i>=0&&i<j&&j<this.n&&
          Array.isArray(paths)&&paths.every(p=>Number.isFinite(p.dHat))))throw new RangeError('Invalid SLAM echo links');
+    const update=t>=5&&(t===5||t===this.finalT||(t-5)%this.mapStride===0);
+    if(this.knownMap){
+      const {knownStarts}=packet;
+      if(t===1){
+        if(!Array.isArray(knownStarts)||knownStarts.length!==this.n||
+           Array.from(knownStarts).some(p=>!Array.isArray(p)||p.length!==2||!Number.isFinite(p[0])||!Number.isFinite(p[1])))
+          throw new RangeError('SLAM without direct ranges requires every surveyed starting position at snapshot 1');
+        if(moves.some(([x,y])=>x!==0||y!==0))throw new RangeError('Initial displacement from a surveyed start must be zero');
+        this.knownStarts=knownStarts.map(p=>p.slice());
+      }else if(knownStarts!==undefined)throw new RangeError('Surveyed starting positions are only accepted at snapshot 1');
+      const displacement=this.odometry.step(moves);
+      const poses=displacement.map((u,i)=>add(this.knownStarts[i],u));
+      this.knownMap.observe({t,configs:links.map(({i,j,paths})=>({i:i+1,j:j+1,pHat_i:poses[i],pHat_j:poses[j],paths}))});
+      if(update){
+        const map=this.knownMap.estimate(this.useKnownWallReadout);
+        this.curves=this.useKnownWallReadout?knownWallCurves(map,this.n,this.sigmaP):map.curves;
+        this.ambiguous=!!map.ambiguous;
+      }
+      this.lastT=t;
+      return {curves:this.curves,candidates:[],mapUpdated:update,ambiguous:this.ambiguous,
+        anchorWorld:this.knownStarts[0].slice(),knownStartsWorld:this.knownStarts.map(p=>p.slice()),
+        estimatedPoses:poses.map(p=>p.slice())};
+    }
+    const {anchorStart}=packet;
     if(anchorStart!==undefined&&(t!==1||!Array.isArray(anchorStart)||anchorStart.length!==2||!anchorStart.every(Number.isFinite)))
       throw new RangeError('A finite world anchor for V1 is only accepted at the first snapshot');
     const frame={t,moves,links};
     if(this.useDirectRanges){
+      const {directRanges=[],odomVariance=0}=packet;
       if(!Array.isArray(directRanges)||!(Number.isFinite(odomVariance)&&odomVariance>=0))throw new RangeError('Invalid SLAM direct measurements');
       const seen=new Set();
       frame.odomVariance=odomVariance;
@@ -130,8 +169,7 @@ export class EchoSplineSlam {
       });
     }
     if(t===1)this.anchorWorld=anchorStart?.slice()??[0,0];
-    this.frames.push(frame);
-    const update=t>=5&&(t===5||t===this.finalT||(t-5)%this.mapStride===0);
+    this.frames.push(frame);this.lastT=t;
     if(update){
       const measuredCost=(map,starts)=>dataCost(map)+(this.useDirectRanges?directObjective(this.frames,starts):0);
       let offsets=this.offsets??seedOffsets(this.frames,this.n,1);
@@ -209,7 +247,8 @@ export class EchoSplineSlam {
       // Each endpoint contributes its current and initial position covariance.
       odomVariance=wire.t===1?0:2*(positionVariance+(this.firstVariance??0));
     }
-    const result=this.stepSensor({t:wire.t,moves,links,anchorStart:wire.slamAnchorStart??(wire.t===1?first[0]:undefined),
+    const result=this.stepSensor({t:wire.t,moves,links,knownStarts:this.knownMap?wire.slamKnownStarts:undefined,
+      anchorStart:this.knownMap?undefined:wire.slamAnchorStart??(wire.t===1?first[0]:undefined),
       directRanges:ranges,odomVariance});
     if(wire.t===1)this.firstVariance=positionVariance;
     this.first=first;this.vehicleIds=ids;this.indices=indices;

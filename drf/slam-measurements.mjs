@@ -1,14 +1,17 @@
 import {createRng} from './rng.mjs';
 
-// Simulator sensor boundary. V1's surveyed start is released once. Each optional
-// one-way range z_ij = ||p_i-p_j|| + sigmaD*epsilon has independent noise.
+// Surveyed starts are released only at t=1. The direct-range receiver gets
+// V1 alone, plus independently measured one-way distances for current pairs.
 // Input: current poses[V][2] in metres and unordered one-based pair IDs.
-// Work O(V²) for all pairs. Only this frame is used.
+// Work O(V) for all starts, O(V²) for all direct ranges.
 export function measureSlamWire(wire, poses, {seed,sigmaD}, method) {
   const ranged = method === 'spline-slam-range';
-  if (!ranged && (method !== 'spline-slam' || wire.t !== 1)) return wire;
-  const result = {...wire};
-  if (wire.t === 1) result.slamAnchorStart = poses[0].slice();
+  if (!ranged && method !== 'spline-slam') return wire;
+  const result = {t:wire.t, configs:wire.configs};
+  if (wire.t === 1) {
+    if (ranged) result.slamAnchorStart = poses[0].slice();
+    else result.slamKnownStarts = poses.map(p => p.slice());
+  }
   if (ranged) result.slamDirectRanges = wire.configs.map(({i,j}) => {
     const a = poses[i - 1], b = poses[j - 1];
     const noise = createRng(seed, 'direct-range', wire.t, i, j).normal();
@@ -20,6 +23,20 @@ export function measureSlamWire(wire, poses, {seed,sigmaD}, method) {
 // Attach the selected sensors after reading physical paths from a cache or DGX.
 export function withSlamMeasurements(scene, method) {
   if (method !== 'spline-slam' && method !== 'spline-slam-range') return scene;
-  const wire = scene.wire.map((frame,k) => measureSlamWire(frame, scene.truth[k].p, scene.input, method));
+  const ranged = method === 'spline-slam-range';
+  const wire = scene.wire.map((frame,k) => measureSlamWire(frame,
+    frame.t === 1 || ranged ? scene.truth[k].p : undefined, scene.input, method));
   return {...scene, wire};
+}
+
+// Give each worker only its declared sensors, even when benchmark recordings
+// store the union required to replay several receivers on the same physical scene.
+export function receiverWire(snapshot, method) {
+  const result={t:snapshot.t,configs:snapshot.configs};
+  if(method==='spline-slam' && snapshot.slamKnownStarts!==undefined)result.slamKnownStarts=snapshot.slamKnownStarts;
+  if(method==='spline-slam-range'){
+    if(snapshot.slamAnchorStart!==undefined)result.slamAnchorStart=snapshot.slamAnchorStart;
+    if(snapshot.slamDirectRanges!==undefined)result.slamDirectRanges=snapshot.slamDirectRanges;
+  }
+  return result;
 }

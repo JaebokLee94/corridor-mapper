@@ -1,9 +1,10 @@
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-paired-route';
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261204-paired-route';
+import {receiverWire} from './slam-measurements.mjs?v=20261204-surveyed-fleet';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-surveyed-fleet';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261204-surveyed-fleet';
 import { createGrid } from './field.mjs?v=20261127-field-prefetch';
 import { createDisplayField } from './display-field.mjs?v=20261127-field-prefetch';
-import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261204-paired-route';
-import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261204-wall-x-range';
+import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261204-surveyed-fleet';
+import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261204-surveyed-fleet';
 
 /** Yield within the worker so pause/cancel commands run between snapshots.
  * No page acknowledgement, animation callback or parent timer is required.
@@ -126,7 +127,10 @@ export function createRunEngine({emit,yieldTask=yieldWorkerTask,prepare=generate
         run.wakeField=undefined;
         continue;
       }
-      const wire=run.wire[lane.next],result=await lane.client.step(wire);
+      const snapshot=run.wire[lane.next];
+      // Only the selected right-hand estimator receives its surveyed starts or direct ranges.
+      const wire=receiverWire(snapshot,side==='guarded'?run.input.rightMethod:undefined);
+      const result=await lane.client.step(wire);
       if(!current(run))return;
       // A field ready before the maps start is already available at replay time zero.
       const at=run.started==null ? 0 : run.elapsed+performance.now()-run.started,t=++lane.next;

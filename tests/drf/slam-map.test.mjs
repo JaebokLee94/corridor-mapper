@@ -12,6 +12,7 @@ test('SLAM display uses the selected prefix for archived and independently arriv
   const overlay=slamMapFrame(scenario,2,results[1],live);
   assert.deepEqual(overlay,slamMapFrame(scenario,2,results[1],null,saved));
   assert.deepEqual(overlay.anchor,[1,1]);
+  assert.equal(overlay.knownStarts,undefined,'a historical result has only V1 even when truth records every vehicle');
   assert.deepEqual(overlay.reference,reference[1]);
   assert.deepEqual(overlay.referenceTracks,[[[1,1],[2,4]],[[5,3],[6,5]]]);
   assert.deepEqual(overlay.estimated,[[2,1],[9,-6]]);
@@ -26,6 +27,8 @@ test('SLAM auto-fit includes visible truth, estimates and rendered wall segments
   assert.deepEqual(slamMapBounds(domain,domain,overlay,true,true,true),[-10,170,-50,80]);
   assert.deepEqual(slamMapBounds(domain,domain,overlay,false,true,false),[-10,120,-20,50]);
   assert.deepEqual(slamMapBounds(domain,domain,overlay,false,false,false),[-10,110,-20,50]);
+  overlay.knownStarts=[[0,4],[-31,12]];
+  assert.deepEqual(slamMapBounds(domain,domain,overlay,true,false,false),[-40,170,-50,50]);
   overlay.referenceTracks=[[[32,-65],[99,4]]];
   assert.deepEqual(slamMapBounds(domain,domain,overlay,false,true,false),[-10,120,-70,50]);
 });

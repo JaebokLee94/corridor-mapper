@@ -16,14 +16,15 @@ test('final maps equal the last causal outputs for every right-hand method', asy
   const aliasMaps=new Map();
   for(const [rightMethod,echoKnotM] of [['spline-cnn',2],['spline-cnn',4],['spline-cnn-fast',2],['spline-cnn-fast',4],['gat',2],['gat-range-fit',2],['arc',2],['wmp',2],['spline-slam',2]]){
     const input={...settings,rightMethod,echoKnotM};
+    const measurements=rightMethod==='spline-slam'?(await generateScenario(input)).wire:wires;
     const live=new EchoComparison(input,domain);
     await live.loadModel();
     let expected;
-    for(const wire of wires)expected=live.step(wire);
+    for(const wire of measurements)expected=live.step(wire);
     delete expected.echoSpline.ms;
     delete expected.guarded.ms;
     for(const key of ['backend','gpuCalls','gpuCallsThisStep'])delete expected.guarded[key];
-    const final=await estimateFinalMaps(input,domain,wires);
+    const final=await estimateFinalMaps(input,domain,measurements);
     assert.deepEqual(final,expected,rightMethod);
     if(rightMethod==='gat' || rightMethod==='gat-range-fit'){
       assert.equal(live.protocol.guarded.parameters.contactWindow,rightMethod==='gat'?undefined:4);

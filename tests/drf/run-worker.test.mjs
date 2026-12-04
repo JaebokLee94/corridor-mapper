@@ -574,3 +574,22 @@ test('EchoSpline requests an adapter only for WebGPU selection and reports a CPU
     else delete navigator.gpu;
   }
 });
+
+test('only the selected SLAM worker receives its surveyed starts or direct ranges at the message boundary',async()=>{
+ for(const rightMethod of ['spline-slam','spline-slam-range']){
+   const seen={echoSpline:[],guarded:[],field:[]},events=[];
+   const engine=createRunEngine({emit:event=>events.push(event),
+     createMethod:side=>({step(w){seen[side].push(Object.keys(w).sort());return {curves:[],candidates:[],ms:0};},close(){}}),
+     createFieldClient:(grid,numerical)=>{
+       const field=createDisplayField(grid,numerical);
+       return {step(w){seen.field.push(Object.keys(w).sort());return field.step(w);},close(){}};
+     }});
+   await engine.command({type:'start',requestId:75,input:{...input,rightMethod,snapshots:2}});
+   assert.equal(events.at(-1).mode,'done');
+   assert.deepEqual(seen.field,[['configs','t'],['configs','t']]);
+   assert.deepEqual(seen.echoSpline,seen.field);
+   assert.deepEqual(seen.guarded,rightMethod==='spline-slam'
+     ?[['configs','slamKnownStarts','t'],['configs','t']]
+     :[['configs','slamAnchorStart','slamDirectRanges','t'],['configs','slamDirectRanges','t']]);
+ }
+});

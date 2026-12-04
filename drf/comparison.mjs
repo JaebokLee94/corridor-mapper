@@ -7,8 +7,8 @@ import { GapRangeEvidence } from './bridge-evidence.mjs?v=20261112-chain-tips';
 import { markCentreExtensions, checkedChainTips, confirmedExtensions, CHECKED_CENTRE_RULE } from './checked-centre.mjs?v=20261112-chain-tips';
 import { centreSpline, CENTRE_RULE } from './centre-spline.mjs';
 import { BRIDGE_RULE } from './wall-bridges.mjs?v=20261112-chain-tips';
-import { PSPT } from './pspt.mjs?v=20261204-slam';
-import { Baseline } from './baseline.mjs?v=20261204-slam';
+import { PSPT } from './pspt.mjs?v=20261204-surveyed-fleet';
+import { Baseline } from './baseline.mjs?v=20261204-surveyed-fleet';
 const tuning = Object.freeze({
   id:'tuning-200-20261020', role:'development / exploratory tuning', scenes:200,
   seedRangeInclusive:Object.freeze([12000000,12000199]), vehicles:3, snapshots:120, sigmaP:0, sigmaD:0.1,

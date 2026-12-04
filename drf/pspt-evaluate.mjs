@@ -183,12 +183,17 @@ export function createPSPTEvaluator(scenario, grid) {
     }
     interpolation.rawMap=rawMap;
     const diagnostics = sharedDiagnostics?.diagnostics ?? diagnostic.step(frame.t);
-    // Evaluate the unknown vehicle positions only; the first vehicle fixes the map origin.
+    // Mean squared Euclidean position error at this snapshot (m² per vehicle).
+    // Older reconstructions and direct ranging assess the non-reference vehicles.
     let poseRmseM=null;
-    if(frame.estimatedPoses?.length>1){
+    const poses=frame.estimatedPoses;
+    if(poses?.length){
       const truth=scenario.truth[frame.t-1].p;
-      const squared=frame.estimatedPoses.slice(1).map(([x,y],i)=>(x-truth[i+1][0])**2+(y-truth[i+1][1])**2);
-      poseRmseM=Math.sqrt(squared.reduce((a,b)=>a+b,0)/squared.length);
+      const first=frame.knownStartsWorld?.length?0:1;
+      if(poses.length>first && (first===1 || poses.length===truth.length)){
+        const squared=poses.slice(first).map(([x,y],i)=>(x-truth[i+first][0])**2+(y-truth[i+first][1])**2);
+        poseRmseM=Math.sqrt(squared.reduce((a,b)=>a+b,0)/squared.length);
+      }
     }
     if (frame.curves) return {...(frame.estimatedPoses?{poseRmseM}:{}),t:frame.t,method:frame.curveMethod??'echoSpline',diagnostics,observed:observed.map(p=>[p.x,p.y]),proxy:[],
       surfacePrecision,recall,f1,missing:uncovered.length,observedFraction:fraction(observed.length,gt.length),
@@ -217,7 +222,8 @@ export function psptSnapshotCsv(frames, evaluations, {includeInterpolation = fal
     'hermite_map_recall', 'hermite_added_m', 'hermite_added_offwall_m',
     'extended_gaps','extended_map_recall','extended_added_m','extended_added_offwall_m','extended_false_bridges',
     'centre_links','centre_map_recall','centre_map_missed_samples','centre_map_length_m','centre_map_offwall_m','centre_offwall_links','raw_map_length_m','raw_map_offwall_m','raw_map_f1','linear_map_f1','hermite_map_f1','centre_map_f1','extended_map_f1','checked_centre_links','checked_centre_map_recall','checked_centre_map_missed_samples','checked_centre_map_length_m','checked_centre_map_offwall_m','checked_centre_map_f1');
-  if(includePose)keys.push('nonreference_vehicle_position_rmse_m');
+  if(includePose)keys.push(includePose==='all' || includePose===true && frames.some(f=>f.knownStartsWorld?.length)
+    ? 'all_vehicle_position_rmse_m' : 'nonreference_vehicle_position_rmse_m');
   const rows = frames.map((f, k) => {
     const e = evaluations[k] ?? {};
     const row = [f.t, f.Q, f.admitted, f.rejected, e.supportedCount, e.pendingCount, e.rejectedCount,

@@ -1,19 +1,20 @@
+import {usesKnownWallReadout} from './slam-wall.mjs?v=20261204-surveyed-fleet';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261204-derived';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
-import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261204-paired-route';
+import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261204-surveyed-fleet';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261119-cnn-stride4';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
 import { correctFit, residualValue } from './echospline-gbdt.mjs?v=20261204-derived';
-import { GatGpr } from './gat-gpr.mjs?v=20261204-paired-route';
+import { GatGpr } from './gat-gpr.mjs?v=20261204-surveyed-fleet';
 import { EchoArcCNN } from './echoarc-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineGpu } from './spline-gpu.mjs?v=20261119-cnn-stride4';
-import { EchoSplineSlam } from './echospline-slam.mjs?v=20261204-paired-route';
+import { EchoSplineSlam } from './echospline-slam.mjs?v=20261204-surveyed-fleet';
 import { EchoSpline } from './echospline.mjs?v=20261204-derived';
 import { GapRangeEvidence } from './bridge-evidence.mjs?v=20261112-chain-tips';
-import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261204-slam';
-import { protocolForFleet, selectGuarded, wmpFrame } from './comparison.mjs?v=20261204-slam';
-import { computationDevice } from './compute-device.mjs?v=20261204-paired-route';
+import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261204-surveyed-fleet';
+import { protocolForFleet, selectGuarded, wmpFrame } from './comparison.mjs?v=20261204-surveyed-fleet';
+import { computationDevice } from './compute-device.mjs?v=20261204-surveyed-fleet';
 
 const paperSettings = new Map([
   [3, {threshold:6, parameters:{K:8, ext:1.1}}],
@@ -31,6 +32,7 @@ export function echoProtocol(input={}) {
   const wallModel=current && input.rightMethod==='spline-cnn-fast';
   const rangeFit=input.rightMethod==='gat-range-fit';
   const directRanges=input.rightMethod==='spline-slam-range';
+  const knownWall=input.rightMethod==='spline-slam'&&usesKnownWallReadout(initializer,spacing,input.echoSupportM,input.sigmaP??0,input.sigmaD??.4);
   const retrainedPair=current && ['pair-ridge','pair-gbdt'].includes(input.rightMethod);
   const modelRevision=wallModel?'20261204-spatial-residual':retrainedPair?'20261204-spatial-pair':rightMethods[input.rightMethod]?.pairSelector?'20261118-pair-selection':
     input.rightMethod==='spline-cnn'?'20261118-rugged-canonical':input.rightMethod==='spline-cnn-fast'?'20261118-cnn-integrated':'20261115';
@@ -55,10 +57,10 @@ export function echoProtocol(input={}) {
     wallHypothesis:input.scene==='paper-upper'?'upper':spatial?'both sides below direction confidence 2/3':'select one side by range residual',
     score:spatial?'Gaussian partial one-to-one range likelihood':'robust one-to-one multi-echo range fit',tuning:{id:'single-wall-multiecho',certified:false}},
     guarded:isSplineSlam(input.rightMethod) ? {...rightMethods[input.rightMethod],id:input.rightMethod,
-      revision:(directRanges?'echo-direct-ranges-':'echo-only-')+'known-v1-start-alternating-positions-'+(legacySpatial?'common-tangent-7-linear-lag1':splineRevision)+(initializer===spatialInitializer?'-profile-offsets':''),threshold:null,mapUpdateStride:input.slamMapStride??echoFamilyDefaults.slamMapStride,
-      parameters:{initializer:legacySpatial?'common-tangent':initializer,...(input.trajectory?{trajectory:input.trajectory}:{}),...(initializer===spatialInitializer?{horizontalOffsetProposal:'shared-link range profile alignment; accepted on measured range likelihood'}:{}),poseSteps:input.slamPoseSteps??echoFamilyDefaults.slamPoseSteps,knotSpacingM:spacing,supportDistanceM:legacySpatial?8:support,
-        referenceVehicle:1,knownStartVehicle:1,useDirectRanges:directRanges,
-        inputs:'vehicle 1 starting position, per-vehicle common-axis displacements and reflected path lengths'+(directRanges?', measured inter-vehicle distances':'')}} : !input.rightMethod || input.rightMethod==='wmp' ? guarded
+      revision:(directRanges?'echo-direct-ranges-known-v1-start-alternating-positions-':'echo-only-known-fleet-starts-endpoint-odometry-')+(legacySpatial?'common-tangent-7-linear-lag1':splineRevision)+(directRanges&&initializer===spatialInitializer?'-profile-offsets':'')+(knownWall?'-trained-wall-20261204':''),threshold:null,mapUpdateStride:input.slamMapStride??echoFamilyDefaults.slamMapStride,
+      parameters:{initializer:legacySpatial?'common-tangent':initializer,...(input.trajectory?{trajectory:input.trajectory}:{}),...(directRanges&&initializer===spatialInitializer?{horizontalOffsetProposal:'shared-link range profile alignment; accepted on measured range likelihood'}:{}),poseSteps:directRanges?(input.slamPoseSteps??echoFamilyDefaults.slamPoseSteps):0,knotSpacingM:spacing,supportDistanceM:legacySpatial?8:support,
+        referenceVehicle:1,knownStartVehicles:directRanges?'reference-only':'all',...(directRanges?{knownStartVehicle:1}:{odometryFilter:'causal local linear regression at start and current time',positionNoiseSdM:input.sigmaP??0,wallReadout:knownWall?'spatial height residual and 2 m contact support':'EchoSpline'}),useDirectRanges:directRanges,
+        inputs:directRanges?'vehicle 1 starting position, per-vehicle common-axis displacements and reflected path lengths, measured inter-vehicle distances':'surveyed starting position of every vehicle, per-vehicle common-axis displacements and reflected path lengths'}} : !input.rightMethod || input.rightMethod==='wmp' ? guarded
       : {...rightMethods[input.rightMethod],id:input.rightMethod,threshold:input.rightMethod==='arc'?0.7:null,
         ...(input.rightMethod==='spline-cnn-fast' ? {mapUpdateStride:input.cnnMapStride??echoFamilyDefaults.cnnMapStride,residualWeight:input.cnnResidualWeight??(current?1:echoFamilyDefaults.cnnResidualWeight)} : {}),
         ...(pairMethod ? {mapUpdateStride:input.pairMapStride??(tunedPairs?(current?3:echoFamilyDefaults.pairMapStride):1),
@@ -91,7 +93,7 @@ export class EchoComparison {
     const learnedSupport=this.currentSpatial?input.echoSupportM:8;
     if(isSplineSlam(this.id)){
       this.slam=new EchoSplineSlam({...splineOptions,initializer:learnedInitializer,vehicles:input.vehicles,mapStride:this.mapStride,finalT:input.snapshots,
-        poseSteps:this.protocol.guarded.parameters.poseSteps,useDirectRanges:this.protocol.guarded.parameters.useDirectRanges});
+        allStartsKnown:this.id==='spline-slam',sigmaP:input.sigmaP,sigmaD:input.sigmaD,poseSteps:this.protocol.guarded.parameters.poseSteps,useDirectRanges:this.protocol.guarded.parameters.useDirectRanges});
     }
     this.pairMethod=rightMethods[this.id]?.pairSelector;
     if(this.pairMethod)this.pairEstimator=new EchoComparison({...input,rightMethod:'wmp',echoBackend:this.echoBackend},domain,'echoSpline',stationaryCandidates);
