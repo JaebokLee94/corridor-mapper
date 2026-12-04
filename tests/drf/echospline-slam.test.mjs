@@ -90,3 +90,20 @@ test('a rejected incomplete packet leaves SLAM ready for valid inputs, final-onl
   assert.equal(Number(row.split(',').at(-1)),score.poseRmseM);
   model.close();
 });
+
+test('shared-link profiles recover hidden horizontal offsets from shifted range curves',async()=>{
+  const {estimateStartX}=await import('../../drf/slam-range-profile.mjs');
+  // For link (i,j), sample the same curved profile at x+(x_i+x_j)/2. Constant
+  // link-height offsets cancel. Ground-truth starts never enter estimateStartX.
+  const starts=[0,-6,4],levels=[2,5,-1],frames=[];
+  for(let t=0;t<50;t++){
+    const links=[];
+    for(let i=0;i<3;i++)for(let j=i+1;j<3;j++){
+      const x=t+(starts[i]+starts[j])/2;
+      links.push({i,j,paths:[{dHat:30+.004*x*x+Math.sin(x/5)-levels[i]-levels[j]}]});
+    }
+    frames.push({moves:[[t,0],[t,0],[t,0]],links});
+  }
+  assert.deepEqual(estimateStartX(frames,3,1),starts);
+  assert.equal(estimateStartX(frames.slice(0,3),3,1),null);
+});

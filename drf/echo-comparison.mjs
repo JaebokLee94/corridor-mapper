@@ -1,14 +1,15 @@
+import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261204-derived';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
-import { rightMethods, canonicalRightMethod, echoFamilyDefaults } from './right-methods.mjs?v=20261130-common-tangent';
+import { rightMethods, canonicalRightMethod, echoFamilyDefaults } from './right-methods.mjs?v=20261204-derived';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261119-cnn-stride4';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
-import { correctFit } from './echospline-gbdt.mjs';
+import { correctFit, residualValue } from './echospline-gbdt.mjs?v=20261204-derived';
 import { GatGpr } from './gat-gpr.mjs?v=20261130-trajectory-domain';
 import { EchoArcCNN } from './echoarc-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineGpu } from './spline-gpu.mjs?v=20261119-cnn-stride4';
-import { EchoSplineSlam } from './echospline-slam.mjs';
-import { EchoSpline } from './echospline.mjs?v=20261130-common-tangent';
+import { EchoSplineSlam } from './echospline-slam.mjs?v=20261204-derived';
+import { EchoSpline } from './echospline.mjs?v=20261204-derived';
 import { GapRangeEvidence } from './bridge-evidence.mjs?v=20261112-chain-tips';
 import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261119-cnn-stride4';
 import { protocolForFleet, selectGuarded, wmpFrame } from './comparison.mjs?v=20261112-upper-wmp';
@@ -21,14 +22,17 @@ const paperSettings = new Map([
 
 export function echoProtocol(input={}) {
   if(input.rightMethod!=null&&!Object.hasOwn(rightMethods,input.rightMethod))throw new RangeError('Unknown right-hand comparison method');
-  const spacing=input.echoKnotM??2,support=input.echoSupportM??8;
+  const initializer=input.splineInitializer??spatialInitializer,spatial=isSpatialInitializer(initializer),legacySpatial=initializer===previousSpatialInitializer;
+  const spacing=input.echoKnotM??2,support=input.echoSupportM??(spatial?null:8);
   const measuredDomain={horizontalDomain:'observed vehicle x extrema through the current snapshot',trajectoryMarginM};
   const usesTrajectory=input.rightMethod && !['wmp','arc'].includes(input.rightMethod);
-  const modelRevision=rightMethods[input.rightMethod]?.pairSelector?'20261118-pair-selection':
+  const current=initializer===spatialInitializer;
+  const wallModel=current && ['gbdt','spline-cnn-fast'].includes(input.rightMethod);
+  const retrainedPair=current && ['pair-ridge','pair-gbdt'].includes(input.rightMethod);
+  const modelRevision=wallModel?'20261204-spatial-residual':retrainedPair?'20261204-spatial-pair':rightMethods[input.rightMethod]?.pairSelector?'20261118-pair-selection':
     input.rightMethod==='spline-cnn'?'20261118-rugged-canonical':input.rightMethod==='spline-cnn-fast'?'20261118-cnn-integrated':'20261115';
-  const initializer=input.splineInitializer??'common-tangent';
-  const tangent=initializer==='common-tangent';
-  const splineRevision=tangent?'common-tangent-7-linear-lag1':'range-rate-9-quadratic';
+  const tangent=initializer!=='range-rate';
+  const splineRevision=initializer===spatialInitializer?'spatial-tangent-12m-l02-20261204':spatial?'spatial-tangent-12m-uniform-20261203':tangent?'common-tangent-7-linear-lag1':'range-rate-9-quadratic';
   const pairMethod=!!rightMethods[input.rightMethod]?.pairSelector;
   const tunedPairs=input.rightMethod==='pair-extra-trees';
   const derived=pairMethod || ['gbdt','spline-cnn-fast'].includes(input.rightMethod);
@@ -40,21 +44,25 @@ export function echoProtocol(input={}) {
     tuning:{...previous.tuning,id:`wmp-paper-upper-${input.vehicles}v-20261114`,screeningScenes:16,scenes:96,testScenes:512,
       sigmaDGeometry:[.33,3],scene:'paper-upper',selection:'Maximum mean final raw Map F1 at 0.4 m across both roughness heights'}} : previous;
   return {echoSpline:{name:'EchoSpline',revision:'multi-echo-bspline-trajectory-2-'+splineRevision,threshold:null,
-    parameters:{...measuredDomain,initializer,window:tangent?7:9,polynomialDegree:tangent?1:2,...(tangent?{tangentLagFrames:1}:{}),knotSpacingM:spacing,supportDistanceM:support,rangeGateM:1.5,regularization:.2},
-    wallHypothesis:input.scene==='paper-upper'?'upper':'select one side by range residual',
-    score:'robust one-to-one multi-echo range fit',tuning:{id:'single-wall-multiecho',certified:false}},
+    parameters:{...measuredDomain,initializer,polynomialDegree:tangent?1:2,...(tangent?{tangentLagFrames:1}:{}),knotSpacingM:spacing,supportDistanceM:support,
+      ...(spatial?{windowWidthM:physicalDesign.width,supportPolicy:support===null?'median measured pair midpoint step':'fixed',
+        linkGateM:3.25,initialBending:legacySpatial?.4:physicalDesign.initialBending,correctionPerEcho:physicalDesign.correctionPerEcho,
+        rangeGateM:Math.sqrt(2*matchBudget),directionTemperature:physicalDesign.temperature}
+        :{window:tangent?7:9,rangeGateM:1.5,regularization:.2})},
+    wallHypothesis:input.scene==='paper-upper'?'upper':spatial?'both sides below direction confidence 2/3':'select one side by range residual',
+    score:spatial?'Gaussian partial one-to-one range likelihood':'robust one-to-one multi-echo range fit',tuning:{id:'single-wall-multiecho',certified:false}},
     guarded:input.rightMethod==='spline-slam' ? {...rightMethods['spline-slam'],id:'spline-slam',
-      revision:'echo-only-alternating-positions-'+splineRevision,threshold:null,mapUpdateStride:input.slamMapStride??echoFamilyDefaults.slamMapStride,
-      parameters:{initializer,poseSteps:input.slamPoseSteps??echoFamilyDefaults.slamPoseSteps,knotSpacingM:spacing,supportDistanceM:support,
+      revision:'echo-only-alternating-positions-'+(legacySpatial?'common-tangent-7-linear-lag1':splineRevision)+(initializer===spatialInitializer?'-profile-offsets':''),threshold:null,mapUpdateStride:input.slamMapStride??echoFamilyDefaults.slamMapStride,
+      parameters:{initializer:legacySpatial?'common-tangent':initializer,...(initializer===spatialInitializer?{horizontalOffsetProposal:'shared-link range profile alignment; accepted on measured range likelihood'}:{}),poseSteps:input.slamPoseSteps??echoFamilyDefaults.slamPoseSteps,knotSpacingM:spacing,supportDistanceM:legacySpatial?8:support,
         referenceVehicle:1,inputs:'per-vehicle common-axis displacements and reflected path lengths'}} : !input.rightMethod || input.rightMethod==='wmp' ? guarded
       : {...rightMethods[input.rightMethod],id:input.rightMethod,threshold:input.rightMethod==='arc'?0.7:null,
-        ...(input.rightMethod==='spline-cnn-fast' ? {mapUpdateStride:input.cnnMapStride??echoFamilyDefaults.cnnMapStride,residualWeight:input.cnnResidualWeight??echoFamilyDefaults.cnnResidualWeight} : {}),
-        ...(pairMethod ? {mapUpdateStride:input.pairMapStride??(tunedPairs?echoFamilyDefaults.pairMapStride:1),
+        ...(input.rightMethod==='spline-cnn-fast' ? {mapUpdateStride:input.cnnMapStride??echoFamilyDefaults.cnnMapStride,residualWeight:input.cnnResidualWeight??(current?1:echoFamilyDefaults.cnnResidualWeight)} : {}),
+        ...(pairMethod ? {mapUpdateStride:input.pairMapStride??(tunedPairs?(current?3:echoFamilyDefaults.pairMapStride):1),
           warmupFrames:input.pairWarmupFrames??(tunedPairs?echoFamilyDefaults.pairWarmupFrames:0)} : {}),
         ...(usesTrajectory?{modelRevision,parameters:{...measuredDomain,
           ...(rightMethods[input.rightMethod].pairSelector?{maxSelectedPairs:10,selectionInterval:10,trainedFleets:[3,5,7,10]}:{})}}:{}),
-        training:rightMethods[input.rightMethod].pairSelector?'Frozen pair-subset scorer trained on 48 training wall scenes from eight seed groups, with 3, 5, 7 and 10 vehicles; features use current and past observations only':input.rightMethod==='spline-cnn'?'Frozen upper-wall checkpoint refined on 4,736 independent walls with 3- and 10-vehicle measured prefixes':input.rightMethod==='spline-cnn-fast'?'이전 EchoSpline-CNN을 교사로 증류한 고정 체크포인트':'Frozen three-vehicle upper-wall checkpoint',
-        revision:usesTrajectory?modelRevision+'-trajectory-2'+(derived?'-'+splineRevision:''):modelRevision}};
+        training:wallModel?(input.rightMethod==='gbdt'?'Height-residual trees trained on 240 spatial-fit wall and fleet scenes, at frames 50 and 100':'Distilled CNN with a spatial-fit height-residual model trained on 240 wall and fleet scenes'):retrainedPair?'Pair-subset scorer refit on 128 fleet scenes from 16 seed groups, using only current and past measurements':rightMethods[input.rightMethod].pairSelector?'Frozen pair-subset scorer trained on 48 training wall scenes from eight seed groups, with 3, 5, 7 and 10 vehicles; features use current and past observations only':input.rightMethod==='spline-cnn'?'Frozen upper-wall checkpoint refined on 4,736 independent walls with 3- and 10-vehicle measured prefixes':input.rightMethod==='spline-cnn-fast'?'이전 EchoSpline-CNN을 교사로 증류한 고정 체크포인트':'Frozen three-vehicle upper-wall checkpoint',
+        revision:usesTrajectory?modelRevision+'-trajectory-2'+(derived?'-'+(legacySpatial&&!pairMethod?'common-tangent-7-linear-lag1':splineRevision):''):modelRevision}};
 }
 
 export class EchoComparison {
@@ -72,14 +80,18 @@ export class EchoComparison {
     const splineOptions={initializer:input.splineInitializer,upper:input.scene==='paper-upper',spacing:input.echoKnotM,support:input.echoSupportM,stationaryCandidates};
     if(side!=='guarded')this.spline=new EchoSpline(splineOptions);
     if(side==='echoSpline')return;
+    const initializer=this.protocol.echoSpline.parameters.initializer;
+    const learnedInitializer=initializer===previousSpatialInitializer?'common-tangent':initializer;
+    this.currentSpatial=initializer===spatialInitializer;
+    const learnedSupport=this.currentSpatial?input.echoSupportM:8;
     if(this.id==='spline-slam'){
-      this.slam=new EchoSplineSlam({...splineOptions,vehicles:input.vehicles,mapStride:this.mapStride,finalT:input.snapshots,
+      this.slam=new EchoSplineSlam({...splineOptions,initializer:learnedInitializer,vehicles:input.vehicles,mapStride:this.mapStride,finalT:input.snapshots,
         poseSteps:this.protocol.guarded.parameters.poseSteps});
     }
     this.pairMethod=rightMethods[this.id]?.pairSelector;
     if(this.pairMethod)this.pairEstimator=new EchoComparison({...input,rightMethod:'wmp',echoBackend:this.echoBackend},domain,'echoSpline',stationaryCandidates);
-    if(this.id==='gbdt'||this.isSplineCnn)this.fixedSpline=this.spline && this.leftDeviceChoice.spline===this.deviceChoice.spline && (input.echoKnotM??2)===2 && (input.echoSupportM??8)===8
-      ? this.spline : new EchoSpline({...splineOptions,spacing:2,support:8});
+    if(this.id==='gbdt'||this.isSplineCnn)this.fixedSpline=this.spline && this.spline.initializer===learnedInitializer && this.leftDeviceChoice.spline===this.deviceChoice.spline && (input.echoKnotM??2)===2 && this.spline.fixedSupport===(learnedSupport??null)
+      ? this.spline : new EchoSpline({...splineOptions,initializer:learnedInitializer,spacing:2,support:learnedSupport});
     if(this.id==='wmp'){
       const {parameters,refinement,clustering}=this.protocol.guarded;
       this.wmp=new PSPT({refinement,clustering,domain:bounds,...parameters},{densityOnly:true});
@@ -99,14 +111,15 @@ export class EchoComparison {
     }
     if(this.side==='echoSpline' || this.closed)return;
     if(this.pairEstimator){
-      const {createPairSelector}=await import('./echo-pair-selection/selector.mjs?v=20261119-cnn-stride4');
+      const {createPairSelector}=await import('./echo-pair-selection/selector.mjs?v=20261204-derived');
       if(this.closed)return;
-      this.pairSelector=createPairSelector(this.pairMethod,this.vehicles);
+      this.pairSelector=createPairSelector(this.pairMethod,this.vehicles,this.currentSpatial);
       await this.pairEstimator.loadModel({useGpu});
       return;
     }
     if(this.isSplineCnn){
-      [this.tree,this.cnn]=await Promise.all([modelData('gbdt'),neuralRuntime(this.id)]);
+      [this.tree,this.cnn,this.cnnResidual]=await Promise.all([modelData('gbdt'),neuralRuntime(this.id),
+        this.currentSpatial?modelData('cnn-spatial-residual'):null]);
       if(this.cnn.weights['start.weight'].shape[2]!==23)
         throw new Error('EchoSpline-CNN requires a 23-channel checkpoint');
       if(useGpu&&this.deviceChoice.neural&&!this.closed){
@@ -116,7 +129,7 @@ export class EchoComparison {
       }
       if(this.closed)this.cnn.gpu?.close();
     }
-    else if(this.id==='gbdt')this.tree=await modelData('gbdt');
+    else if(this.id==='gbdt')this.tree=await modelData(this.currentSpatial?'gbdt-spatial':'gbdt');
     else if(this.id==='gat'){
       this.model=new GatGpr(await neuralRuntime('gat'),this.vehicles);
       if(useGpu&&this.deviceChoice.neural&&!this.closed)await this.model.useGpu();
@@ -245,26 +258,50 @@ export class EchoComparison {
       (this.fixedSplineGpu?.completedCalls??this.fixedGpuCallsBeforeLoss??0);
   }
   correctedMap(result,pairCount) {
-    if(!result.fit)return {curves:[],candidates:[]};
+    if(!result.fit)return {curves:result.curves??[],candidates:[]};
     const weight=this.protocol.guarded.residualWeight??1;
     if(this.isSplineCnn && weight===0 && result.curves)return {curves:result.curves,candidates:[]};
     let fit=result.fit;
-    const flip=this.isSplineCnn && fit.sign<0;
+    const flip=(this.isSplineCnn || this.currentSpatial) && fit.sign<0;
     if(flip){
       // Express the selected lower wall in the upper-wall coordinates used in training.
       fit={...fit,heights:fit.heights.map(y=>-y),prior:fit.prior.map(y=>-y),
         points:fit.points.map(([x,y,slope])=>[x,-y,-slope]),matches:fit.matches.map(m=>({...m,g:-m.g}))};
     }
-    const curves=correctFit(fit,this.tree,pairCount,8);
-    if(!this.isSplineCnn || !curves.length)return {curves,candidates:[]};
+    const support=fit.support??this.fixedSpline.grid.support;
+    // The frozen CNN expects its original 8 m input neighbourhood. Report only physically supported samples.
+    const rows=this.cnnResidual?new Array(fit.x.length):null;
+    const curves=correctFit(fit,this.tree,pairCount,rows?Math.max(8,support):support,rows);
+    if(!this.isSplineCnn || !curves.length)
+      return {curves:flip?curves.map(line=>line.map(([x,y])=>[x,-y])):curves,candidates:[]};
     const extra=this.cnn.weights['start.weight'].shape[2]>11?this.fixedSpline.cnnPoints(result.fit.sign):null;
     const evidence=extra?{points:flip?extra.map(points=>points.map(([x,y,s])=>[x,-y,-s])):extra,
       links:pairCount,sign:flip?-1:1}:undefined;
-    const map=({base})=>({curves:curves.map(line=>line.map(([x])=>{
-      const k=Math.round((x-fit.x[0])/.2),y=weight===1?base[k]:fit.heights[k]+weight*(base[k]-fit.heights[k]);
-      if(!Number.isFinite(y))throw new Error('EchoSpline-CNN lost a supported wall sample');
-      return [x,flip?-y:y];
-    })),candidates:[]});
+    const map=({base})=>{
+      const corrected=[];
+      const offset=k=>Number.isFinite(base[k])?base[k]-fit.heights[k]:0;
+      for(const line of curves){
+        let segment=[];
+        for(const [x] of line){
+          const k=Math.round((x-fit.x[0])/.2);
+          if(rows && fit.near[k]>support){
+            if(segment.length>1)corrected.push(segment);
+            segment=[];continue;
+          }
+          let y=base[k];
+          if(rows){
+            const l=Math.max(0,k-1),r=Math.min(base.length-1,k+1);
+            const slope=(offset(r)-offset(l))/Math.max(1e-6,fit.x[r]-fit.x[l]);
+            y+=residualValue(this.cnnResidual,Float32Array.from([...rows[k],offset(k),slope]));
+          }
+          if(weight!==1)y=fit.heights[k]+weight*(y-fit.heights[k]);
+          if(!Number.isFinite(y))throw new Error('EchoSpline-CNN lost a supported wall sample');
+          segment.push([x,flip?-y:y]);
+        }
+        if(segment.length>1)corrected.push(segment);
+      }
+      return {curves:corrected,candidates:[]};
+    };
     const proposal=splineCnnProposal(this.cnn,fit,curves,evidence);
     return proposal?.then?proposal.then(map):map(proposal);
   }

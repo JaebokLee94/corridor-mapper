@@ -80,7 +80,7 @@ test('frozen learned methods reproduce independent Python estimates on the refer
 });
 
 
-test('current CNN and its saved alias share the fixed anchor while historical protocol metadata stays distinct',()=>{
+test('current CNN shares the updated spatial anchor and restores historical anchors by version',()=>{
   for(const rightMethod of ['spline-cnn','spline-cnn-fast']){
     const input={scene:'paper-upper',vehicles:3,rightMethod},domain=[0,100,-20,50];
     const shared=new EchoComparison(input,domain),custom=new EchoComparison({...input,echoKnotM:4},domain);
@@ -88,6 +88,13 @@ test('current CNN and its saved alias share the fixed anchor while historical pr
     assert.equal(shared.cnnConfigs,undefined);assert.equal(custom.cnnConfigs,undefined);
     assert.equal(shared.protocol.guarded.id,'spline-cnn-fast');
     assert.equal(shared.fixedSpline,shared.spline);
+    assert.equal(shared.fixedSpline.initializer,'spatial-tangent-20261204');
+    const oldSpatial=new EchoComparison({...input,splineInitializer:'spatial-tangent'},domain);
+    assert.notEqual(oldSpatial.fixedSpline,oldSpatial.spline);
+    assert.equal(oldSpatial.fixedSpline.initializer,'common-tangent');
+    assert.equal(oldSpatial.spline.grid.initialBending,.4);oldSpatial.close();
+    const archived=new EchoComparison({...input,splineInitializer:'common-tangent'},domain);
+    assert.equal(archived.fixedSpline,archived.spline);archived.close();
     assert.notEqual(custom.fixedSpline,custom.spline);
     assert.equal(echoProtocol(input).guarded.id,rightMethod);
     shared.close();custom.close();
@@ -102,8 +109,12 @@ test('current CNN and its saved alias share the fixed anchor while historical pr
 test('family defaults and explicit historical overrides are preserved in the recorded protocol',()=>{
   const family=(rightMethod,extra={})=>echoProtocol(experimentSettings({rightMethod,...extra})).guarded;
   const rugged=family('spline-cnn-fast'),fast=family('pair-extra-trees'),slam=family('spline-slam');
-  assert.deepEqual([rugged.mapUpdateStride,rugged.residualWeight],[4,.5]);
-  assert.deepEqual([fast.warmupFrames,fast.mapUpdateStride],[15,4]);
+  assert.deepEqual([rugged.mapUpdateStride,rugged.residualWeight],[4,1]);
+  assert.deepEqual([fast.warmupFrames,fast.mapUpdateStride],[15,3]);
+  for(const splineInitializer of ['common-tangent','spatial-tangent','range-rate']){
+    assert.equal(family('spline-cnn-fast',{splineInitializer}).residualWeight,.5);
+    assert.equal(family('pair-extra-trees',{splineInitializer}).mapUpdateStride,4);
+  }
   assert.deepEqual([slam.mapUpdateStride,slam.parameters.poseSteps],[8,2]);
   for(const id of ['pair-ridge','pair-gbdt'])assert.equal(family(id).mapUpdateStride,1);
   const input=experimentSettings({rightMethod:'pair-extra-trees',splineInitializer:'range-rate',pairMapStride:1,pairWarmupFrames:0});

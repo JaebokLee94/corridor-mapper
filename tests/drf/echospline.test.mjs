@@ -9,14 +9,20 @@ function flat(t,level,spread=true){
     const a=positions[i],b=positions[j];configs.push({i:i+1,j:j+1,pHat_i:a,pHat_j:b,paths:[{dHat:Math.hypot(a[0]-b[0],2*level-a[1]-b[1])}]});
   }return {t,configs};
 }
-test('multi-echo fit recovers a flat reflector from exact image-source distances; reflection ambiguity abstains',()=>{
+test('multi-echo fit recovers a flat reflector from exact image-source distances; reflection ambiguity returns both mirror walls',()=>{
   for(const level of [8,-8]){
     const method=new EchoSpline();for(let t=1;t<=20;t++)method.observe(flat(t,level));
     const {curves,ambiguous}=method.estimate();assert.equal(ambiguous,false);assert.ok(curves.flat().length>90);
     for(const [,y] of curves.flat())assert.ok(Math.abs(y-level)<.005);
   }
   const blind=new EchoSpline();for(let t=1;t<=20;t++)blind.observe(flat(t,8,false));
-  assert.deepEqual(blind.estimate().curves,[]);assert.equal(blind.estimate().ambiguous,true);
+  const both=blind.estimate();
+  assert.equal(both.ambiguous,true);
+  // All vehicles have y=1. The image of y=8 across their track is y=-6.
+  assert.deepEqual(both.curves.map(c=>Math.round(c[0][1])).sort((a,b)=>a-b),[-6,8]);
+  const legacy=new EchoSpline({initializer:'common-tangent'});
+  for(let t=1;t<=20;t++)legacy.observe(flat(t,8,false));
+  assert.deepEqual(legacy.estimate().curves,[]);
 });
 test('initial spline reproduces a constant height and declines an underdetermined fit',()=>{
   let initial;
@@ -142,12 +148,29 @@ test('external tangent contacts recover both endpoints of a known tilted mirror 
   assert.equal(commonTangents(circle(0),2,circle(.5),4).length,0);
 });
 
-test('a missing pair packet cannot join two short echo tracks into a five-frame tangent fit',()=>{
+test('a missing pair packet splits tracks; short identifiable tracks still contribute',()=>{
   const m=new EchoSpline({upper:true});
   for(let t=1;t<=7;t++){
     const w=flat(t,8);w.configs=t===4?[]:[w.configs[0]];
     m.observe(w);
   }
   assert.deepEqual(m.tracks.map(track=>track.length),[3,3]);
-  assert.deepEqual(m.estimate().curves,[]);
+  const {fit}=m.estimate(true);
+  assert.ok(fit.points.length>=5);
+  assert.ok(fit.points.every(([,y])=>Math.abs(y-8)<1e-9));
+});
+
+test('a received empty packet coasts once, and a nonempty unrelated measurement ends a track',()=>{
+  const run=lengths=>{
+    const method=new EchoSpline();
+    lengths.forEach((ranges,i)=>{
+      const frame=flat(i+1,8);frame.configs=frame.configs.slice(0,1);
+      frame.configs[0].paths=ranges.map(dHat=>({dHat}));
+      method.observe(frame);
+    });
+    return method.tracks.map(tr=>tr.map(row=>row.p.t));
+  };
+  assert.deepEqual(run([[20],[21],[],[23]]),[[1,2,4]]);
+  assert.deepEqual(run([[20],[21],[],[],[24]]),[[1,2],[5]]);
+  assert.deepEqual(run([[20],[21],[40],[23]]),[[1,2],[3],[4]]);
 });

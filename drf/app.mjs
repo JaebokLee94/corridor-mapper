@@ -1,8 +1,9 @@
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261130-common-tangent';
+import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261204-derived';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
 import { PAPER_SETTINGS } from './paper-preset.mjs';
-import { renderMath } from './latex.mjs';
 import { wallXRange } from './wall-extent.mjs';
+import { renderMath } from './latex.mjs';
 import { setMathText } from './dom-math.mjs';
 import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261112-upper-wmp';
 import { sweepCsv } from './sweep-export.mjs';
@@ -10,16 +11,16 @@ import { DEFAULT_INPUT, LAYERED_DOMAIN, createSceneGeometry } from './scenario.m
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261204-wall-x-range';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
-import { rightMethods, activeRightMethods, canonicalRightMethod } from './right-methods.mjs?v=20261130-common-tangent';
-import { echoProtocol } from './echo-comparison.mjs?v=20261130-common-tangent';
+import { rightMethods, activeRightMethods, canonicalRightMethod } from './right-methods.mjs?v=20261204-derived';
+import { echoProtocol } from './echo-comparison.mjs?v=20261204-derived';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261112-upper-wmp';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261204-wall-x-range';
-import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261204-wall-x-range';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261204-derived';
+import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261204-derived';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261204-wall-x-range';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261204-derived';
 import { createRunPreloader } from './run-preloader.mjs?v=20261104-background2';
 
 renderMath();
@@ -41,7 +42,7 @@ function renderThresholdProtocol(protocol = echoProtocol()) {
       $('thresholdDetails').textContent=(info.description??info.name)+cadence+blend+pose+(wmp.training?' '+wmp.training+'.':'');
       return;
     }
-    $('thresholdDetails').textContent=`EchoSpline uses ${p.knotSpacingM} m knots and ${p.supportDistanceM} m support reach. WM-P uses the fixed selection threshold ${wmp.threshold.toFixed(4)}.`;
+    $('thresholdDetails').textContent=`EchoSpline uses ${p.knotSpacingM} m knots and ${p.supportDistanceM==null?'one measured observation interval':p.supportDistanceM+' m'} of support reach. WM-P uses the fixed selection threshold ${wmp.threshold.toFixed(4)}.`;
     return;
   }
   const { guarded, baseline } = protocol;
@@ -114,7 +115,9 @@ function installSidebarControls() {
 }
 function fillSettings(input) {
   state.unshownSettings={};
-  for (const [key, value] of Object.entries({echoKnotM:2,echoSupportM:8,echoBackend:'auto',computeDevice:'auto',rightMethod:'wmp',...input})) {
+  const saved=state.scenario?.input===input && state.protocol?.echoSpline;
+  const initializer=input.splineInitializer??(saved?(saved.parameters?.initializer??'range-rate'):spatialInitializer);
+  for (const [key, value] of Object.entries({splineInitializer:initializer,echoKnotM:2,echoSupportM:'',echoBackend:'auto',computeDevice:'auto',rightMethod:'wmp',...input})) {
     const field = form.elements.namedItem(key);
     if(key==='rightMethod'){field.value=canonicalRightMethod(value);continue;}
     if (field) field.type === 'checkbox' ? field.checked = value : field.value = String(value);
@@ -131,7 +134,7 @@ function settings() {
   return normalizeInput({...state.unshownSettings,...values});
 }
 function createLocalWorker(name) {
-  const revision = '20261204-wall-x-range';
+  const revision = '20261204-derived';
   return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
@@ -404,7 +407,12 @@ async function receiveRunMessage(data, generation) {
       state.fieldViewBounds=data.viewBounds;
       if (data.viewBounds) updateHeatmapViewport();
       state.measurementTotal = data.scenario.input.snapshots; state.generatedSnapshots = state.measurementTotal;
-      if (state.server) { fillSettings(data.scenario.input); location.hash = `v1=${encodeURIComponent(JSON.stringify(data.scenario.input))}`; }
+      if (state.server) {
+        fillSettings(data.scenario.input);
+        const input={...data.scenario.input};
+        if (state.protocol.echoSpline) input.splineInitializer??=state.protocol.echoSpline.parameters?.initializer??'range-rate';
+        location.hash = `v1=${encodeURIComponent(JSON.stringify(input))}`;
+      }
       // Inspection is separate from the run and cannot hold up its progress.
       hoverWorker = makeWorker('field'); evalWorker = makeWorker('eval');
       void evalWorker.request({ type: 'init', scenario: data.scenario, grid: data.grid }).catch(error => {
@@ -1207,12 +1215,12 @@ window.addEventListener('beforeunload', () => {
   for (const worker of state.workers) worker.detach ? worker.detach() : worker.stop();
   if (state.sweep?.detach) state.sweep.detach(); else state.sweep?.cancel();
 });
-const pageDefaults = {...DEFAULT_INPUT, ...PAPER_SETTINGS,
+const pageDefaults = {...DEFAULT_INPUT, ...PAPER_SETTINGS, splineInitializer:spatialInitializer,
   vehicles:['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) ? 3 : 10};
 let initialInput = pageDefaults;
 try {
   const hasSharedInput=location.hash.startsWith('#v1='),raw=hasSharedInput ? JSON.parse(decodeURIComponent(location.hash.slice(4))) : pageDefaults;
-  initialInput=normalizeInput({...raw,scene:raw.scene === PAPER_SETTINGS.scene ? raw.scene : 'layered'});
+  initialInput=normalizeInput({...raw,splineInitializer:raw.splineInitializer??'common-tangent',scene:raw.scene === PAPER_SETTINGS.scene ? raw.scene : 'layered'});
   if(raw.rightMethod==='spline-cnn')notice('이전 EchoSpline-CNN 설정을 현재 EchoSpline-CNN으로 전환했습니다.');
   // Keep shared experiments reproducible. Bare visits use the precomputed bank.
   if (!hasSharedInput) {

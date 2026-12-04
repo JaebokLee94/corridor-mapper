@@ -1,3 +1,4 @@
+import {spatialInitializer,previousSpatialInitializer} from '../../drf/echospline-spatial.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -64,7 +65,7 @@ test('current and migrated CNN requests initialize only the selected CPU, fleet 
     [{vehicles:3,computeDevice:'gpu'},true,true],
   ]){
     const allocated={spline:0,neural:0},closed={spline:0,neural:0};
-    const context=vm.createContext({computationDevice,canonicalRightMethod,echoProtocol:()=>({guarded:{}}),rightMethods:{'spline-cnn-fast':{}},
+    const context=vm.createContext({computationDevice,canonicalRightMethod,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
       EchoSpline:class {constructor(){this.grid={};}},modelData:async()=>({}),
       neuralRuntime:async name=>{assert.equal(name,'spline-cnn-fast');return {weights:{'start.weight':{shape:[3,3,23,64]}}};},
       createSplineGpu:async()=>{allocated.spline++;return {destroy(){closed.spline++;}};},
@@ -103,12 +104,12 @@ test('combined comparisons allocate each spline stage independently and share on
     const allocations=[];
     const context=vm.createContext({
       computationDevice:(_input,method)=>({requested:'auto',neural:false,spline:method==='echoSpline'?leftGpu:rightGpu}),
-      canonicalRightMethod,echoProtocol:()=>({guarded:{}}),rightMethods:{gbdt:{}},
-      EchoSpline:class {constructor(options){this.options=options;this.grid={};}},
+      canonicalRightMethod,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{gbdt:{}},
+      EchoSpline:class {constructor(options){this.options=options;this.initializer=options.initializer??spatialInitializer;this.fixedSupport=options.support??(this.initializer===spatialInitializer?null:8);this.grid={};}},
       modelData:async()=>({}),createSplineGpu:async()=>{const gpu={destroy(){}};allocations.push(gpu);return gpu;},
     });
     vm.runInContext(classSource+'\nglobalThis.Comparison=EchoComparison;',context);
-    const estimator=new context.Comparison({scene:'paper-upper',vehicles:10,rightMethod:'gbdt'},[0,100,-20,50]);
+    const estimator=new context.Comparison({scene:'paper-upper',splineInitializer:'common-tangent',vehicles:10,rightMethod:'gbdt'},[0,100,-20,50]);
     assert.equal(estimator.spline===estimator.fixedSpline,leftGpu===rightGpu);
     await estimator.loadModel({useGpu:true});
     assert.equal(Boolean(estimator.splineGpu),leftGpu);

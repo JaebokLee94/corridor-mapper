@@ -1,15 +1,18 @@
 /** EchoSpline (method 5). Fit a single-valued wall to measured bistatic ranges.
  * Inputs: successive measured snapshots (pair IDs, two positions [m], ranges [m]).
- * Output: separate polylines in metres, within a configured horizontal distance of contact support (default 8 m).
+ * Output: separate polylines in metres, within one measured horizontal observation interval of contact support by default.
  * No labels, future snapshots, field pixels or trained weights enter the fit.
  * For M nonempty pair/snapshots, N horizontal samples and K spline coefficients,
  * each fit iteration scans O(MN) distances, plus echo assignment and a banded solve.
- * The fixed-degree external tangent solves cost O(T) for T track rows; stable
- * windows cache roots in O(T) memory. Multiple signs reuse the same roots.
+ * For a monotone T-row track with K observations per spatial window, local fits
+ * cost O(TK), or O(T²) for reversing tracks. Both wall sides reuse each pair of contacts.
  */
 import { commonTangents } from './common-tangent.mjs';
 import { extendTrajectoryDomain } from './trajectory-domain.mjs';
 import { exactMedian } from './order-statistic.mjs';
+import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,forecastRange,localLine,midpoint,movement,
+  normalCutoff,trackNoise,missedCost,matchBudget,confidenceGap} from './echospline-spatial.mjs?v=20261204-derived';
+import {partialRanges} from './partial-range-assignment.mjs';
 import { minimumAssignment } from './range-assignment.mjs';
 const clip=(x,a,b)=>Math.min(b,Math.max(a,x));
 const zeros=n=>new Float64Array(n);
@@ -96,8 +99,8 @@ function linearLength(track,k) {
   return sum/width+(k-start-center)*moment/(width*(width*width-1)/12);
 }
 
-function adjacentTangents(track,j) {
-  const a=track[j-1].p,b=track[j].p,r=linearLength(track,j-1),s=linearLength(track,j);
+function adjacentTangents(track,j,r=linearLength(track,j-1),s=linearLength(track,j)) {
+  const a=track[j-1].p,b=track[j].p;
   const distance=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
   const admissible=(p,v)=>v>0 && v*v-(p.b[0]-p.a[0])**2-(p.b[1]-p.a[1])**2>.01;
   if(!admissible(a,r) || !admissible(b,s) ||
@@ -108,23 +111,32 @@ function adjacentTangents(track,j) {
 // Keep candidates from both endpoints inside the measured trajectory domain.
 // Adjacent accepted pairs share a frame: keep its contact from the first pair.
 // A new frame can change endpoint smoothing, or expand bounds for older roots.
-function tangentSupports(tracks,signs,limits,sides) {
+function tangentSupports(tracks,signs,limits,sides,sigmaRange) {
+  const spatial=sigmaRange!==undefined;
   const valid=(point,p,sign)=>point[0]>=limits[0] && point[0]<=limits[1] &&
     sign*point[1]>=Math.max(sign*p.a[1],sign*p.b[1])-.4;
   for(const track of tracks){
-    if(track.length<5)continue;
+    if(track.length<(spatial?2:5))continue;
+    let previousLine=spatial?localLine(track,0):null;
     const lastAccepted=signs.map(()=>-1);
     for(let j=1;j<track.length;j++){
       const row=track[j],prev=track[j-1];
-      let roots=row.tangents;
-      if(!roots){
+      let roots=row.tangents,cutoff=.3;
+      if(spatial){
+        const prevLine=previousLine;
+        previousLine=localLine(track,j);
+        if(row.p.t!==prev.p.t+1 || !prevLine || !previousLine)continue;
+        roots=adjacentTangents(track,j,prevLine.value,previousLine.value);
+        if(!roots.length)continue;
+        cutoff=normalCutoff(prevLine,previousLine,sigmaRange,movement(prev.p,row.p));
+      }else if(!roots){
         roots=adjacentTangents(track,j);
         if(track.closed || (track.length>=7 && j+3<track.length))row.tangents=roots;
       }
       for(let h=0;h<signs.length;h++){
         const sign=signs[h],includePrevious=lastAccepted[h]!==j-1;
         for(const line of roots){
-          if(!(sign*line.normal[1]>.3) || !valid(line.previous,prev.p,sign) || !valid(line.current,row.p,sign))continue;
+          if(!(sign*line.normal[1]>cutoff) || !valid(line.previous,prev.p,sign) || !valid(line.current,row.p,sign))continue;
           if(includePrevious)sides[h].push([...line.previous,line.slope]);
           sides[h].push([...line.current,line.slope]);
           lastAccepted[h]=j;
@@ -182,14 +194,14 @@ function rayDistances(ray,heights){
   return ray.d;
 }
 function* fit(observations,points,sign,grid,details,stationaryCandidates){
-  const {x,knots,n,B,spacing,support}=grid,{y,near}=initialise(points,x),prior=zeros(n*4),rhs=zeros(n);
+  const {x,knots,n,B,spacing,support,spatial}=grid,{y,near}=initialise(points,x),prior=zeros(n*4),rhs=zeros(n);
   for(let j=0;j<x.length;j++){
-    const {idx,w}=B[j],weight=1/(1+(near[j]/2)**2);outer(prior,idx,w,weight);
+    const {idx,w}=B[j],weight=spatial?1:1/(1+(near[j]/2)**2);outer(prior,idx,w,weight);
     for(let k=0;k<4;k++)rhs[idx+k]+=w[k]*weight*y[j];
   }
-  const reg=zeros(4*n),nr=observations.reduce((s,o)=>s+o.rs.length,0),strength=.2*Math.max(nr/300,1);
+  const reg=zeros(4*n),nr=observations.reduce((s,o)=>s+o.rs.length,0),strength=spatial?nr*physicalDesign.correctionPerEcho:.2*Math.max(nr/300,1);
   for(let j=0;j<n;j++)reg[j*4]=strength;
-  for(let j=0;j<n-2;j++){outer(prior,j,[1,-2,1],.1);outer(reg,j,[1,-2,1],strength*.5);}
+  for(let j=0;j<n-2;j++){outer(prior,j,[1,-2,1],spatial?grid.initialBending:.1);outer(reg,j,[1,-2,1],spatial?strength:strength*.5);}
   const pin=solve(prior,rhs,n);
   if(!pin)return null;
   let coef=pin;
@@ -253,6 +265,18 @@ function* fit(observations,points,sign,grid,details,stationaryCandidates){
       for(const id of order){
         if(!resolved||hitRange[id]-hitRange[order[resolved-1]]>=.6)order[resolved++]=id;
       }
+      if(spatial){
+        const predictions=order.slice(0,resolved).map(id=>hitRange[id]);
+        const pairs=partialRanges(rs,predictions,e=>.5*e*e,matchBudget);
+        for(const [i,k] of pairs){
+          const id=order[k],e=hitRange[id]-rs[i];
+          matchedRows.oi[count]=oi;matchedRows.j[count]=hitGrid[id];matchedRows.h[count]=hitOffset[id];
+          matchedRows.e[count]=e;matchedRows.weight[count]=1;count++;
+          dataLoss+=.5*e*e;
+        }
+        dataLoss+=resolved*missedCost-pairs.length*matchBudget;
+        continue;
+      }
       let numPairs=0;
       for(let i=0;i<rs.length;i++){
         for(let k=0;k<resolved;k++){
@@ -299,7 +323,7 @@ function* fit(observations,points,sign,grid,details,stationaryCandidates){
     if(!delta)return null;
     let accepted=false,move=0;
     const steps=[1,.5,.25,.125];
-    const trial=step=>coef.map((v,j)=>pin[j]+clip(v+step*delta[j]-pin[j],-2,2));
+    const trial=step=>coef.map((v,j)=>spatial?v+step*delta[j]:pin[j]+clip(v+step*delta[j]-pin[j],-2,2));
     const proposals=candidates?.batch?steps.map(trial):null;
     const heights=proposals?.map(sample);
     const masks=proposals?yield candidates.batch(heights):null;
@@ -322,14 +346,17 @@ function* fit(observations,points,sign,grid,details,stationaryCandidates){
   for(let j=0;j<x.length;j++){if(near[j]<=support)run.push([x[j],state.heights[j]]);else{if(run.length>=2)curves.push(run);run=[];}}
   if(run.length>=2)curves.push(run);
   return {curves,cost:state.dataLoss/nr,matched:state.count,
-    ...(details?{fit:{sign,points,x,prior:y,heights:state.heights,near,matches}}:{})};
+    ...(details?{fit:{sign,points,x,prior:y,heights:state.heights,near,matches,...(spatial?{rangeLoss:state.dataLoss,support}:{})}}:{})};
 }
 export class EchoSpline {
-  constructor({upper=false,spacing=2,support=8,stationaryCandidates,initializer='common-tangent'}={}){
-    if(!['common-tangent','range-rate'].includes(initializer))throw new RangeError('Unknown EchoSpline initializer');
+  constructor({upper=false,spacing=2,support,stationaryCandidates,initializer=spatialInitializer}={}){
+    if(!isSpatialInitializer(initializer) && !['common-tangent','range-rate'].includes(initializer))throw new RangeError('Unknown EchoSpline initializer');
     this.initializer=initializer;
     this.upper=upper;this.referenceFit=upper;this.pairs=new Map();this.obs=[];this.tracks=[];
-    this.grid={spacing,support,stationaryCandidates};this.straight=true;
+    this.spatial=isSpatialInitializer(initializer);
+    this.fixedSupport=support??(this.spatial?null:8);
+    this.stepDistances=[];
+    this.grid={spacing,initialBending:initializer===previousSpatialInitializer?.4:physicalDesign.initialBending,support:this.fixedSupport,spatial:this.spatial,stationaryCandidates};this.straight=true;
   }
   // Build the grid only when a fit is requested. All rays must use the current
   // x array, including old measurements when the observed route expands left.
@@ -364,7 +391,7 @@ export class EchoSpline {
       const key=c.i+','+c.j,rs=c.paths.map(p=>p.dHat),a=c.pHat_i,b=c.pHat_j;
       if(!this.pairs.has(key))this.pairs.set(key,{frames:[],active:[]});
       const pair=this.pairs.get(key),frames=pair.frames,prev=frames.at(-1),p={t:wire.t,a,b,rs,va:[0,0],vb:[0,0]};
-      if(this.initializer==='common-tangent' && prev && wire.t!==prev.t+1){
+      if(this.initializer!=='range-rate' && prev && wire.t!==prev.t+1){
         // A missing pair packet also breaks the one-frame ellipse pairing.
         for(const track of pair.active)track.closed=true;
         pair.active=[];
@@ -375,16 +402,38 @@ export class EchoSpline {
           prev[vel]=frames.length<2?p[vel]:p[pos].map((v,i)=>(v-frames.at(-2)[pos][i])/2);
         }
       }
+      if(this.spatial && this.fixedSupport===null && prev && prev.t+1===p.t)
+        this.stepDistances.push(Math.abs(midpoint(p)-midpoint(prev)));
       frames.push(p);
       if(rs.length){
         p.rayA=rayAt(a);p.rayB=rayAt(b);this.obs.push(p);
       }
-      const pred=pair.active.map(tr=>{const last=tr.at(-1).r,n=Math.min(tr.length-1,3);return last+(n?clip((last-tr[tr.length-1-n].r)/n,-1.8,1.8):0);});
+      if(this.spatial && !rs.length){
+        // A received zero-echo packet may bridge one missing detection, never two.
+        pair.active=pair.active.filter(tr=>{
+          const keep=tr.at(-1).p.t===p.t-1;
+          tr.closed=!keep;
+          return keep;
+        });
+        continue;
+      }
+      const pred=this.spatial?pair.active.map(tr=>forecastRange(tr,p)):pair.active.map(tr=>{const last=tr.at(-1).r,n=Math.min(tr.length-1,3);return last+(n?clip((last-tr[tr.length-1-n].r)/n,-1.8,1.8):0);});
       const next=[],used=new Set();
-      const matches=this.referenceFit?minimumAssignment(pred.length,rs.length,(i,j)=>Math.abs(pred[i]-rs[j])):match(pred,rs);
+      const matches=!this.spatial && this.referenceFit?minimumAssignment(pred.length,rs.length,(i,j)=>Math.abs(pred[i]-rs[j])):match(pred,rs);
       for(const tr of pair.active)tr.closed=true;
-      for(const [i,j] of matches)if(Math.abs(pred[i]-rs[j])<=3.25){const tr=pair.active[i];tr.closed=false;tr.push({r:rs[j],p});next.push(tr);used.add(j);}
-      rs.forEach((r,j)=>{if(!used.has(j)){const tr=[{r,p}];next.push(tr);this.tracks.push(tr);}});
+      for(const [i,j] of matches)if(Math.abs(pred[i]-rs[j])<=3.25){
+        const tr=pair.active[i];
+        if(this.spatial){
+          const direction=Math.sign(midpoint(p)-midpoint(tr.at(-1).p));
+          if(direction && tr.direction && direction!==tr.direction)tr.monotone=false;
+          if(direction)tr.direction=direction;
+        }
+        tr.closed=false;tr.push({r:rs[j],p});next.push(tr);used.add(j);
+      }
+      rs.forEach((r,j)=>{if(!used.has(j)){
+        const tr=[{r,p}];if(this.spatial)tr.monotone=true;
+        next.push(tr);this.tracks.push(tr);
+      }});
       pair.active=next;
     }
   }
@@ -416,8 +465,13 @@ export class EchoSpline {
   }
   *estimateMaps(details,stationaryCandidates){
     let best=null,ambiguous=false;
+    const candidates=[];
     const signs=this.upper?[1]:[1,-1],sides=signs.map(()=>[]);
-    if(this.initializer==='common-tangent')tangentSupports(this.tracks,signs,this.limits,sides);
+    if(this.initializer!=='range-rate'){
+      if(this.spatial && this.fixedSupport===null)
+        this.grid.support=this.stepDistances.length?exactMedian(this.stepDistances.slice()):0;
+      tangentSupports(this.tracks,signs,this.limits,sides,this.spatial?trackNoise(this.tracks):undefined);
+    }
     else for(const tr of this.tracks)if(tr.length>=5)for(let j=0;j<tr.length;j++){
       const row=tr[j];
       // A closed track also has fixed edge windows: the following pair frame completed its last velocity.
@@ -438,9 +492,17 @@ export class EchoSpline {
       if(pts.length<5)continue;
       const candidate=yield* fit(this.obs,pts,sign,this.grid,details,stationaryCandidates);
       if(!candidate)continue;
+      if(this.spatial)candidates.push(candidate);
       if(!best||candidate.cost<best.cost-1e-10){best=candidate;ambiguous=false;}
       else if(Math.abs(candidate.cost-best.cost)<=1e-10)ambiguous=true;
     }
-    return {...(details && !ambiguous && best?{fit:best.fit}:{}),curves:ambiguous?[]:best?.curves??[],matchedEchoes:best?.matched??0,rangeCount:this.obs.reduce((s,o)=>s+o.rs.length,0),ambiguous};
+    const rangeCount=this.obs.reduce((s,o)=>s+o.rs.length,0);
+    if(candidates.length===2){
+      const gap=rangeCount*Math.abs(candidates[1].cost-candidates[0].cost);
+      if(ambiguous || gap<confidenceGap){
+        return {curves:candidates.flatMap(c=>c.curves),matchedEchoes:best.matched,rangeCount,ambiguous:true};
+      }
+    }
+    return {...(details && !ambiguous && best?{fit:best.fit}:{}),curves:ambiguous?[]:best?.curves??[],matchedEchoes:best?.matched??0,rangeCount,ambiguous};
   }
 }

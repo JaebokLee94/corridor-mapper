@@ -1,4 +1,4 @@
-import { EchoComparison } from './echo-comparison.mjs?v=20261130-common-tangent';
+import { EchoComparison } from './echo-comparison.mjs?v=20261204-derived';
 // Only declared range noise and measured snapshots cross the inference boundary.
 let estimator,side;
 globalThis.onmessage=async ({data})=>{
