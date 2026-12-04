@@ -40,7 +40,8 @@ export async function remoteScenario(raw, endpoint, progress=()=>{}, physicalOnl
   try {await Promise.all(Array.from({length:Math.min(6,Math.ceil(input.snapshots/12))},receive));}
   finally {abort.abort();}
   if(!geometry?.spans||done!==input.snapshots) throw new Error('Missing DGX scene');
-  if(input.trajectory && geometry.wallGeneration?.trajectory!==input.trajectory) throw new Error('DGX did not use the requested trajectory');
+  const trajectory=input.trajectory??input.route;
+  if(trajectory && geometry.wallGeneration?.trajectory!==trajectory) throw new Error('DGX did not use the requested trajectory');
   if(physicalOnly) return {vehicles:input.vehicles,snapshots:input.snapshots,geometry,truth};
   return withSlamMeasurements({input,...geometry,truth,wire,simulatorMs:performance.now()-started,measurementBackend:'dgx-cuda',measurementBytes:bytes},raw?.rightMethod);
 }

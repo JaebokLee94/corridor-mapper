@@ -7,7 +7,7 @@ import { EchoComparison } from '../../drf/echo-comparison.mjs';
 import { computationDevice } from '../../drf/compute-device.mjs';
 import { experimentSettings } from '../../drf/experiment-settings.mjs';
 import { workerMethod } from '../../drf/method-client.mjs';
-import { isSplineSlam, canonicalRightMethod } from '../../drf/right-methods.mjs';
+import { isGatMethod, isSplineSlam, canonicalRightMethod } from '../../drf/right-methods.mjs';
 
 test('CPU overrides every stage; mixed CNN and old spline GPU links remain explicit',()=>{
   for(const method of ['spline-cnn','spline-cnn-fast']){
@@ -43,8 +43,8 @@ for(const rightMethod of ['spline-cnn','spline-cnn-fast'])test(`${rightMethod}: 
 
 test('Auto uses the fleet policy while explicit CPU, GPU and spline overrides retain priority',()=>{
   const neural = new Set(['spline-cnn','spline-cnn-fast','arc']), fleetSpline = new Set(['echoSpline','spline-cnn','spline-cnn-fast']);
-  for(const vehicles of [3,10])for(const method of ['echoSpline','spline-cnn','spline-cnn-fast','arc','pair-ridge','pair-gbdt','pair-extra-trees','gat','wmp']){
-    assert.deepEqual(computationDevice({vehicles},method),{requested:'auto',neural:neural.has(method)||method==='gat'&&vehicles>=10,spline:vehicles>=10&&fleetSpline.has(method)},method+'/'+vehicles);
+  for(const vehicles of [3,10])for(const method of ['echoSpline','spline-cnn','spline-cnn-fast','arc','pair-ridge','pair-gbdt','pair-extra-trees','gat','gat-range-fit','wmp']){
+    assert.deepEqual(computationDevice({vehicles},method),{requested:'auto',neural:neural.has(method)||['gat','gat-range-fit'].includes(method)&&vehicles>=10,spline:vehicles>=10&&fleetSpline.has(method)},method+'/'+vehicles);
     assert.deepEqual(computationDevice({vehicles,computeDevice:'cpu',echoBackend:'gpu'},method),{requested:'cpu',neural:false,spline:false});
     assert.equal(computationDevice({vehicles,computeDevice:'gpu'},method).spline,true);
     assert.equal(computationDevice({vehicles,computeDevice:'gpu',echoBackend:'cpu'},method).spline,false);
@@ -65,7 +65,7 @@ test('current and migrated CNN requests initialize only the selected CPU, fleet 
     [{vehicles:3,computeDevice:'gpu'},true,true],
   ]){
     const allocated={spline:0,neural:0},closed={spline:0,neural:0};
-    const context=vm.createContext({computationDevice,canonicalRightMethod,isSplineSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
+    const context=vm.createContext({computationDevice,canonicalRightMethod,isGatMethod,isSplineSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
       EchoSpline:class {constructor(){this.grid={};}},modelData:async()=>({}),
       neuralRuntime:async name=>{assert.equal(name,'spline-cnn-fast');return {weights:{'start.weight':{shape:[3,3,23,64]}}};},
       createSplineGpu:async()=>{allocated.spline++;return {destroy(){closed.spline++;}};},
@@ -104,7 +104,7 @@ test('combined comparisons allocate each spline stage independently and share on
     const allocations=[];
     const context=vm.createContext({
       computationDevice:(_input,method)=>({requested:'auto',neural:false,spline:method==='echoSpline'?leftGpu:rightGpu}),
-      canonicalRightMethod,isSplineSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
+      canonicalRightMethod,isGatMethod,isSplineSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
       EchoSpline:class {constructor(options){this.options=options;this.initializer=options.initializer??spatialInitializer;this.fixedSupport=options.support??(this.initializer===spatialInitializer?null:8);this.grid={};}},
       neuralRuntime:async()=>({weights:{'start.weight':{shape:[1,1,23]}}}),modelData:async()=>({}),createSplineGpu:async()=>{const gpu={destroy(){}};allocations.push(gpu);return gpu;},
     });

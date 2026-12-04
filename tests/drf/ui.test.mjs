@@ -25,7 +25,11 @@ test('DRF DOM contract and readable stylesheet', () => {
   assert.match(geometryNote,/title="Both walls have independent shapes and a minimum vertical gap of 6 m\."/,'The tooltip defines the vertical gap in full');
   assert.match(html,/input name="scene" type="hidden" value="paper-upper"/);
   assert.doesNotMatch(html,/<select[^>]*name="scene"/);
-  assert.match(html,/<select id="wallConfiguration"><option value="paper-upper" selected>Upper wall · straight route<\/option><option value="both">Both walls<\/option><option value="upper">Upper only<\/option><option value="lower">Lower only<\/option>/);
+  const selector=html.match(/<select id="wallConfiguration"[^>]*>([\s\S]*?)<\/select>/)[1];
+  assert.deepEqual([...selector.matchAll(/<option value="([^"]+)"[^>]*>([^<]+)/g)].map(m=>[m[1],m[2]]),[
+    ['upper','Upper wall · corridor-following route'],['upper-straight','Upper wall · straight route'],
+    ['paper-upper','Upper wall · 100 m reference'],['both','Both walls'],['lower','Lower only']]);
+  assert.match(selector,/<option value="paper-upper" selected>/);
   assert.match(html,/name="snapshots"[^>]*max="120"[^>]*value="100"/);
   for (const path of ['../../drf/style.css','../../surf/style.css']) {
     const css=readFileSync(new URL(path,import.meta.url),'utf8');

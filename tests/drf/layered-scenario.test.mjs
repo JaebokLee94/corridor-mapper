@@ -228,3 +228,48 @@ test('previously exhausted rough walls retain the requested spacing, domain and 
     assert.deepEqual(createSceneGeometry(selected).wallModel,wallModel);
   }
 });
+
+
+test('switching just the upper-wall route keeps its geometry and x budget while separating the straight lanes', async () => {
+  const {experimentSettings} = await import('../../drf/experiment-settings.mjs');
+  const {truthCacheKey} = await import('../../drf/truth-cache.mjs');
+  const curved = input({wallSide:'upper', vehicles:3, snapshots:2, seed:234067508,
+    sigmaM:11.1, deltaM:5, sigmaDGeometry:1.72, deltaD:19});
+  const straight = experimentSettings({...curved, route:'straight'});
+  const {route, ...physical} = straight;
+  assert.equal(route, 'straight');
+  assert.deepEqual(physical, curved);
+  assert.notEqual(truthCacheKey(straight), truthCacheKey(curved));
+  const ordinary = createSceneGeometry(curved), lanes = createSceneGeometry(straight);
+  assert.deepEqual(lanes.spans, ordinary.spans);
+  assert.deepEqual(lanes.wallGeneration.rejections, ordinary.wallGeneration.rejections);
+  assert.deepEqual(lanes.wallGeneration.bounds, ordinary.wallGeneration.bounds);
+  assert.equal(lanes.wallGeneration.trajectory, 'straight');
+  const start = truePoses(0,20,lanes.wallModel);
+  const heights = start.map(p=>p[1]);
+  close(Math.max(...heights)-Math.min(...heights), 4);
+  assert.equal(new Set(heights).size,20);
+  const [[x1,y1],[x2,y2],[x3,y3]] = start;
+  close(Math.abs((x2-x1)*(y3-y1)-(x3-x1)*(y2-y1))/2, 9);
+  for (let t=1; t<=120; t++) {
+    const poses=truePoses(t,20,lanes.wallModel);
+    assert.deepEqual(poses.map(p=>p[0]), truePoses(t,20,ordinary.wallModel).map(p=>p[0]));
+    assert.deepEqual(poses.map(p=>p[1]), heights);
+    assert.deepEqual(truePoses(t,3,lanes.wallModel), poses.slice(0,3));
+    for (const [x,y] of poses) if (x<=lanes.wallModel.L) assert.ok(evaluateWall(lanes.wallModel,x,1).value-y>=1-1e-12);
+  }
+  const measured=await generateScenario(straight), config=measured.wire[1].configs[0];
+  const expected=truePoses(2,3,lanes.wallModel);
+  assert.deepEqual(measured.truth[1].p,expected);
+  assert.deepEqual([config.pHat_i,config.pHat_j],expected.slice(0,2));
+  assert.deepEqual(Object.keys(config).sort(),['i','j','pHat_i','pHat_j','Sigma_i','Sigma_j','paths'].sort());
+  for (const preset of [{scene:'paper-upper',wallSide:'upper'},{scene:'layered',wallSide:'both'}])
+    assert.throws(()=>experimentSettings({...preset,route:'straight'}), /layered upper wall/);
+  const slam=experimentSettings({...straight,rightMethod:'spline-slam'});
+  const slamDefault=experimentSettings({...curved,rightMethod:'spline-slam'});
+  assert.equal(slam.route,'straight');
+  assert.equal(slam.trajectory,'slam-curved');
+  assert.deepEqual(createSceneGeometry(slam),createSceneGeometry(slamDefault));
+  assert.equal(truthCacheKey(slam),truthCacheKey(slamDefault));
+  assert.deepEqual(experimentSettings({...slam,rightMethod:'wmp'}),straight);
+});

@@ -18,3 +18,11 @@ test('public transport preserves seeded noise, pair identity and chronology; wro
  const forbidden=await relay.fetch(new Request('https://example.org/v1/physical',{method:'POST'}),{});assert.equal(forbidden.status,403);
  assert.equal((await relay.fetch(new Request('https://example.org/agent'),{})).status,403);
 });
+
+test('a physical service that ignores the straight route cannot supply its measurements',async()=>{
+ const input=normalizeInput({scene:'layered',wallSide:'upper',route:'straight',vehicles:3,snapshots:1,seed:8128});
+ const geometry=createSceneGeometry({...input,route:undefined});
+ const frame=generateTruthSnapshot(input,geometry.spans,1,geometry.wallModel);
+ const oldService=async()=>new Response(gzipSync(JSON.stringify({start:1,end:1,geometry,frames:[frame]})));
+ await assert.rejects(fetchPublicScene(input,()=>{},oldService),/does not support the requested trajectory/);
+});

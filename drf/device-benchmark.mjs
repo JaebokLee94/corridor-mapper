@@ -1,9 +1,9 @@
-import { experimentSettings } from './experiment-settings.mjs?v=20261204-slam';
-import { preparePublicScenario } from './public-measure.mjs?v=20261204-slam';
+import { experimentSettings } from './experiment-settings.mjs?v=20261204-paired-route';
+import { preparePublicScenario } from './public-measure.mjs?v=20261204-paired-route';
 import { workerMethod } from './method-client.mjs?v=20261130-common-tangent';
 import { createGrid } from './field.mjs?v=20261119-cnn-stride4';
 import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261204-wall-x-range';
-import { activeRightMethods, isSplineSlam } from './right-methods.mjs?v=20261204-slam';
+import { activeRightMethods, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261204-paired-route';
 import { percentile } from './statistics.mjs';
 
 export const benchmarkMethods = ['echoSpline', ...activeRightMethods];
@@ -155,12 +155,12 @@ export function benchmarkDisplayRows(record) {
 export function expectedGpuStages(method, variant) {
   if (variant === 'cpu') return [];
   if (method==='spline-cnn-fast') return variant === 'neural-gpu' ? ['neuralGpu'] : ['splineGpu', 'neuralGpu'];
-  if (['arc', 'gat'].includes(method)) return ['neuralGpu'];
+  if (method === 'arc' || isGatMethod(method)) return ['neuralGpu'];
   return method === 'wmp' ? ['densityGpu'] : ['splineGpu'];
 }
 const abortError = () => new DOMException('Benchmark cancelled', 'AbortError');
 function productionMethod(method, input, domain) {
-  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261204-slam', import.meta.url), { type: 'module' });
+  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261204-paired-route', import.meta.url), { type: 'module' });
   return workerMethod(worker, method === 'echoSpline' ? 'echoSpline' : 'guarded', input, domain);
 }
 
