@@ -123,7 +123,7 @@
             <div class="results-heading"><h2 id="resultsTitle">Method comparison</h2><span class="evaluation" title="Post-hoc ground-truth evaluation">Evaluation only</span></div>
             <p id="evaluationNote" class="note">0.4 m tolerance · same measured prefix</p>
             <table id="interpolationMetrics" class="comparison-table" hidden><caption class="sr-only">Interpolation results at the same snapshot.</caption><thead><tr><th scope="col">Metric</th><th scope="col" id="interpolatedMapHeading" title="Reconstruction with the selected interpolation method">Ext. centre spline</th><th scope="col" id="rawMapHeading" title="Supported wall fragments without interpolation">Raw map</th></tr></thead><tbody>
-              <tr data-metric="mapF1" data-digits="1" class="major-metric"><th scope="row" title="Harmonic mean of correct mapped length and coverage of the entire true wall, including unobserved wall (0.4 m tolerance).">Map <span data-tex="F_1">F₁</span> <small>%</small></th><td>—</td><td>—</td></tr>
+              <tr data-metric="mapF1" data-digits="1" class="major-metric"><th scope="row" title="Harmonic mean of map precision and whole-wall recall (0.4 m tolerance). Only estimates within the wall’s x-range are scored.">Map <span data-tex="F_1">F₁</span> <small>%</small></th><td>—</td><td>—</td></tr>
               <tr data-metric="recall" data-digits="1" class="major-metric"><th scope="row">Map recall <small>%</small></th><td>—</td><td>—</td></tr>
               <tr data-metric="missing" data-digits="0" class="major-metric"><th scope="row">Missed wall samples</th><td>—</td><td>—</td></tr>
               <tr data-metric="count" data-digits="0"><th scope="row">Gaps joined</th><td>—</td><td>—</td></tr>
@@ -132,11 +132,11 @@
               <tr data-metric="falseBridges" data-digits="0"><th scope="row">Off-wall joins</th><td>—</td><td>—</td></tr>
             </tbody><tfoot><tr class="timing-row"><th scope="row" title="Elapsed time from computation start through this method’s last snapshot, matching the graph timer and unchanged during replay. Includes evaluation and processing waits; excludes preparation and manual pauses.">Elapsed time <small>s</small></th><td id="interpolationComputeTimeValue" colspan="2">0.000</td></tr><tr><th scope="row" title="95th percentile (nearest rank) of all completed estimator update times for this run, unchanged during replay. Includes GPU completion waits; excludes model loading, measurement generation, evaluation and drawing.">Update P95 <small>ms</small></th><td id="interpolationUpdateP95Value" colspan="2">—</td></tr></tfoot></table>
             <table id="methodMetrics" class="comparison-table"><caption class="sr-only">Results for the selected snapshot. Map precision is undefined when the estimate is empty.</caption><thead><tr><th scope="col">Metric</th><th scope="col" data-method-col="echoSpline">EchoSpline</th><th scope="col" data-method-col="guarded">WM-P</th></tr></thead><tbody>
-              <tr class="major-metric"><th scope="row" title="Harmonic mean of correct mapped length and coverage of the entire true wall, including unobserved wall (0.4 m tolerance).">Map <span data-tex="F_1">F₁</span> <small>%</small></th><td id="mapF1Value">—</td><td id="bMapF1Value">—</td></tr>
-              <tr><th scope="row" title="Percentage of estimated wall length within 0.4 m of the true wall.">Map precision <small>%</small></th><td id="mapPrecisionValue">—</td><td id="bMapPrecisionValue">—</td></tr>
+              <tr class="major-metric"><th scope="row" title="Harmonic mean of map precision and whole-wall recall (0.4 m tolerance). Only estimates within the wall’s x-range are scored.">Map <span data-tex="F_1">F₁</span> <small>%</small></th><td id="mapF1Value">—</td><td id="bMapF1Value">—</td></tr>
+              <tr><th scope="row" title="Within the wall’s x-range, percentage of estimated length within 0.4 m of the true wall.">Map precision <small>%</small></th><td id="mapPrecisionValue">—</td><td id="bMapPrecisionValue">—</td></tr>
               <tr><th scope="row" title="Percentage of all true wall samples within 0.4 m of the estimate, including unobserved walls.">Whole-wall recall <small>%</small></th><td id="wholeWallRecallValue">—</td><td id="bWholeWallRecallValue">—</td></tr>
               <tr class="major-metric"><th scope="row" title="Observed wall samples within 0.4 m of supported patches. Observed means within 1 m of a past generated reflection point.">Observed recall <small>%</small></th><td id="recallValue">—</td><td id="bRecallValue">—</td></tr>
-              <tr><th scope="row" title="Estimated length farther than 0.4 m from the true wall.">Off-wall length <small>m</small></th><td id="mapOffWallMValue">—</td><td id="bMapOffWallMValue">—</td></tr>
+              <tr><th scope="row" title="Estimated length inside the wall’s x-range and farther than 0.4 m from the true wall.">Off-wall length <small>m</small></th><td id="mapOffWallMValue">—</td><td id="bMapOffWallMValue">—</td></tr>
               <tr class="timing-row"><th scope="row" title="Elapsed time from computation start through this method’s last snapshot, matching the graph timer and unchanged during replay. Includes evaluation and processing waits; excludes preparation and manual pauses.">Elapsed time <small>s</small></th><td id="computeTimeValue">0.000</td><td id="bComputeTimeValue">0.000</td></tr>
               <tr><th scope="row" title="95th percentile (nearest rank) of all completed estimator update times for this run, unchanged during replay. Includes GPU completion waits; excludes model loading, measurement generation, evaluation and drawing.">Update P95 <small>ms</small></th><td id="updateP95Value">—</td><td id="bUpdateP95Value">—</td></tr>
             </tbody></table>
@@ -203,8 +203,8 @@
   <noscript><p class="noscript">Enable JavaScript to run the experiment. The source code is available from the Source link.</p></noscript>
   <script>
     const runtime=document.createElement('script');
-    if(location.protocol==='file:') runtime.src='drf/offline.bundle.js?v=20261130-common-tangent';
-    else {runtime.type='module';runtime.src='drf/app.mjs?v=20261130-common-tangent';}
+    if(location.protocol==='file:') runtime.src='drf/offline.bundle.js?v=20261204-wall-x-range';
+    else {runtime.type='module';runtime.src='drf/app.mjs?v=20261204-wall-x-range';}
     runtime.onerror=()=>{const status=document.getElementById('status');status.textContent='Could not load the application. Reload the page or check the local files.';status.title=status.textContent;};
     document.body.append(runtime);
   </script>

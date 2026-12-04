@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { wallXRange, clipWallPath } from '../../drf/wall-extent.mjs';
 import { createGrid } from '../../drf/field.mjs';
 import { createPSPTEvaluator, psptSnapshotCsv } from '../../drf/pspt-evaluate.mjs';
 
@@ -45,6 +46,52 @@ test('full-wall metrics distinguish mapped length, off-wall length and observed 
   const partial=createPSPTEvaluator(scene(),grid).step({...frame(1,[]),curves:[[[29,22],[31,22]]]});
   assert.equal(partial.recall,1);
   assert.ok(partial.interpolation.rawMap.wholeWallRecall<.05);
+});
+
+test('clipped paths preserve boundary segments and split at each excursion', () => {
+  const path = [[3,0],[1,2],[-1,4],[-1,6],[0,7],[0,8],[3,11]];
+  assert.deepEqual(clipWallPath(path,[0,2]), [
+    [[2,1],[1,2],[0,3]], [[0,7],[0,8],[2,10]],
+  ]);
+  // This parametric legacy span reaches its greatest x at u=1/2.
+  assert.deepEqual(wallXRange({spans:[{C:[[10,0],[4,1],[-4,0],[0,0]]}]}),[10,11]);
+});
+
+test('map metrics clip curves at the wall endpoints before measuring length and coverage', () => {
+  const scenario = {...scene(), domain:[0,60,0,30]};
+  const score = curves => createPSPTEvaluator(scenario,grid).step({...frame(1,[]),curves});
+  const extended = score([[[-4,22],[64,22]], [[-1,10],[2,10]]]);
+  const raw = extended.interpolation.rawMap;
+  assert.ok(Math.abs(raw.mapLengthM-62)<1e-9);
+  assert.ok(Math.abs(raw.mapOffWallM-2)<1e-9);
+  assert.ok(Math.abs(raw.mapPrecision-60/62)<1e-12);
+  assert.equal(raw.wholeWallRecall,1);
+  assert.ok(Math.abs(raw.mapF1-60/61)<1e-12);
+
+  // Both points are within the tolerance of a wall tip, but outside the x-interval.
+  const exterior = score([[[-.3,22],[-.1,22]]]);
+  assert.equal(exterior.interpolation.rawMap.mapLengthM,0);
+  assert.equal(exterior.interpolation.rawMap.mapPrecision,null);
+  assert.equal(exterior.interpolation.rawMap.wholeWallRecall,0);
+  assert.equal(exterior.interpolation.rawMap.mapF1,0);
+  assert.equal(exterior.surfacePrecision,null);
+});
+
+test('all patch and join maps measure only their parts inside the wall interval', () => {
+  const scenario = {...scene(), domain:[0,60,0,30]};
+  const candidates = [candidate('left',[-1,22]),candidate('right',[2,22])];
+  const bridge = {from:'left',to:'right',points:[[-.5,22],[1,22]],curve:[[-.5,22],[1,22]]};
+  const exterior = {from:'unusedA',to:'unusedB',points:[[60.05,22],[60.2,22]]};
+  const evaluation = createPSPTEvaluator(scenario,grid).step(frame(1,candidates),null,[bridge],[exterior]);
+  const maps = evaluation.interpolation;
+  assert.equal(evaluation.supportedCount,2);
+  assert.equal(evaluation.precision,.5);
+  assert.ok(Math.abs(maps.rawMap.mapLengthM-2)<1e-10);
+  for (const map of [maps,maps.hermite,maps.extended,maps.centre,maps.checked]) {
+    assert.ok(Math.abs(map.mapLengthM-3)<1e-10);
+    assert.equal(map.mapOffWallM,0);
+    assert.equal(map.count,1);
+  }
 });
 
 test('future truth is never read and cannot expand the current observed-wall mask', () => {

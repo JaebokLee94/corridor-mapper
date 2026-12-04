@@ -1,6 +1,7 @@
 import { rightMethods } from './right-methods.mjs?v=20261130-common-tangent';
 import {confirmedExtensions} from './checked-centre.mjs?v=20261112-chain-tips';
 import { centreSpline } from './centre-spline.mjs';
+import { wallXRange, clipWallPath } from './wall-extent.mjs';
 import { centreMetricNames, interpolationResult, interpolationPair } from './interpolation-panel.mjs?v=20261118-device-selection-final';
 import { boundsOf } from "../surf/map.mjs";
 import { drawTex, measureTex, prepareCanvasMath } from "./latex.mjs";
@@ -292,7 +293,8 @@ export class DrfMap {
       return point;
     };
     const square=(p,size,color,lineWidth=1.5) => { if (!p) return; const [x,y]=screen(p);ctx.beginPath();ctx.rect(x-size/2,y-size/2,size,size);ctx.fillStyle=background;ctx.fill();ctx.lineWidth=lineWidth;ctx.strokeStyle=color;ctx.stroke(); };
-    const {layers={},wire,truth,walls=[],proxy=[],candidates=[],observed=[],history=[]}=this.state;
+    const {layers={},wire,truth,walls=[],wallRange=wallXRange(this.state),proxy=[],candidates=[],observed=[],history=[]}=this.state;
+    const insideWallRange=p=>!wallRange || (p[0]>=wallRange[0] && p[0]<=wallRange[1]);
     // Truth and other overlays stay behind the supported patches. Each patch is
     // a separate path: do not join candidates or snap their geometry to truth.
     const useCentres=layers.showProxy && ['centre','checked'].includes(this.state.interpolation);
@@ -336,9 +338,10 @@ export class DrfMap {
     if (layers.showTruth) for (const wall of walls) path(wall,truthColor,geometry ? 1.75 : 2,[7,5]);
     if (layers.showObserved) for (const p of observed) square(p,9,evalColor);
     if (layers.showProxy) {
-      for (const p of proxy) marker(p,{r:2.75,fill:proxyColor,ring:1.25});
+      for (const p of proxy) if(insideWallRange(p)) marker(p,{r:2.75,fill:proxyColor,ring:1.25});
       for (const c of candidates) {
         const supported=c.status==='supported',pending=c.status==='pending',color=supported?'#009e73':pending?'#777777':'#c54b28';
+        if(!supported && !insideWallRange(c.center))continue;
         if (supported) {
           if(useCentres)continue;
           const points=[],tx=Math.cos(c.phi),ty=Math.sin(c.phi);
@@ -402,15 +405,17 @@ export class DrfMap {
     const interpolatedColor = token('interpolated', '#38a67d');
     if (layers.showProxy && this.state.interpolation !== 'off') for (const bridge of (useCentres ? this.centreGeometry.links : this.state.bridges) ?? []) {
       const points = this.state.interpolation === 'hermite' ? bridge.curve : bridge.points;
-      if (!points?.length) continue;
-      path(points, background, 5.5, [], 1, 'butt');
-      path(points, interpolatedColor, 3.5, [3.5, 2.5], 1, 'butt');
+      for (const piece of clipWallPath(points ?? [],wallRange)) {
+        path(piece, background, 5.5, [], 1, 'butt');
+        path(piece, interpolatedColor, 3.5, [3.5, 2.5], 1, 'butt');
+      }
     }
-    for (const points of supportedPatches) path(points,background,8,[],1,'butt');
-    for (const points of supportedPatches) path(points,'#009e73',5,[],1,'butt');
+    const visiblePatches=supportedPatches.flatMap(points=>clipWallPath(points,wallRange));
+    for (const points of visiblePatches) path(points,background,8,[],1,'butt');
+    for (const points of visiblePatches) path(points,'#009e73',5,[],1,'butt');
     if(useCentres) {
       const knots=new Set(this.centreGeometry.links.flatMap(link=>[link.points[0],link.points.at(-1)]));
-      for(const p of knots)marker(p,{r:2.8,fill:'#009e73',ring:1,ringColor:background});
+      for(const p of knots)if(insideWallRange(p))marker(p,{r:2.8,fill:'#009e73',ring:1,ringColor:background});
     }
     ctx.restore();
     ctx.font=uiFont(14);ctx.fillStyle=muted;ctx.strokeStyle=line;ctx.lineWidth=1;

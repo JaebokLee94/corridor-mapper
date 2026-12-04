@@ -470,6 +470,21 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
       });
     }
     assert.equal(JSON.stringify(patchState),patchBefore,'Presentation must not alter inferred patch geometry or status');
+    const extentView={...patchState,wallRange:[0,30],xRange:[-10,40],interpolation:'linear',
+      layers:{showProxy:true,showVehicles:true},curves:[[[-2,9],[2,13]]],bridges:[{points:[[28,12],[32,8]]}],
+      candidates:[{center:[-1,10],phi:0,kappa:0,sg:1,ell:2,status:'supported'},{center:[33,8],status:'pending'}],
+      wire:{configs:[{i:1,j:2,pHat_i:[-4,5],pHat_j:[34,5]}]}};
+    patchMap.set(extentView);patchMap.fit();strokes.length=0;dots.length=0;patchMap.paint(patchCanvas,1);
+    const wallStrokes=strokes.filter(s=>s.width===5 || s.width===3.5);
+    assert.equal(wallStrokes.length,3);
+    for(const [i,expected] of [[[28,12],[30,10]],[[0,11],[2,13]],[[0,10],[1,10]]].entries()) {
+      const segments=wallStrokes[i].segments;
+      nearPoint(mapToWorld(segments[0][0],patchMap.camera,patchMap.box),expected[0]);
+      nearPoint(mapToWorld(segments.at(-1)[1],patchMap.camera,patchMap.box),expected[1]);
+    }
+    assert.equal(dots.length,2,'Out-of-range vehicle positions stay visible and the out-of-range pending marker is hidden');
+    nearPoint(mapToWorld(dots[0],patchMap.camera,patchMap.box),[-4,5]);
+    nearPoint(mapToWorld(dots[1],patchMap.camera,patchMap.box),[34,5]);
     canvas.clientHeight=540;
     const mobile=makeCanvas();mobile.clientWidth=250;mobile.clientHeight=385;
     const surf=new SurfaceMap(mobile,()=>{});

@@ -4,6 +4,7 @@
  */
 import { confirmedExtensions } from './checked-centre.mjs?v=20261112-chain-tips';
 import { centreSpline, patchPoints } from './centre-spline.mjs';
+import { wallXRange, clipWallPath } from './wall-extent.mjs';
 import { percentile } from './statistics.mjs';
 import { createReflectionDiagnostics } from './reflection-diagnostics.mjs';
 import '../wall_metrics.js';
@@ -54,10 +55,6 @@ function wallSamples(scenario) {
   return pieces.flatMap(resamplePolyline).map(([x, y]) => ({ x, y }));
 }
 
-function surfelSamples(candidate) {
-  return resamplePolyline(patchPoints(candidate)).map(([x, y]) => ({ x, y }));
-}
-
 function neighborhood(points) {
   const cells = new Map();
   for (const p of points) {
@@ -84,62 +81,64 @@ function mapMetrics(length, outside, hits, total) {
     mapF1:!total ? null : p+r ? 2*p*r/(p+r) : 0};
 }
 
-function assessBridges(bridges, shape, onWall, uncovered, observed, full) {
-  const interior = [];
-  let lengthM = 0, offWallM = 0, falseBridges = 0;
-  for (const bridge of bridges) {
-    const vertices = resamplePolyline(bridge[shape] ?? bridge.points);
-    let outside = 0;
+// Clip before sampling so outside geometry cannot add length or cover a wall endpoint.
+function measurePath(path, range, onWall, samples, kind) {
+  let lengthM = 0, offWallM = 0;
+  for (const piece of clipWallPath(path, range)) {
+    const vertices = kind === 'centre' ? piece : resamplePolyline(piece);
+    if (kind !== 'bridge') for (const [x, y] of vertices) samples.push({x, y});
     for (let k = 1; k < vertices.length; k++) {
       const a = vertices[k-1], b = vertices[k], ds = Math.hypot(b[0]-a[0], b[1]-a[1]);
       const mid = {x:(a[0]+b[0])/2, y:(a[1]+b[1])/2};
-      interior.push(mid); lengthM += ds;
-      if (!onWall(mid)) outside += ds;
+      if (kind === 'bridge') samples.push(mid);
+      lengthM += ds;
+      if (!onWall(mid)) offWallM += ds;
     }
-    offWallM += outside;
-    if (outside > 0) falseBridges++;
+  }
+  return {lengthM, offWallM};
+}
+
+function assessBridges(bridges, shape, onWall, uncovered, observed, full) {
+  const interior = [];
+  let lengthM = 0, offWallM = 0, falseBridges = 0, count = 0;
+  for (const bridge of bridges) {
+    const stat = measurePath(bridge[shape] ?? bridge.points, full.range, onWall, interior, 'bridge');
+    lengthM += stat.lengthM;
+    offWallM += stat.offWallM;
+    if (stat.lengthM > 0) count++;
+    if (stat.offWallM > 0) falseBridges++;
   }
   const near = interior.length && neighborhood(interior);
   const recovered = near ? uncovered.filter(near).length : 0;
   const allHits = full.hits + recovered + (near ? full.unseenMisses.filter(near).length : 0);
-  return { ...mapMetrics(full.length+lengthM,full.outside+offWallM,allHits,full.total), count: bridges.length, lengthM, offWallM, falseBridges, observed, recovered,
+  return { ...mapMetrics(full.length+lengthM,full.outside+offWallM,allHits,full.total), count, lengthM, offWallM, falseBridges, observed, recovered,
     missing: uncovered.length - recovered, recall: fraction(observed - uncovered.length + recovered, observed) };
 }
 
 // Length-weight the actual map geometry. Centre links replace inward half-patches,
 // so coverage must be recomputed over all observed samples, including previous hits.
-function pathLength(points, onWall) {
-  let lengthM=0, offWallM=0;
-  for(let i=1;i<points.length;i++) {
-    const a=points[i-1],b=points[i],ds=Math.hypot(b.x-a.x,b.y-a.y);
-    lengthM+=ds;
-    if(!onWall({x:(a.x+b.x)/2,y:(a.y+b.y)/2}))offWallM+=ds;
-  }
-  return {lengthM,offWallM};
-}
-
-function assessCentres(supported,onWall,observed,raw,gt,mask,bridges,extensions) {
+function assessCentres(supported,onWall,observed,raw,gt,mask,range,bridges,extensions) {
   const {links,ends}=centreSpline(supported,bridges,extensions);
   if(!links.length)return {...raw};
   const samples=[];
-  let lengthM=0,offWallM=0,falseBridges=0;
+  let lengthM=0,offWallM=0,falseBridges=0,count=0;
   const add=(path,link)=>{
-    const points=path.map(([x,y])=>({x,y})), stat=pathLength(points,onWall);
+    const stat=measurePath(path,range,onWall,samples,'centre');
     lengthM+=stat.lengthM; offWallM+=stat.offWallM;
+    if(link && stat.lengthM>0)count++;
     if(link && stat.offWallM>0)falseBridges++;
-    samples.push(...points);
   };
   for(const end of ends)add(end,false);
   for(const link of links)add(link.points,true);
   const near=neighborhood(samples);
   let hits=0,allHits=0;
   for(let i=0;i<gt.length;i++) if(near(gt[i])){allHits++;if(mask[i])hits++;}
-  return {...mapMetrics(lengthM,offWallM,allHits,gt.length),count:links.length,lengthM,offWallM,falseBridges,missing:observed.length-hits,recall:fraction(hits,observed.length)};
+  return {...mapMetrics(lengthM,offWallM,allHits,gt.length),count,lengthM,offWallM,falseBridges,missing:observed.length-hits,recall:fraction(hits,observed.length)};
 }
 
 export function createPSPTEvaluator(scenario, grid) {
   const diagnostic = createReflectionDiagnostics(scenario),
-    gt = wallSamples(scenario),
+    gt = wallSamples(scenario), range = wallXRange(scenario),
     mask = metrics.createObservedMask(gt), onWall = neighborhood(gt), firstSupport = new Map();
   let cursor = 0;
   return { step(frame, sharedDiagnostics = null, bridges = [], extendedBridges, checkedChains=[]) {
@@ -153,15 +152,15 @@ export function createPSPTEvaluator(scenario, grid) {
       centers = supported.map(c => ({ x: c.center[0], y: c.center[1] })),
       distances = centers.map(p => metrics.nearestDistance(p, gt)), patches = [];
     let rawLengthM=0,rawOffWallM=0;
+    const addRawPath = path => {
+      const stat = measurePath(path, range, onWall, patches, 'raw');
+      rawLengthM += stat.lengthM; rawOffWallM += stat.offWallM;
+    };
     for (const c of supported) {
       if (!firstSupport.has(c.id)) firstSupport.set(c.id, onWall({ x: c.center[0], y: c.center[1] }));
-      const points=surfelSamples(c), stat=pathLength(points,onWall);
-      rawLengthM+=stat.lengthM; rawOffWallM+=stat.offWallM; patches.push(...points);
+      addRawPath(patchPoints(c));
     }
-    if (frame.curves) for (const curve of frame.curves) {
-      const points=resamplePolyline(curve).map(([x,y])=>({x,y})),stat=pathLength(points,onWall);
-      rawLengthM+=stat.lengthM;rawOffWallM+=stat.offWallM;patches.push(...points);
-    }
+    for (const curve of frame.curves ?? []) addRawPath(curve);
     const observed = gt.filter((_, k) => mask[k]), nearPatch = neighborhood(patches),
       precision = fraction(distances.filter(d => d <= tolerance).length, centers.length),
       surfacePrecision = fraction(patches.filter(onWall).length, patches.length),
@@ -170,17 +169,17 @@ export function createPSPTEvaluator(scenario, grid) {
       f1 = recall == null ? null : !surfacePrecision ? 0 : 2 * surfacePrecision * recall / (surfacePrecision + recall),
       pending = frame.candidates.filter(c => c.status === 'pending').length;
     const unseenMisses=gt.filter((p,i)=>!mask[i] && !nearPatch(p));
-    const full={length:rawLengthM,outside:rawOffWallM,hits:gt.length-uncovered.length-unseenMisses.length,total:gt.length,unseenMisses};
+    const full={range,length:rawLengthM,outside:rawOffWallM,hits:gt.length-uncovered.length-unseenMisses.length,total:gt.length,unseenMisses};
     const interpolation = assessBridges(bridges, 'points', onWall, uncovered, observed.length, full);
     if (extendedBridges) interpolation.extended = extendedBridges.length
       ? assessBridges([...bridges, ...extendedBridges], 'points', onWall, uncovered, observed.length, full)
       : {...interpolation};
     interpolation.hermite = assessBridges(bridges, 'curve', onWall, uncovered, observed.length, full);
     const rawMap={...mapMetrics(rawLengthM,rawOffWallM,full.hits,full.total),count:0,lengthM:rawLengthM,offWallM:rawOffWallM,falseBridges:0,missing:uncovered.length,recall};
-    interpolation.centre=assessCentres(supported,onWall,observed,rawMap,gt,mask,bridges);
+    interpolation.centre=assessCentres(supported,onWall,observed,rawMap,gt,mask,range,bridges);
     if(extendedBridges) {
       const links=confirmedExtensions(bridges,extendedBridges).concat(checkedChains);
-      interpolation.checked=links.length?assessCentres(supported,onWall,observed,rawMap,gt,mask,bridges,links):interpolation.centre;
+      interpolation.checked=links.length?assessCentres(supported,onWall,observed,rawMap,gt,mask,range,bridges,links):interpolation.centre;
     }
     interpolation.rawMap=rawMap;
     const diagnostics = sharedDiagnostics?.diagnostics ?? diagnostic.step(frame.t);
@@ -195,7 +194,7 @@ export function createPSPTEvaluator(scenario, grid) {
       surfacePrecision,recall,f1,missing:uncovered.length,observedFraction:fraction(observed.length,gt.length),
       precision:null,offwall:null,p95:null,medianError:null,holdRate:null,firstSupportPrecision:null,
       firstSupportCount:null,firstSupportErrors:null,supportedCount:null,pendingCount:null,rejectedCount:null,
-      interpolation:{rawMap}, metricDefinition:'Fitted curve; 0.4 m map tolerance. No candidate decisions or gap interpolation.'};
+      interpolation:{rawMap}, metricDefinition:'Fitted curve within the wall x-interval; 0.4 m map tolerance. No candidate decisions or gap interpolation.'};
     return { t: frame.t, diagnostics, method: frame.method ?? 'guarded45', proxy: centers.map(p => [p.x, p.y]), observed: observed.map(p => [p.x, p.y]),
       medianError: percentile(distances, .5), p95: percentile(distances, .95), offwall: precision == null ? null : 1 - precision,
       precision, surfacePrecision, recall, f1, interpolation,
@@ -204,7 +203,7 @@ export function createPSPTEvaluator(scenario, grid) {
       firstSupportErrors: [...firstSupport.values()].filter(x => !x).length, firstSupportCount: firstSupport.size,
       holdRate: fraction(pending, frame.candidates.length), supportedCount: supported.length, pendingCount: pending,
       rejectedCount: frame.candidates.filter(c => c.status === 'contradicted').length,
-      metricDefinition: 'Current centers and supported patches sampled approximately uniformly in arc length at <=0.05 m; cubic wall spans preferred. 0.4 m tolerance; past-echo 1 m observed mask. Overlapping patches count repeatedly. Empty precision is null.',
+      metricDefinition: 'Current centers; supported patches clipped to the wall x-interval and sampled approximately uniformly in arc length at <=0.05 m; cubic wall spans preferred. 0.4 m tolerance; past-echo 1 m observed mask. Overlapping patches count repeatedly. Empty precision is null.',
     };
   } };
 }
