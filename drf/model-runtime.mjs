@@ -7,13 +7,15 @@ export async function modelData(name) {
   return (await import(asset)).default;
 }
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-export async function neuralRuntime(name) {
+export async function neuralRuntime(name,weightOverrides) {
   const [data,kernel]=await Promise.all([modelData(name),modelData('kernels')]);
   // WASI stdio is unused by inference; report EBADF on any stdio call.
   const wasi={fd_close:()=>8,fd_seek:()=>8,fd_write:()=>8};
   const {instance}=await WebAssembly.instantiate(bytes(kernel),{wasi_snapshot_preview1:wasi});
   const lib=instance.exports;lib._initialize();
-  const weights=Object.fromEntries(Object.entries(data.weights).map(([key,[shape,s]])=>[key,{shape,values:new Float32Array(bytes(s).buffer)}]));
+  // Decode overrides before making the resident WASM/WebGPU buffers. The shared checkpoint stays immutable.
+  const tensors=weightOverrides?{...data.weights,...weightOverrides}:data.weights;
+  const weights=Object.fromEntries(Object.entries(tensors).map(([key,[shape,s]])=>[key,{shape,values:new Float32Array(bytes(s).buffer)}]));
   // The checkpoint is immutable. Upload each used weight once per WASM instance.
   const frozen=new Set(Object.values(weights).map(w=>w.values)),resident=new Map();
   // Use each view immediately because a later allocation may grow WASM memory.

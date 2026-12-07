@@ -8,7 +8,8 @@ import { createWalls, sampleWalls } from '../../drf/wall.mjs';
 
 test('DRF DOM contract and readable stylesheet', () => {
   const html=readFileSync(new URL('../../drf.html',import.meta.url),'utf8');
-  const ids='settings runButton pauseButton stepButton newMapRun cancelButton status generationProgress runProgress mapCanvas fitView zoomIn zoomOut firstSnapshot ellipseStats aspectMode densityCanvas densityZoomOut densityZoomIn densityResetView contrastCanvas contrastZoomOut contrastZoomIn contrastResetView historyMetric timeSlider snapshotLabel replayButton playbackSpeed heatField scaleMode themeButton showEllipses showVehicles showProxy showTruth showSpecular showDiffuse mapF1Value bMapF1Value mapPrecisionValue bMapPrecisionValue wholeWallRecallValue bWholeWallRecallValue recallValue bRecallValue mapOffWallMValue bMapOffWallMValue primaryTimer secondaryTimer computeTimeValue bComputeTimeValue updateP95Value bUpdateP95Value interpolationComputeTimeValue interpolationUpdateP95Value thresholdDetails inspector metricChart sweepPanel diagnosticPanel exportPanel sweepSettings sweepButton sweepCancel sweepStatus sweepChart sweepTable configSelect diagnosticChart profileChart countChart diagnosticSummary exportJson exportCsv exportPng aboutButton aboutDialog closeAbout provenanceCommit provenanceCore'.split(' ');
+  assert.doesNotMatch(html,/id="ellipseStats"/);
+  const ids='settings runButton pauseButton stepButton newMapRun cancelButton status generationProgress runProgress mapCanvas fitView zoomIn zoomOut firstSnapshot aspectMode densityCanvas densityZoomOut densityZoomIn densityResetView contrastCanvas contrastZoomOut contrastZoomIn contrastResetView historyMetric timeSlider snapshotLabel replayButton playbackSpeed heatField scaleMode themeButton showEllipses showVehicles showProxy showTruth showSpecular showDiffuse mapF1Value bMapF1Value mapPrecisionValue bMapPrecisionValue wholeWallRecallValue bWholeWallRecallValue recallValue bRecallValue mapOffWallMValue bMapOffWallMValue primaryTimer secondaryTimer computeTimeValue bComputeTimeValue updateP95Value bUpdateP95Value interpolationComputeTimeValue interpolationUpdateP95Value thresholdDetails inspector metricChart sweepPanel diagnosticPanel exportPanel sweepSettings sweepButton sweepCancel sweepStatus sweepChart sweepTable configSelect diagnosticChart profileChart countChart diagnosticSummary exportJson exportCsv exportPng aboutButton aboutDialog closeAbout provenanceCommit provenanceCore'.split(' ');
   for (const id of ids) assert.equal([...html.matchAll(new RegExp(`id="${id}"`,'g'))].length,1,id);
   for (const removed of ['medianValue','msdValue','hd95Value','precisionValue','firstPrecisionValue','p95Value','offwallValue','f1Value','mapRecallValue','mapLengthMValue','supportedValue','pendingValue','contradictedValue']) {
     for (const id of [removed,'b'+removed[0].toUpperCase()+removed.slice(1)]) assert.ok(!html.includes(`id="${id}"`),'Secondary metric removed from the compact panel: '+id);
@@ -23,13 +24,13 @@ test('DRF DOM contract and readable stylesheet', () => {
   const geometryNote=html.match(/<p[^>]*class="note geometry-note"[^>]*>[\s\S]*?<\/p>/)?.[0] ?? '';
   assert.match(geometryNote,/Independent walls · <span data-tex=\"\\Delta y\\ge 6\\,\\mathrm\{m\}\">Δy ≥6 m<\/span>/,'The compact note retains wall independence and the LaTeX minimum gap');
   assert.match(geometryNote,/title="Both walls have independent shapes and a minimum vertical gap of 6 m\."/,'The tooltip defines the vertical gap in full');
-  assert.match(html,/input name="scene" type="hidden" value="paper-upper"/);
+  assert.match(html,/input name="scene" type="hidden" value="layered"/);
   assert.doesNotMatch(html,/<select[^>]*name="scene"/);
   const selector=html.match(/<select id="wallConfiguration"[^>]*>([\s\S]*?)<\/select>/)[1];
   assert.deepEqual([...selector.matchAll(/<option value="([^"]+)"[^>]*>([^<]+)/g)].map(m=>[m[1],m[2]]),[
     ['upper','Upper wall · corridor-following route'],['upper-straight','Upper wall · straight route'],
-    ['paper-upper','Upper wall · paper reference'],['both','Both walls'],['lower','Lower only']]);
-  assert.match(selector,/<option value="paper-upper" selected>/);
+    ['upper-random','Upper wall · random curves and speeds'],['both','Both walls'],['lower','Lower only']]);
+  assert.match(selector,/<option value="upper" selected>/);
   assert.match(html,/name="snapshots"[^>]*max="120"[^>]*value="100"/);
   for (const path of ['../../drf/style.css','../../surf/style.css']) {
     const css=readFileSync(new URL(path,import.meta.url),'utf8');
@@ -365,8 +366,8 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
       vertical.forEach(([a],k)=>assert.ok(Math.abs((a[0]-x)/w*60-(k+1)*10)<1e-8));
     }
     for (const tick of ['0','10','20','30','40','50','60']) assert.ok(labels.filter(text=>text===tick).length>=3,`each profile must label ${tick} m`);
-    const spans=createWalls({ scene: 'reference' }),fleet=generateSnapshot(normalizeInput({scene:'reference',vehicles:20,snapshots:1}),spans,1),wireBefore=JSON.stringify(fleet.wire),fleetCanvas=makeCanvas(),stats={textContent:''};
-    fleetCanvas.clientWidth=480;fleetCanvas.clientHeight=220;fleetCanvas.closest=()=>({querySelector:()=>stats});
+    const spans=createWalls({ scene: 'reference' }),fleet=generateSnapshot(normalizeInput({scene:'reference',vehicles:20,snapshots:1}),spans,1),wireBefore=JSON.stringify(fleet.wire),fleetCanvas=makeCanvas();
+    fleetCanvas.clientWidth=480;fleetCanvas.clientHeight=220;
     const fleetMap=new DrfMap(fleetCanvas),fleetState={grid:{nx:2,ny:2,domain:[0,60,0,30]},frame:{...frame,t:1},wire:fleet.wire,walls:sampleWalls(spans),history:[fleet.wire],aspectMode:'equal',layers:{showTruth:true,showVehicles:true,showEllipses:true}};
     labelPositions.length=0;dots.length=0;ellipseStarts.length=0;ellipses.length=0;strokes.length=0;
     fleetMap.set({...fleetState,mode:'geometry'});fleetMap.paint(fleetCanvas,1);
@@ -383,7 +384,6 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
       expected.forEach((value,k)=>assert.ok(Math.abs(value-ellipseStarts[i][k])<1e-8,'sampled ellipse must come from the unchanged measured path'));
     });
     assert.equal(fleetCanvas.dataset.ellipseTotal,String(allPaths.length));assert.equal(fleetCanvas.dataset.ellipseShown,String(sampled.length));
-    assert.equal(stats.textContent,`${sampled.length} ellipses shown / ${allPaths.length} ranges`);
     const smallWire={...fleet.wire,configs:fleet.wire.configs.filter(c=>c.i<=3 && c.j<=3)};
     ellipseStarts.length=0;fleetMap.set({...fleetState,wire:smallWire,mode:'geometry'});fleetMap.paint(fleetCanvas,1);
     const smallPaths=smallWire.configs.reduce((sum,c)=>sum+c.paths.length,0);
@@ -405,7 +405,7 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
         assert.ok(boxes.slice(i+1).every(other=>box.right<=other.left || box.left>=other.right || box.bottom<=other.top || box.top>=other.bottom),'number labels must not overlap');
         assert.ok(dots.every(([x,y])=>box.right<=x-7 || box.left>=x+7 || box.bottom<=y-7 || box.top>=y+7),'number backgrounds must not cover any vehicle marker or its 2 px margin');
       }
-      if (mode==='geometry') {assert.equal(stats.textContent,'Ellipses hidden');assert.equal(fleetCanvas.dataset.ellipseShown,'0');}
+      if (mode==='geometry') {assert.equal(fleetCanvas.dataset.ellipseShown,'0');}
     }
     assert.equal(JSON.stringify(fleet.wire),wireBefore,'drawing limits must not remove or reorder estimator measurements');
     assert.deepEqual([...frame.Dbar],[0,1,2,3]);assert.deepEqual([...frame.betaHat],[0,...new Float32Array([.2,.5]),1]);

@@ -1,4 +1,4 @@
-import { isGatMethod } from './right-methods.mjs?v=20261204-echo-only-joint';
+import { isGatMethod } from './right-methods.mjs?v=20261207-entrance100';
 
 const gpuMethods = new Set(['spline-cnn', 'spline-cnn-fast', 'arc']);
 const fleetGpuSplines = new Set(['echoSpline', 'spline-cnn', 'spline-cnn-fast']);

@@ -1,5 +1,5 @@
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +11,7 @@ function read(path) {
   return inputs.get(key);
 }
 read('build-drf-offline.mjs');
-const workerConstructor = "new Worker(new URL('./sweep.worker.mjs?v=20261207-drive100', import.meta.url), { type: 'module' })";
+const workerConstructor = "new Worker(new URL('./sweep.worker.mjs?v=20261207-entrance100', import.meta.url), { type: 'module' })";
 const options = {
   absWorkingDir: root, bundle: true, platform: 'browser', format: 'iife', target: 'es2022',
   write: false, minify: true, define: { 'import.meta.url': 'globalThis.__drfOffline.moduleUrl' },
@@ -32,7 +32,8 @@ const bundles = await Promise.all([...names.map(name => `drf/${name}.worker.mjs`
   .map(entry => build({ ...options, entryPoints: [entry] })));
 const sources = Object.fromEntries(names.map((name, i) => [name, bundles[i].outputFiles[0].text]));
 const metadata = ['drf/provenance.json', 'drf/reference/octave/fixtures.json'].map(path => JSON.parse(read(path)));
-const modelData=Object.fromEntries(['arc','gbdt','cnn-spatial-residual','gat','spline-cnn-fast','kernels'].map(name=>{
+const gatHeads=readdirSync(resolve(root,'drf/models')).filter(f=>/^gat100-[-a-z0-9]+\.mjs$/.test(f)).map(f=>f.slice(0,-4));
+const modelData=Object.fromEntries([...gatHeads,'arc','gbdt','cnn-spatial-residual','gat','spline-cnn-fast','kernels'].map(name=>{
   const source=read('drf/models/'+name+'.mjs');
   return [name,JSON.parse(source.slice('export default '.length).trim().replace(/;$/, ''))];
 }));

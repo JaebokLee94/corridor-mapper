@@ -10,5 +10,7 @@ export function wallEndProgress(time) {
 // Older physical servers may silently ignore a new scene parameter.
 export const matchesPhysicalSettings = (input,geometry) =>
   (!input.driveToWallEnd || geometry?.wallModel?.driveToWallEnd===true) &&
+  (!input.driveFromEntrance || geometry?.wallModel?.driveFromEntrance===true) &&
+  (!input.routeRevision || geometry?.wallModel?.routeRevision===input.routeRevision) &&
   (input.wallLengthM==null || (geometry?.wallModel?.L===input.wallLengthM && geometry.domain?.[0]===0 && geometry.domain[1]===input.wallLengthM));
 export const candidateDomain = scene => scene === PAPER_SETTINGS.scene ? PAPER_DOMAIN : undefined;

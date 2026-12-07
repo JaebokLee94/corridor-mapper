@@ -3,8 +3,8 @@ import {SlamOdometry} from './slam-odometry.mjs';
 import {alignRangeShape,directObjective,motionRangeSeed,rangeShape,rangeWeight} from './slam-direct-ranges.mjs';
 import {estimateStartX} from './slam-range-profile.mjs';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { EchoSpline } from './echospline.mjs?v=20261204-derived';
-import {echoFamilyDefaults} from './right-methods.mjs?v=20261204-echo-only-joint';
+import { EchoSpline } from './echospline.mjs?v=20261207-general-wall100';
+import {echoFamilyDefaults} from './right-methods.mjs?v=20261207-entrance100';
 import { solve } from './pspt-math.mjs';
 
 const matrix = (n, diagonal=0) => Array.from({length:n}, (_,i) =>

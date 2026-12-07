@@ -13,14 +13,15 @@ export const rightMethods={
   'pair-ridge':{name:'EchoSpline-Ridge (Computational Reduction)',curves:true,pairSelector:'ridge',description:'Ridge selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
   'pair-gbdt':{name:'EchoSpline-GBDT (Computational Reduction)',curves:true,pairSelector:'gbdt',description:'GBDT selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
   'pair-extra-trees':{name:'EchoSpline-ExtraTrees (Computational Reduction)',curves:true,pairSelector:'extraTrees',description:'ExtraTrees selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
-  'spline-slam':{name:'EchoSpline-SLAM (No Direct Ranges)',curves:true,description:'Receives each vehicle’s surveyed start once. Causal range models estimate vehicle motion from pair-labelled echoes. EchoSpline fits the wall on the estimated tracks.'},
-  'spline-slam-range':{name:'EchoSpline-SLAM (Direct Ranges)',curves:true,description:'Receives V1’s surveyed start, echoes and direct inter-vehicle distances. Direct distances constrain the vehicle formation. A trained prior supplies its world orientation and handedness, which remain ambiguous from ranges alone.'},
+  'spline-slam':{name:'EchoSpline-SLAM (No Direct Ranges)',curves:true,description:'Receives each vehicle’s surveyed start once. Causal range models estimate forward motion from pair-labelled echoes. EchoSpline fits the wall on the estimated tracks.'},
+  'spline-slam-range':{name:'EchoSpline-SLAM (Direct Ranges)',curves:true,description:'Receives V1’s surveyed start, echoes and direct inter-vehicle distances. New estimates advance to the right without a heading sensor. Direct distances constrain the vehicle formation. A trained prior supplies its world orientation and handedness, which remain ambiguous from ranges alone.'},
   // Retain EchoArc for shared URLs and saved runs; it is hidden from the menu.
   arc:{name:'EchoArc-CNN',curves:true,description:'Upper-arc ellipse votes and a frozen CNN. Peak probability threshold 0.70.'}
 };
 
 export const slamAlgorithmRevision='cooperative-echo-20261205';
 export const upperTrainedRevision='upper-varied-20261207';
+export const generalForwardRevision='entrance-forward-20261207';
 export const upperForwardRevision='upper-forward-20261207';
 export const activeRightMethods=Object.keys(rightMethods).filter(id=>!rightMethods[id].deprecated);
 
@@ -34,13 +35,27 @@ export function isSplineSlam(id) {
 export function upperSlamRevision(input) {
   if (!isSplineSlam(input.rightMethod) || ![3,10].includes(input.vehicles) ||
       !Number.isInteger(input.snapshots) || input.snapshots<1 || input.snapshots>100) return null;
-  if ([upperForwardRevision,upperTrainedRevision].includes(input.slamModel)) return input.slamModel;
+  if ([generalForwardRevision,upperForwardRevision,upperTrainedRevision].includes(input.slamModel)) return input.slamModel;
   if (input.scene!=='paper-upper') return null;
+  if (input.trajectory==='slam-general-forward') return generalForwardRevision;
   if (input.trajectory==='slam-upper-forward') return upperForwardRevision;
   if (input.trajectory==='slam-upper-varied') return upperTrainedRevision;
   return null;
 }
 export const usesUpperTrainedSlam = input => upperSlamRevision(input)!==null;
+
+// Expose the declared wall topology to the receiver. No seed, dimensions or
+// simulated positions are needed to select the layered range model.
+export function layeredSlamMode(input) {
+  if (!isSplineSlam(input.rightMethod) || !input.slamForwardOnly || ![3,10].includes(input.vehicles) ||
+      !Number.isInteger(input.snapshots) || input.snapshots<1 || input.snapshots>100) return null;
+  if (['upper','lower','both','straight','random'].includes(input.layeredSlamMode)) return input.layeredSlamMode;
+  if (input.scene!=='layered') return null;
+  if (input.trajectory==='slam-layered-random') return 'random';
+  if (input.trajectory==='slam-layered-straight') return 'straight';
+  if (input.trajectory==='slam-layered-forward' && ['upper','lower','both'].includes(input.wallSide)) return input.wallSide;
+  return null;
+}
 
 // The same executable ID also appears in saved runs with older position sensors.
 export function recordedMethodName(protocol){

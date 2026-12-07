@@ -1,4 +1,4 @@
-import { rightMethods } from './right-methods.mjs?v=20261204-echo-only-joint';
+import { rightMethods } from './right-methods.mjs?v=20261207-entrance100';
 import {confirmedExtensions} from './checked-centre.mjs?v=20261112-chain-tips';
 import { centreSpline } from './centre-spline.mjs';
 import { wallXRange, clipWallPath } from './wall-extent.mjs';
@@ -247,7 +247,6 @@ export class DrfMap {
     const bounds=(!this.fullDomain || xRange) && cameraBounds
       ? {xmin:cameraBounds[0],xmax:cameraBounds[1],ymin:cameraBounds[2],ymax:cameraBounds[3]}
       : (!this.fullDomain || xRange) && wallPoints?.length ? boundsOf(wallPoints) : {xmin:domain[0],xmax:domain[1],ymin:domain[2],ymax:domain[3]};
-    const panel=this.canvas.closest?.('.map-panel');
     // CSS owns the full card size; fit metres inside it without shrinking the frame.
     // CSS pixels/metre: every viewport and visible-range change updates the zoom floor.
     let scaleX=box.w/(Math.max(1,bounds.xmax-bounds.xmin)*1.04),scaleY=box.h/(Math.max(1,bounds.ymax-bounds.ymin)*1.04);
@@ -344,8 +343,6 @@ export class DrfMap {
     }
     if (target===this.canvas && geometry) {
       this.canvas.dataset.ellipseTotal=String(ellipseTotal);this.canvas.dataset.ellipseShown=String(ellipseShown);
-      const stats=panel?.querySelector?.('#ellipseStats');
-      if (stats) stats.textContent=layers.showEllipses ? `${ellipseShown} ellipses shown / ${ellipseTotal} ranges` : 'Ellipses hidden';
     }
     if (layers.showTruth) for (const wall of walls) path(wall,truthColor,geometry ? 1.75 : 2,[7,5]);
     if (layers.showObserved) for (const p of observed) square(p,9,evalColor);

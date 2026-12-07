@@ -1,4 +1,5 @@
 import {createRangeRateEstimator} from './range-recovery/initial-heading-motion.mjs';
+import {ForwardRangeMotion} from './range-recovery/forward-motion.mjs';
 import {remapPrefix} from './range-recovery/remap.mjs';
 import {PrefixWallMap} from './slam-prefix-map.mjs';
 import {EchoOnlySlam,readEchoLinks} from './slam-echo-only.mjs?v=20261204-survey-remap';
@@ -40,26 +41,42 @@ function connectedPositiveRanges(ranges,vehicles) {
  */
 export class JointRangeRecovery {
   constructor({vehicles,direct=false,sigmaD=.4,finalT,mapStride=8,poseSteps=2,spacing=2,
-               mapHead='base',poseEstimator,profileFactory,reportRefinement,prefixWindow=0,slamInitialHeading=false,...options}={}) {
+               mapHead='base',poseEstimator,profileFactory,reportRefinement,prefixWindow=0,slamInitialHeading=false,forwardOnly=false,forwardCoefficients,exitFrame,...options}={}) {
     if (!poseEstimator || typeof poseEstimator.step!=='function') throw new TypeError('A causal pose estimator is required');
     if (!heads.includes(mapHead)) throw new RangeError('Unknown joint SLAM map head');
     this.n=vehicles;
     this.useDirectRanges=direct;
-    this.slamInitialHeading=direct && slamInitialHeading;
+    this.forward=forwardOnly?new ForwardRangeMotion({direct,coefficients:forwardCoefficients,exitFrame}):null;
+    this.slamInitialHeading=direct && slamInitialHeading && !forwardOnly;
     this.method=direct?'spline-slam-range':'spline-slam';
     this.settings={...options,vehicles,sigmaD,finalT,mapStride,poseSteps,spacing,mapMode:options.mapMode??'local'};
     this.mapHead=mapHead;
     this.reportRefinement=reportRefinement;
     this.poseEstimator=poseEstimator;
-    this.profileFactory=direct?profileFactory:undefined;
-    this.mapRecords=direct&&poseEstimator.mapPositions?[]:null;
-    this.base=new EchoOnlySlam({...this.settings,posePredictor:undefined});
-    this.bundle=poseSteps>0&&(mapHead==='soft'||mapHead==='soft-em')?new SoftRangeBundle({...this.settings,direct}):null;
-    this.paired=mapHead==='em'||mapHead==='soft-em'?new PairedAssociationMap({step:spacing}):null;
-    this.prefixMap=!direct&&prefixWindow?new PrefixWallMap(prefixWindow,replayPose=>
+    this.profileFactory=direct&&!forwardOnly?profileFactory:undefined;
+    this.mapRecords=direct&&!forwardOnly&&poseEstimator.mapPositions?[]:null;
+    this.base=new EchoOnlySlam({...this.settings,posePredictor:undefined,...(this.forward?{poseSteps:0}:{})});
+    this.bundle=!forwardOnly&&poseSteps>0&&(mapHead==='soft'||mapHead==='soft-em')?new SoftRangeBundle({...this.settings,direct}):null;
+    this.paired=!forwardOnly&&(mapHead==='em'||mapHead==='soft-em')?new PairedAssociationMap({step:spacing}):null;
+    this.prefixMap=!forwardOnly&&!direct&&prefixWindow?new PrefixWallMap(prefixWindow,replayPose=>
       new JointRangeRecovery({...this.settings,mapHead,poseEstimator:replayPose})):null;
     this.t=0;
     this.curves=[];
+  }
+
+  stepForward(wire,proposal,observations,relative={}) {
+    const poses=this.forward.step(proposal,wire);
+    this.t=wire.t;
+    if(poses.length!==this.n){
+      return {...relative,estimatedPoses:poses,curves:[],poseEvidence:{...relative.poseEvidence,forwardOnly:true,priorOnly:wire.t>1}};
+    }
+    const packet={t:wire.t,configs:wire.configs,...(wire.t===1?{slamKnownStarts:poses}:{})};
+    const {knownStartsWorld,...map}=this.base.step(packet,()=>poses);
+    this.poses=poses;
+    return {...map,estimatedPoses:copy(poses),anchorWorld:this.anchor.slice(),posePopulation:'all',
+      ...(this.useDirectRanges?{ambiguous:true}:{knownStartsWorld}),
+      poseEvidence:{...map.poseEvidence,...relative.poseEvidence,forwardOnly:true,observedVehicles:observations,
+        priorOnly:wire.t>1&&observations===0,...(this.useDirectRanges?{directRangeCount:wire.slamDirectRanges.length,unresolvedOrientation:true}:{})}};
   }
 
   step(input) {
@@ -102,7 +119,7 @@ export class JointRangeRecovery {
       const result=this.fallback.step({...wire,slamDirectRanges:ranges.filter(r=>r.dHat>0)});
       this.t=wire.t;
       if(this.slamInitialHeading)result.poseEvidence.initialHeadingUsed=false;
-      return result;
+      return this.forward?this.stepForward(wire,result.estimatedPoses,result.poseEvidence.observedVehicles,result):result;
     }
     if (wire.t===1 && this.profileFactory) this.profile=this.profileFactory(this.anchor.slice());
     const heard=new Set();
@@ -114,11 +131,12 @@ export class JointRangeRecovery {
       throw new RangeError('Invalid learned world position proposal');
     }
     const holdWorld=wire.t>1 && heard.size===0;
-    const poses=copy(holdWorld?this.poses:predicted);
+    const poses=copy(!this.forward&&holdWorld?this.poses:predicted);
     if (wire.t===1) {
       if (this.useDirectRanges) poses[0]=this.anchor.slice();
       else for (let i=0;i<this.n;i++) poses[i]=wire.slamKnownStarts[i].slice();
     }
+    if(this.forward)return this.stepForward(wire,poses,heard.size);
     // On Direct t1 these are inferred initial positions for the private map
     // engine. V1 alone is surveyed and reported as such in the public result.
     const packet={t:wire.t,configs:wire.configs,...(wire.t===1?{slamKnownStarts:poses}:{})};

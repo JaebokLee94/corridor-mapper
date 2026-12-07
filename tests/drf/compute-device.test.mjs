@@ -1,13 +1,14 @@
 import {spatialInitializer,previousSpatialInitializer} from '../../drf/echospline-spatial.mjs';
+import {calibrationFor,createMapCorrection} from '../../drf/map-calibration.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { EchoComparison } from '../../drf/echo-comparison.mjs';
 import { computationDevice } from '../../drf/compute-device.mjs';
-import { experimentSettings } from '../../drf/experiment-settings.mjs';
+import { experimentSettings, simulatorSettings } from '../../drf/experiment-settings.mjs';
 import { workerMethod } from '../../drf/method-client.mjs';
-import { isGatMethod, isSplineSlam, usesUpperTrainedSlam, upperForwardRevision, canonicalRightMethod } from '../../drf/right-methods.mjs';
+import { isGatMethod, isSplineSlam, layeredSlamMode, usesUpperTrainedSlam, upperForwardRevision, canonicalRightMethod } from '../../drf/right-methods.mjs';
 
 test('CPU overrides every stage; mixed CNN and old spline GPU links remain explicit',()=>{
   for(const method of ['spline-cnn','spline-cnn-fast']){
@@ -40,6 +41,23 @@ for(const rightMethod of ['spline-cnn','spline-cnn-fast'])test(`${rightMethod}: 
   assert.deepEqual(await pending,{curves:[],ms:1});method.close();
 });
 
+
+test('the layered SLAM worker receives only a wall topology and current sensor contract', async()=>{
+  for(const rightMethod of ['spline-slam','spline-slam-range']){
+    for(const variant of ['upper','lower','both','straight']){
+      const input=simulatorSettings({scene:'layered',vehicles:3,snapshots:100,rightMethod,seed:731,
+        wallSide:variant==='straight'?'upper':variant,route:variant==='straight'?'straight':undefined,slamInitialHeading:true});
+      let init;
+      const worker={postMessage:message=>{init=message;},terminate(){}};
+      const method=workerMethod(worker,'guarded',input,[0,100,-20,50]);
+      assert.equal(init.layeredSlamMode,variant);
+      assert.equal(init.slamForwardOnly,true);
+      assert.notEqual(init.slamInitialHeading,true);
+      for(const field of ['scene','trajectory','route','domain','seed','sigmaM','wallModel','slamModel'])assert.equal(init[field],undefined,field);
+      worker.onmessage({data:{type:'initialized'}});await method.ready;method.close();
+    }
+  }
+});
 
 test('SLAM worker selects the upper-wall model without forwarding the plant settings',async()=>{
   for(const id of ['spline-slam','spline-slam-range'])for(const route of ['slam-upper-forward','slam-upper-varied','slam-curved']){
@@ -77,7 +95,7 @@ test('current and migrated CNN requests initialize only the selected CPU, fleet 
     [{vehicles:3,computeDevice:'gpu'},true,true],
   ]){
     const allocated={spline:0,neural:0},closed={spline:0,neural:0};
-    const context=vm.createContext({computationDevice,canonicalRightMethod,isGatMethod,isSplineSlam,usesUpperTrainedSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
+    const context=vm.createContext({calibrationFor,createMapCorrection,computationDevice,canonicalRightMethod,isGatMethod,isSplineSlam,layeredSlamMode,usesUpperTrainedSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
       EchoSpline:class {constructor(){this.grid={};}},modelData:async()=>({}),
       neuralRuntime:async name=>{assert.equal(name,'spline-cnn-fast');return {weights:{'start.weight':{shape:[3,3,23,64]}}};},
       createSplineGpu:async()=>{allocated.spline++;return {destroy(){closed.spline++;}};},
@@ -114,9 +132,9 @@ test('combined comparisons allocate each spline stage independently and share on
   const classSource=source.slice(source.indexOf('export class EchoComparison'),source.indexOf('// Final-only runs')).replace('export class','class');
   for(const [leftGpu,rightGpu] of [[false,true],[true,false],[true,true],[false,false]]){
     const allocations=[];
-    const context=vm.createContext({
+    const context=vm.createContext({calibrationFor,createMapCorrection,
       computationDevice:(_input,method)=>({requested:'auto',neural:false,spline:method==='echoSpline'?leftGpu:rightGpu}),
-      canonicalRightMethod,isGatMethod,isSplineSlam,usesUpperTrainedSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
+      canonicalRightMethod,isGatMethod,isSplineSlam,layeredSlamMode,usesUpperTrainedSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
       EchoSpline:class {constructor(options){this.options=options;this.initializer=options.initializer??spatialInitializer;this.fixedSupport=options.support??(this.initializer===spatialInitializer?null:8);this.grid={};}},
       neuralRuntime:async()=>({weights:{'start.weight':{shape:[1,1,23]}}}),modelData:async()=>({}),createSplineGpu:async()=>{const gpu={destroy(){}};allocations.push(gpu);return gpu;},
     });
@@ -139,7 +157,7 @@ test('local server pages default to browser inference and server jobs require ex
     ['http:','server','',false],['http:','server','?compute=browser',false],['http:','server','?compute=server',true],
     ['https:','browser','?compute=server',false],['file:','server','?compute=server',false],
   ]){
-    const context=vm.createContext({location:{protocol,search},document:{querySelector:()=>({content:meta})},URLSearchParams});
+    const context=vm.createContext({calibrationFor,createMapCorrection,location:{protocol,search},document:{querySelector:()=>({content:meta})},URLSearchParams});
     vm.runInContext(source.slice(start,end)+'globalThis.usesServer=useComputeServer;',context);
     assert.equal(context.usesServer,expected,protocol+'/'+meta+'/'+search);
   }

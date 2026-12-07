@@ -60,10 +60,10 @@ test('the shared mixed-direction link now runs every vehicle strictly left to ri
   }
 });
 
-test('seeded simulator drives reach the wall end while preserving starts, heading and formation',()=>{
+test('archived seeded forward drives reach the wall end while preserving starts, heading and formation',()=>{
   for(const seed of [1,7,470835832,1515710366,0xffffffff]){
     const raw={scene:'paper-upper',wallSide:'upper',snapshots:100,vehicles:10,seed,rightMethod:'spline-slam-range'};
-    const input=simulatorSettings(raw),recorded=experimentSettings(raw);
+    const input=experimentSettings({...raw,driveToWallEnd:true}),recorded=experimentSettings(raw);
     const g=createSceneGeometry(input),old=createSceneGeometry(recorded);
     const at=(model,t,v=10)=>truePoses(t,v,model,input.trajectory);
     assert.deepEqual(g.walls,old.walls);
@@ -72,7 +72,7 @@ test('seeded simulator drives reach the wall end while preserving starts, headin
     const near0=at(g.wallModel,1.00001)[0],start=at(g.wallModel,1)[0];
     const heading=Math.atan2(near0[1]-start[1],near0[0]-start[0]);
     assert.ok(Math.abs(heading-nativeInitialV1Heading(g.wallModel,start[0],input.trajectory))<1e-6);
-    const short=simulatorSettings({...raw,vehicles:3,snapshots:40,rightMethod:'spline-slam'});
+    const short=experimentSettings({...raw,driveToWallEnd:true,vehicles:3,snapshots:40,rightMethod:'spline-slam'});
     const prefix=createSceneGeometry(short);
     let previous=at(g.wallModel,1);
     for (let t=2;t<=100;t++) {
