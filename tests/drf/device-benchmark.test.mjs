@@ -75,14 +75,14 @@ test('benchmark shares physical measurements but passes each SLAM worker only it
       assert.deepEqual(call.sensors[1],call.method==='spline-slam'?['configs','t']:['configs','slamDirectRanges','t']);
     }
     assert.deepEqual(preparations,[expected]);
-    assert.equal(record.cases[0].input.trajectory,'slam-upper-varied');
+    assert.equal(record.cases[0].input.trajectory,'slam-upper-forward');
     assert.deepEqual(f.calls.map(call=>[call.input.rightMethod,call.input.computeDevice]),methods.map(id=>[id,'cpu']));
   }
 });
 
 test('the native acquisition provides the selected starting course only to Direct in mixed benchmarks',async()=>{
   const {generateScenario}=await import('../../drf/scenario.mjs');
-  for(const [trajectory,heading] of [['slam-upper-varied',true],['slam-curved',true],['slam-curved',false]]){
+  for(const [trajectory,heading] of [['slam-upper-forward',true],['slam-upper-varied',true],['slam-curved',true],['slam-curved',false]]){
     const input={...base,rightMethod:'spline-slam-range',trajectory,slamInitialHeading:heading};
     const f=fixture(),record=await startDeviceBenchmark({cases:benchmarkCases(input),methods:['spline-slam','spline-slam-range','echoSpline'],
       repeats:1,warmup:false,prepare:generateScenario,makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
@@ -104,7 +104,7 @@ test('mixed comparisons share curved paths and ordinary-only benchmarks reset a 
       prepare:async input=>{measurements.push(input);return scene;},makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
     assert.equal(record.status,'complete');
     assert.equal(measurements.length,1);
-    const trajectory=methods.length>1?'slam-upper-varied':undefined;
+    const trajectory=methods.length>1?'slam-upper-forward':undefined;
     assert.equal(measurements[0].trajectory,trajectory);
     assert.equal(record.cases[0].input.trajectory,trajectory);
     for(const {input} of f.calls)assert.equal(input.trajectory,trajectory);

@@ -15,14 +15,23 @@ export class Motion{
   constructor(raw,n){this.model=bind(raw);this.n=n;this.t=0;this.vel=[0,0];this.buffers=raw.dilations.map(()=>[]);}
   step(x,anchor){
     const {params:p,width:H,dilations}=this.model,n=this.n,t=this.t++;
+    if(x[0].length!==this.model.features) x=x.map(row=>row.slice(0,this.model.features));
     let side=1,prior;
-    if(this.model.route){
-      side=x[0][4]<this.model.mid?1:-1;
-      x=x.map(row=>{const a=row.slice();a[2]*=side;a[7]*=side;a[4]=(a[4]-this.model.mid)*side;return a;});
+    if(this.model.route || this.model.forwardCubic){
+      if(this.model.route){
+        side=x[0][4]<this.model.mid?1:-1;
+        x=x.map(row=>{const a=row.slice();a[2]*=side;a[7]*=side;a[4]=(a[4]-this.model.mid)*side;return a;});
+      }
       if(!t){const hx=x[0][2],hy=x[0][3],ax=x[0][4],ay=x[0][5],span=x.reduce((a,v)=>a+v[16],0)/n;
         this.basis=[1,hx,hy,ax,ay,hx*hx,hy*hy,ax*ax,ay*ay,hx*hy,hx*ax,hx*ay,hy*ax,hy*ay,ax*ay,span,x[0][1]];
       }
-      prior=[0,0];this.basis.forEach((v,j)=>{prior[0]+=v*this.model.route[j][t][0];prior[1]+=v*this.model.route[j][t][1];});
+      prior=[0,0];
+      if(this.model.forwardCubic){
+        const time=t/99,basis=[time,time*time,time*time*time];
+        this.basis.forEach((v,j)=>this.model.forwardCubic[j].forEach((c,k)=>{
+          prior[0]+=v*basis[k]*c[0];prior[1]+=v*basis[k]*c[1];
+        }));
+      }else this.basis.forEach((v,j)=>{prior[0]+=v*this.model.route[j][t][0];prior[1]+=v*this.model.route[j][t][1];});
     }
     const layer=(k,v,act=false)=>affine(v,p[k+'.weight'],p[k+'.bias'],act);
     const loc=x.map(row=>layer('local',row.map((v,j)=>Math.max(-8,Math.min(8,(v-p.mu[j])/p.sd[j]))),true));

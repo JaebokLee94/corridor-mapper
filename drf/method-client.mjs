@@ -1,4 +1,4 @@
-import {upperTrainedRevision,usesUpperTrainedSlam} from './right-methods.mjs?v=20261207-upper-varied';
+import {upperSlamRevision} from './right-methods.mjs?v=20261207-upper-forward';
 // Each worker owns an ordered stream with one outstanding prefix.
 function stepClient(worker,init,readStep) {
   let pending,failure,closed=false;
@@ -32,7 +32,8 @@ export function workerMethod(worker,side,input,domain) {
   const {vehicles,scene,rightMethod,echoKnotM,echoSupportM,sigmaD,snapshots}=input;
   if (side==='guarded' && (rightMethod==='spline-slam'||rightMethod==='spline-slam-range')) {
     const init={type:'init',side,vehicles,rightMethod,echoKnotM,echoSupportM,snapshots,sigmaR:sigmaD};
-    if(usesUpperTrainedSlam(input))init.slamModel=upperTrainedRevision;
+    const model=upperSlamRevision(input);
+    if(model)init.slamModel=model;
     for(const key of ['splineInitializer','slamMapStride','slamPoseSteps','slamInitialHeading','computeDevice'])
       if(input[key]!=null)init[key]=input[key];
     return stepClient(worker,init,data=>data.methods);

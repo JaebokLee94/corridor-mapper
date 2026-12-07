@@ -3,7 +3,8 @@ const relu=z=>z.map(v=>Math.max(v,0));
 function linear(v,p){return p.w.map((row,i)=>{let y=p.b[i];for(let k=0;k<row.length;k++)y+=row[k]*v[k];return y;});}
 const xmin=0,nx=101,kmax=24,sds=[1.5,4,10,24];
 export class UpperWallReadout{
- constructor(startCenter,weights){
+ constructor(startCenter,weights,decodeModes){
+  this.decodeModes=decodeModes;
   this.c=startCenter.slice();this.m=weights;this.top=new Float64Array(nx*kmax).fill(-1000);this.count=new Uint32Array(nx);this.sums=new Float64Array(nx*16);
  }
  observe(poses,edges){
@@ -46,7 +47,9 @@ export class UpperWallReadout{
    });
   }
   const lines=[];let segment=[];this.profile=[];
-  for(let i=0;i<nx;i++){const u=linear(code[i],m.last),xy=[xmin+i,c[1]+means[i]+5*u[0]],confidence=1/(1+Math.exp(-u[1]));
+  const values=code.map(v=>linear(v,m.last));
+  const modes=this.decodeModes?this.decodeModes(values,means):null;
+  for(let i=0;i<nx;i++){const u=values[i],xy=[xmin+i,modes ? c[1]+modes[i][0] : c[1]+means[i]+5*u[0]],confidence=modes?modes[i][1]:1/(1+Math.exp(-u[1]));
    this.profile.push([xy[0],xy[1],confidence]);
    if(confidence>=(m.cut??0))segment.push(xy);else{if(segment.length>1)lines.push(segment);segment=[];}
   }

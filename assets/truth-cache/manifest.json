@@ -17,10 +17,11 @@
     "drf/paper-preset.mjs": "e7b7fc866eabbbcafdf01ac30fdf2a55fc0928035e27142e10e1242e71c81e38",
     "drf/poly.mjs": "b3284159beebcf135d70df9ba5601b6cbdfe5d0d1416a067ff6991a4d77e3fa2",
     "drf/rng.mjs": "b5be48effcf70dc4a86a19fc01d3a1e2ca5b80e1af5bea3a2b14f286704da6b0",
-    "drf/scenario.mjs": "adf4764089a36a463397630e3cb9f7942a98321b286dba955730127d88f25f71",
+    "drf/scenario.mjs": "67cdc688d3e746a03f1bcdba74c30356ec6af38d38a086bc17067fbb2924b63d",
     "drf/slam-measurements.mjs": "fe8029c53d18dace0cb24fe740666caffcef4fa9c97e7ad8a1976733106933f4",
     "drf/specular.mjs": "99e85d304c00692d086282b5838765677b6e5849a174fa35cdf9a9fdfb20e098",
     "drf/truth-cache.mjs": "dbcb72f0dda30e7858f615a5a166bff53192c51de613b33eee9adbc124d41946",
+    "drf/upper-forward-route.mjs": "8bba41aef757f99050b89c4796c227af6e94983c55e23e806d0bf9da34a6364f",
     "drf/upper-varied-route.mjs": "f182367b8b564818ae90002c3f6a8ec6722016e8e62be8f370b8c3097ee0c843",
     "drf/wall.mjs": "78ef4f5a2ae12e55c65d08f9110e2c73dcdda3af80a81f3666dfa92e5a46d7fa",
     "drf/wire.mjs": "9b6636fc6c9f14577d43eaab2c98af610c8d80650389cd4a75310e0a12f73e72"

@@ -11,9 +11,11 @@ const rangeRecoveryRuntime = ['initial-heading-motion','report-refinement','coop
   'rigid-motion','direct-rigid','harmonic-motion','echo-harmonic','direct-harmonic','echo-base','echo-generic','echo-refine','echo-gate','direct-base','direct-generic','direct-refine','direct-gate','direct-orientation'];
 
 export const runtimeFiles = [
-  'drf/upper-varied-route.mjs','drf/upper-trained/index.mjs',
-  ...['direct-config','features','motion-512-18','motion-512-29','region-512-31','runtime','selected','upper-direct','upper-wall','wall-weights'].map(f=>'drf/upper-trained/direct/'+f+'.mjs'),
+  'drf/upper-forward-route.mjs','drf/upper-varied-route.mjs','drf/upper-trained/index.mjs',
+  ...['direct-config','features','motion-512-18','motion-512-29','region-512-31','receiver','runtime','selected','upper-direct','upper-wall','wall-weights'].map(f=>'drf/upper-trained/direct/'+f+'.mjs'),
+  ...['base_mixture','base_regional','mixture-decode','motion-512-18','rates-512-41','rates','region-512-83','upper-direct'].map(f=>'drf/upper-trained/forward/direct/'+f+'.mjs'),
   ...['hough-decode','hough','motion','plane','receiver','regional','wall'].map(f=>'drf/upper-trained/nodirect/'+f+'.mjs'),
+  ...['motion','motion-weights','receiver','wall','wall-weights'].map(f=>'drf/upper-trained/forward/nodirect/'+f+'.mjs'),
   ...['joint-range-recovery','slam-prefix-map','soft-range-bundle','association-bp','paired-association-map'].map(f=>'drf/'+f+'.mjs'),
   'drf/range-recovery-policy.mjs',
   ...rangeRecoveryRuntime.map(name=>'drf/range-recovery/'+name+'.mjs'),

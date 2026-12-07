@@ -1,7 +1,7 @@
 import {isSpatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { normalizeInput } from './scenario.mjs?v=20261207-upper-varied';
+import { normalizeInput } from './scenario.mjs?v=20261207-upper-forward';
 
-import { rightMethods, canonicalRightMethod, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-upper-varied';
+import { rightMethods, canonicalRightMethod, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-upper-forward';
 import { computationDevice } from './compute-device.mjs?v=20261204-echo-only-joint';
 
 // A SLAM comparison changes the physical trajectory used by both estimators.
@@ -9,8 +9,8 @@ export function experimentSettings(raw={}) {
   const method=canonicalRightMethod(raw.rightMethod);
   // Preserve an explicit earlier SLAM route when restoring a link. Drop stale routes on other methods.
   const input=normalizeInput({...raw,rightMethod:method,trajectory:undefined});
-  if(raw.trajectory!=='slam-curved' && usesUpperTrainedSlam({...input,rightMethod:method,trajectory:'slam-upper-varied',slamInitialHeading:true}))
-    input.trajectory='slam-upper-varied';
+  const trajectory=raw.trajectory??'slam-upper-forward';
+  if(usesUpperTrainedSlam({...input,rightMethod:method,trajectory})) input.trajectory=trajectory;
   const spacing=Number(raw.echoKnotM??2), support=raw.echoSupportM==null || raw.echoSupportM===''?null:Number(raw.echoSupportM);
   if(![2,4].includes(spacing)||(support!==null && !(support>=1 && support<=12)))throw new RangeError('Use 2 or 4 m knots and 1–12 m support reach.');
   computationDevice(raw,raw.rightMethod);
@@ -23,7 +23,7 @@ export function experimentSettings(raw={}) {
     if(!isSpatialInitializer(raw.splineInitializer) && !['range-rate','common-tangent'].includes(raw.splineInitializer))throw new RangeError('Unknown EchoSpline initializer');
     input.splineInitializer=raw.splineInitializer;
   }
-  const upper=input.trajectory==='slam-upper-varied';
+  const upper=usesUpperTrainedSlam({...input,rightMethod:method});
   for(const key of ['cnnMapStride','pairMapStride',...(upper?[]:['slamMapStride'])]){
     if(raw[key]==null)continue;
     const stride=Number(raw[key]);
@@ -46,7 +46,7 @@ export function experimentSettings(raw={}) {
     input.slamPoseSteps=steps;
   }
   if(!Object.hasOwn(rightMethods,method))throw new RangeError('Unknown right-hand comparison method');
-  if(method==='spline-slam-range' && (input.trajectory==='slam-upper-varied' || raw.slamInitialHeading===true))input.slamInitialHeading=true;
+  if(method==='spline-slam-range' && (upper || raw.slamInitialHeading===true))input.slamInitialHeading=true;
   if(method!=='wmp')input.rightMethod=method;
   return input;
 }

@@ -66,11 +66,14 @@ export class HoughWall{
    }
   }
  }
- curves(){
+ featureRows(){
  const groups=range(3).map(g=>this.g[3*g].map((v,i)=>v+this.g[3*g+1][i]+this.g[3*g+2][i]));
  const channels=[];for(const width of [1,3,7,15])for(const a of groups)channels.push(width===1?a:blur(a,width));
  channels.push(...this.g.map(a=>blur(a,3)));
- const rows=channels.map(a=>a.map(v=>Math.log1p(Math.max(0,v))/3));
+ return channels.map(a=>a.map(v=>Math.log1p(Math.max(0,v))/3));
+ }
+ curves(){
+ const rows=this.featureRows();
  const ww=this.w,logits=new Float32Array(NX*NY),f=new Float64Array(22),h=new Float64Array(24),jout=new Float64Array(16);
  const run=(f,layer,out,relu)=>{for(let j=0;j<out.length;j++){const row=layer.w[j];let v=layer.b[j];for(let k=0;k<row.length;k++)v+=row[k]*f[k];
  out[j]=relu?Math.max(0,v):v;}};
