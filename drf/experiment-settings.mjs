@@ -7,9 +7,9 @@ import { computationDevice } from './compute-device.mjs?v=20261204-echo-only-joi
 // A SLAM comparison changes the physical trajectory used by both estimators.
 export function experimentSettings(raw={}) {
   const method=canonicalRightMethod(raw.rightMethod);
-  // Preserve an explicit earlier SLAM route when restoring a link. Drop stale routes on other methods.
+  // New runs use forward motion, including links to the retired bidirectional experiment.
   const input=normalizeInput({...raw,rightMethod:method,trajectory:undefined});
-  const trajectory=raw.trajectory??'slam-upper-forward';
+  const trajectory=raw.trajectory==='slam-upper-varied' ? 'slam-upper-forward' : (raw.trajectory??'slam-upper-forward');
   if(usesUpperTrainedSlam({...input,rightMethod:method,trajectory})) input.trajectory=trajectory;
   const spacing=Number(raw.echoKnotM??2), support=raw.echoSupportM==null || raw.echoSupportM===''?null:Number(raw.echoSupportM);
   if(![2,4].includes(spacing)||(support!==null && !(support>=1 && support<=12)))throw new RangeError('Use 2 or 4 m knots and 1–12 m support reach.');

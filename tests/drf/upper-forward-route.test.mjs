@@ -41,3 +41,20 @@ test('new upper-wall runs share smoothly meandering forward paths across receive
   }
   assert.equal(starts.size,5);assert.equal(lateralShapes.size,5);
 });
+
+test('the shared mixed-direction link now runs every vehicle strictly left to right',()=>{
+  const raw={scene:'paper-upper',wallSide:'upper',vehicles:3,snapshots:100,seed:470835832,
+    sigmaM:9,deltaM:7,sigmaDGeometry:.79,deltaD:3,trajectory:'slam-upper-varied'};
+  for(const rightMethod of ['spline-slam','spline-slam-range']){
+    const input=experimentSettings({...raw,rightMethod});
+    assert.deepEqual(input,experimentSettings({...raw,rightMethod,trajectory:'slam-upper-forward'}));
+    assert.equal(input.trajectory,'slam-upper-forward');
+    const {wallModel}=createSceneGeometry(input);
+    let previous=truePoses(1,3,wallModel,input.trajectory);
+    for(let t=2;t<=100;t++){
+      const current=truePoses(t,3,wallModel,input.trajectory);
+      assert.ok(current.every(([x],v)=>x>previous[v][0]));
+      previous=current;
+    }
+  }
+});

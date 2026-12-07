@@ -7,7 +7,7 @@ import { EchoComparison } from '../../drf/echo-comparison.mjs';
 import { computationDevice } from '../../drf/compute-device.mjs';
 import { experimentSettings } from '../../drf/experiment-settings.mjs';
 import { workerMethod } from '../../drf/method-client.mjs';
-import { isGatMethod, isSplineSlam, usesUpperTrainedSlam, upperForwardRevision, upperTrainedRevision, canonicalRightMethod } from '../../drf/right-methods.mjs';
+import { isGatMethod, isSplineSlam, usesUpperTrainedSlam, upperForwardRevision, canonicalRightMethod } from '../../drf/right-methods.mjs';
 
 test('CPU overrides every stage; mixed CNN and old spline GPU links remain explicit',()=>{
   for(const method of ['spline-cnn','spline-cnn-fast']){
@@ -46,7 +46,7 @@ test('SLAM worker selects the upper-wall model without forwarding the plant sett
     const input=experimentSettings({rightMethod:id,scene:'paper-upper',vehicles:10,snapshots:100,trajectory:route,seed:77});
     let init;const worker={postMessage:m=>{init=m;},terminate(){}};
     const method=workerMethod(worker,'guarded',input,[0,100,-20,50]);
-    assert.equal(init.slamModel,route==='slam-upper-forward'?upperForwardRevision:route==='slam-upper-varied'?upperTrainedRevision:undefined);
+    assert.equal(init.slamModel,route==='slam-curved'?undefined:upperForwardRevision);
     assert.equal(Boolean(init.slamInitialHeading),id==='spline-slam-range' && route!=='slam-curved');
     for(const field of ['seed','scene','trajectory','domain','sigmaP','wallSide'])assert.equal(Object.hasOwn(init,field),false);
     worker.onmessage({data:{type:'initialized',device:{}}});await method.ready;method.close();
