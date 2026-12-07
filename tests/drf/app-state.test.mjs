@@ -192,7 +192,7 @@ test('switching from a SLAM link restores the regular route, scene label and hel
       const settings=window.settings(),curved=isSplineSlam(id);
       assert.equal(settings.trajectory,curved?'slam-upper-forward':undefined);
       assert.equal(settings.seed,15);
-      assert.equal($('wallConfiguration').selectedOptions[0].textContent,'Upper wall · 100 m reference');
+      assert.equal($('wallConfiguration').selectedOptions[0].textContent,'Upper wall · paper reference');
       assert.equal($('slamRouteNote').hidden,!curved);
       assert.equal($('regularRouteHelp').hidden,curved);
       assert.equal($('slamRouteHelp').hidden,!curved);
