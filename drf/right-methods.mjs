@@ -20,12 +20,20 @@ export const rightMethods={
 };
 
 export const slamAlgorithmRevision='cooperative-echo-20261205';
+export const upperTrainedRevision='upper-varied-20261207';
 export const activeRightMethods=Object.keys(rightMethods).filter(id=>!rightMethods[id].deprecated);
 
 export const isGatMethod = id => id === 'gat' || id === 'gat-range-fit';
 
 export function isSplineSlam(id) {
   return id==='spline-slam' || id==='spline-slam-range';
+}
+
+// The range-only worker receives a model ID; route generation stays outside the receiver.
+export function usesUpperTrainedSlam(input) {
+  return isSplineSlam(input.rightMethod) && [3,10].includes(input.vehicles) &&
+    Number.isInteger(input.snapshots) && input.snapshots>=1 && input.snapshots<=100 &&
+    (input.slamModel===upperTrainedRevision || (input.scene==='paper-upper' && input.trajectory==='slam-upper-varied'));
 }
 
 // The same executable ID also appears in saved runs with older position sensors.

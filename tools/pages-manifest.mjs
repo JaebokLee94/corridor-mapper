@@ -11,6 +11,9 @@ const rangeRecoveryRuntime = ['initial-heading-motion','report-refinement','coop
   'rigid-motion','direct-rigid','harmonic-motion','echo-harmonic','direct-harmonic','echo-base','echo-generic','echo-refine','echo-gate','direct-base','direct-generic','direct-refine','direct-gate','direct-orientation'];
 
 export const runtimeFiles = [
+  'drf/upper-varied-route.mjs','drf/upper-trained/index.mjs',
+  ...['direct-config','features','motion-512-18','motion-512-29','region-512-31','runtime','selected','upper-direct','upper-wall','wall-weights'].map(f=>'drf/upper-trained/direct/'+f+'.mjs'),
+  ...['hough-decode','hough','motion','plane','receiver','regional','wall'].map(f=>'drf/upper-trained/nodirect/'+f+'.mjs'),
   ...['joint-range-recovery','slam-prefix-map','soft-range-bundle','association-bp','paired-association-map'].map(f=>'drf/'+f+'.mjs'),
   'drf/range-recovery-policy.mjs',
   ...rangeRecoveryRuntime.map(name=>'drf/range-recovery/'+name+'.mjs'),

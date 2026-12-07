@@ -44,8 +44,8 @@ export function generateChunk(input, start, end, physicalOnly = false) {
       configs.push({i:i+1,j:j+1,specular:spec.slice(),diffuse,lambdaTotal,diffuseSampling,generated:{specular:spec.length,diffuse:diffuse.length},numericalDiagnostics:spec.diagnostics});
     }
     const physical={t,p,configs};
-    if(t===1 && input.requireInitialV1Heading===true && input.trajectory==='slam-curved')
-      physical.v1InitialHeadingRad=nativeInitialV1Heading(geometry.wallModel,p[0][0]);
+    if(t===1 && input.requireInitialV1Heading===true && input.trajectory)
+      physical.v1InitialHeadingRad=nativeInitialV1Heading(geometry.wallModel,p[0][0],input.trajectory);
     if (physicalOnly) frames.push(physical);
     else {
       const measured=measureTruthSnapshot(input,physical);

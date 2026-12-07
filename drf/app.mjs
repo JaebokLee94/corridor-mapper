@@ -1,27 +1,27 @@
 import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261204-echo-only-joint';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261205-v1-heading';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261207-upper-varied';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
 import { PAPER_SETTINGS } from './paper-preset.mjs';
 import { wallXRange } from './wall-extent.mjs';
 import { renderMath } from './latex.mjs';
 import { setMathText } from './dom-math.mjs';
-import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261112-upper-wmp';
+import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261207-upper-varied';
 import { sweepCsv } from './sweep-export.mjs';
-import { DEFAULT_INPUT, LAYERED_DOMAIN, createSceneGeometry } from './scenario.mjs?v=20261205-v1-heading';
+import { DEFAULT_INPUT, LAYERED_DOMAIN, createSceneGeometry } from './scenario.mjs?v=20261207-upper-varied';
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261204-echo-only-joint';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
-import { rightMethods, recordedMethodName, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision } from './right-methods.mjs?v=20261205-v1-heading';
-import { echoProtocol } from './echo-comparison.mjs?v=20261205-v1-heading';
+import { rightMethods, recordedMethodName, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, upperTrainedRevision, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-upper-varied';
+import { echoProtocol } from './echo-comparison.mjs?v=20261207-upper-varied';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261205-v1-heading';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261207-upper-varied';
 import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261204-echo-only-joint';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261205-v1-heading';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261207-upper-varied';
 import { createRunPreloader } from './run-preloader.mjs?v=20261204-surveyed-fleet';
 
 renderMath();
@@ -126,24 +126,32 @@ function fillSettings(input) {
   state.unshownSettings={};
   const saved=state.scenario?.input===input && state.protocol?.echoSpline;
   const initializer=input.splineInitializer??(saved?(saved.parameters?.initializer??'range-rate'):spatialInitializer);
-  for (const [key, value] of Object.entries({slamInitialHeading:false,splineInitializer:initializer,echoKnotM:2,echoSupportM:'',echoBackend:'auto',computeDevice:'auto',rightMethod:'wmp',...input})) {
+  for (const [key, value] of Object.entries({trajectory:saved?'slam-curved':'slam-upper-varied',slamInitialHeading:false,splineInitializer:initializer,echoKnotM:2,echoSupportM:'',echoBackend:'auto',computeDevice:'auto',rightMethod:'wmp',...input})) {
     const field = form.elements.namedItem(key);
     if(key==='rightMethod'){field.value=canonicalRightMethod(value);continue;}
     if (field) field.type === 'checkbox' ? field.checked = value : field.value = String(value);
     else state.unshownSettings[key]=value;
   }
   $('wallConfiguration').value = input.scene === PAPER_SETTINGS.scene ? input.scene : input.route === 'straight' ? 'upper-straight' : input.wallSide;
-  updateSceneRoute(input.trajectory==='slam-curved');
+  updateSceneRoute(isSplineSlam($('rightMethod').value));
   $('wallGapNote').hidden = input.wallSide !== 'both';
   if (!state.protocol) renderThresholdProtocol(echoProtocol({...input,rightMethod:canonicalRightMethod(input.rightMethod)}));
 }
 function updateSceneRoute(curved) {
-  $('initialHeadingControl').hidden=$('rightMethod').value!=='spline-slam-range';
+  const method=$('rightMethod').value, direct=method==='spline-slam-range', trajectory=form.elements.trajectory;
+  const eligible=curved && usesUpperTrainedSlam({rightMethod:method,scene:form.elements.scene.value,wallSide:form.elements.wallSide.value,
+    vehicles:Number(form.elements.vehicles.value),snapshots:Number(form.elements.snapshots.value),trajectory:'slam-upper-varied',slamInitialHeading:true});
+  $('slamExperimentControl').hidden=!eligible;
+  if(!eligible)trajectory.value='slam-upper-varied';
+  const upper=eligible && trajectory.value==='slam-upper-varied';
+  $('trainedHeadingNote').hidden=!(upper && direct);
+  $('initialHeadingControl').hidden=!direct || upper;
   const selector=$('wallConfiguration'),straight=selector.querySelector('[value="upper-straight"]');
   if (state.unshownSettings.route === 'straight') selector.value = curved ? 'upper' : 'upper-straight';
   straight.disabled=straight.hidden=curved;
   selector.querySelector('[value="upper"]').textContent=curved?'Upper wall · curved routes':'Upper wall · corridor-following route';
   $('slamRouteNote').hidden=!curved;
+  $('slamRouteNote').textContent=upper?'The seed sets the wall and each vehicle’s route.':'Each vehicle follows its own curved route.';
   $('regularRouteHelp').hidden=curved;
   $('slamRouteHelp').hidden=!curved;
 }
@@ -151,11 +159,12 @@ function settings() {
   if (Number(form.elements.namedItem('sigmaD').value) === 0) throw new Error('Both methods require a range standard deviation greater than zero. Zero range noise can make the joint pose update singular.');
   if (!form.reportValidity()) throw new Error('Check the input values and their allowed ranges.');
   const values = Object.fromEntries(new FormData(form)); values.specular = form.elements.namedItem('specular').checked;
-  values.slamInitialHeading=values.rightMethod==='spline-slam-range' && $('slamInitialHeading').checked;
+  if($('slamExperimentControl').hidden)delete values.trajectory;
+  values.slamInitialHeading=values.rightMethod==='spline-slam-range' && (values.trajectory==='slam-upper-varied' || $('slamInitialHeading').checked);
   return normalizeInput({...state.unshownSettings,...values});
 }
 function createLocalWorker(name) {
-  const revision = '20261205-v1-heading';
+  const revision = '20261207-upper-varied';
   return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
@@ -249,6 +258,7 @@ function serverSupportsMethod(input) {
   const method=input?.rightMethod;
   if(!method)return true;
   if(!state.server?.rightMethods?.includes(method))return false;
+  if(usesUpperTrainedSlam(input) && state.server.upperTrainedRevision!==upperTrainedRevision)return false;
   if((method==='spline-slam' || method==='spline-slam-range') && state.server.slamAlgorithmRevision!==slamAlgorithmRevision)return false;
   if(method==='spline-slam')return state.server.slamEchoOnly===true;
   if(method==='spline-slam-range')return state.server.slamRangeOnly===true && (!input.slamInitialHeading || state.server.slamInitialHeading===true);
@@ -316,11 +326,12 @@ function cancel(clear = false) {
   }
   controls(); renderSelected();
 }
-async function requestedServerJob(mode) {
+async function requestedServerJob(mode, requestedInputs) {
   if (!state.server) return null;
   const config = await connectComputeServer(); state.server = config;
   const job = config.job;
   if (!job || ['done', 'cancelled', 'failed'].includes(job.status)) return null;
+  if (!requestedInputs.every(serverSupportsMethod)) return null;
   if (job.mode !== mode) throw new Error(job.mode === 'sweep'
     ? 'A server sweep is already active. Open Analysis tools and press Run sweep to reconnect.'
     : 'A server comparison is already active. Press Run comparison to reconnect.');
@@ -368,7 +379,7 @@ async function prepare({single = false, newMap = false} = {}) {
   if (state.server) {
     state.connecting = true; controls();
     try {
-      const job = await requestedServerJob('comparison');
+      const job = await requestedServerJob('comparison',[settings()]);
       if (job && newMap) { notice('A comparison is already active. Press Run comparison to reconnect.'); return; }
       if (job) { resumeId = job.id; fillSettings(job.input); }
     } catch (error) { notice(error.message); return; }
@@ -1002,6 +1013,10 @@ $('rightMethod').addEventListener('change', () => {
   form.dispatchEvent(new Event('change'));
   if(rerun)void prepare();
 });
+form.addEventListener('change', event => {
+  if(['vehicles','snapshots','trajectory'].includes(event.target.name) || event.target.id==='wallConfiguration')
+    updateSceneRoute(isSplineSlam($('rightMethod').value));
+});
 $('computeDevice').addEventListener('change', () => form.dispatchEvent(new Event('change')));
 form.addEventListener('change', () => { state.sweepRuns = []; notice('Parameters changed. Run again to compare methods.'); cancel(true); renderSweep(); $('sweepStatus').textContent = 'No results yet.'; try { const input = settings(); renderThresholdProtocol(echoProtocol(input)); location.hash = `v1=${encodeURIComponent(JSON.stringify(input))}`; } catch (e) { notice(e.message); } });
 form.addEventListener('change', () => warmSelectedInput());
@@ -1144,7 +1159,7 @@ async function runSweep(jobs, resumeId) {
   try {
     if (state.server && !resumeId) {
       state.connecting = true; controls();
-      const job = await requestedServerJob('sweep');
+      const job = await requestedServerJob('sweep',jobs);
       if (job) { resumeId = job.id; jobs = job.jobs; fillSettings(jobs[0]); }
       state.connecting = false;
     }
@@ -1170,7 +1185,7 @@ async function runSweep(jobs, resumeId) {
       completedCount = completed;
       if (!progress || progress.type === 'sweep-result') renderSweep();
     };
-    handle = state.sweep = state.server && (resumeId || serverSupportsMethod(jobs[0])) ? startServerSweep(state.server, jobs, onProgress, { resumeId }) : startSweep(jobs, onProgress);
+    handle = state.sweep = state.server && (resumeId || jobs.every(serverSupportsMethod)) ? startServerSweep(state.server, jobs, onProgress, { resumeId }) : startSweep(jobs, onProgress);
     controls();
     const result = await handle.promise;
     if (generation !== state.generation) return;
@@ -1358,9 +1373,13 @@ $('shareButton').onclick=async()=>{
       }else if(right.pairSelector){
         input.pairMapStride=right.mapUpdateStride??1;input.pairWarmupFrames=right.warmupFrames??0;
       }else if(isSplineSlam(right.id)){
-        input.slamMapStride=right.mapUpdateStride;input.slamPoseSteps=right.parameters.poseSteps;
+        if(input.trajectory==='slam-upper-varied'){
+          delete input.slamMapStride;delete input.slamPoseSteps;
+        }else{
+          input.slamMapStride=right.mapUpdateStride;input.slamPoseSteps=right.parameters.poseSteps;
+        }
         if(right.parameters.knownInitialHeading)input.slamInitialHeading=true;else delete input.slamInitialHeading;
-        input.trajectory='slam-curved';
+        input.trajectory??='slam-curved';
       }
     }
     location.hash=`v1=${encodeURIComponent(JSON.stringify(input))}`;

@@ -1,6 +1,6 @@
-import {normalizeInput,measureTruthSnapshot} from './scenario.mjs?v=20261205-v1-heading';
-import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261205-v1-heading';
-import {liveDgxInitialHeading} from './live-dgx-heading.mjs';
+import {normalizeInput,measureTruthSnapshot} from './scenario.mjs?v=20261207-upper-varied';
+import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261207-upper-varied';
+import {liveDgxInitialHeading} from './live-dgx-heading.mjs?v=20261207-upper-varied';
 
 const publicOrigin='https://jaeboklee94.github.io', endpoint='https://echomap-measure.umkuku-auth.workers.dev/v1/physical';
 // Keep cached physical paths and online inference separate. Public clients apply the same seeded noise locally.

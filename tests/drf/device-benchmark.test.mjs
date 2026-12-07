@@ -64,19 +64,36 @@ test('benchmark shares physical measurements but passes each SLAM worker only it
         preparations.push(input.rightMethod);
         const p=[[0,0],[1,2],[3,4]],ranged=input.rightMethod==='spline-slam-range';
         const wire=scene.wire.map((w,k)=>({...w,...(ranged?{slamDirectRanges:[]}:{}),
-          ...(k===0?(ranged?{slamAnchorStart:p[0]}:{slamKnownStarts:p}):{})}));
+          ...(k===0?(ranged?{slamAnchorStart:p[0],slamAnchorHeadingRad:.3}:{slamKnownStarts:p}):{})}));
         return {...scene,truth:[{p}],wire};
       },
       makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
     assert.equal(record.status,'complete');
     for(const call of f.calls){
-      const fields=call.method==='spline-slam'?['configs','slamKnownStarts','t']:['configs','slamAnchorStart','slamDirectRanges','t'];
+      const fields=call.method==='spline-slam'?['configs','slamKnownStarts','t']:['configs','slamAnchorHeadingRad','slamAnchorStart','slamDirectRanges','t'];
       assert.deepEqual(call.sensors[0],fields);
       assert.deepEqual(call.sensors[1],call.method==='spline-slam'?['configs','t']:['configs','slamDirectRanges','t']);
     }
     assert.deepEqual(preparations,[expected]);
-    assert.equal(record.cases[0].input.trajectory,'slam-curved');
+    assert.equal(record.cases[0].input.trajectory,'slam-upper-varied');
     assert.deepEqual(f.calls.map(call=>[call.input.rightMethod,call.input.computeDevice]),methods.map(id=>[id,'cpu']));
+  }
+});
+
+test('the native acquisition provides the selected starting course only to Direct in mixed benchmarks',async()=>{
+  const {generateScenario}=await import('../../drf/scenario.mjs');
+  for(const [trajectory,heading] of [['slam-upper-varied',true],['slam-curved',true],['slam-curved',false]]){
+    const input={...base,rightMethod:'spline-slam-range',trajectory,slamInitialHeading:heading};
+    const f=fixture(),record=await startDeviceBenchmark({cases:benchmarkCases(input),methods:['spline-slam','spline-slam-range','echoSpline'],
+      repeats:1,warmup:false,prepare:generateScenario,makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
+    assert.equal(record.status,'complete');
+    const [first,second]=record.cases[0].wires;
+    assert.equal(Number.isFinite(first.slamAnchorHeadingRad),heading);
+    assert.ok(!('slamAnchorHeadingRad' in second));
+    for(const trial of f.calls){
+      assert.equal(trial.sensors[0].includes('slamAnchorHeadingRad'),heading && trial.method==='spline-slam-range');
+      assert.ok(!trial.sensors[1].includes('slamAnchorHeadingRad'));
+    }
   }
 });
 
@@ -87,7 +104,7 @@ test('mixed comparisons share curved paths and ordinary-only benchmarks reset a 
       prepare:async input=>{measurements.push(input);return scene;},makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
     assert.equal(record.status,'complete');
     assert.equal(measurements.length,1);
-    const trajectory=methods.length>1?'slam-curved':undefined;
+    const trajectory=methods.length>1?'slam-upper-varied':undefined;
     assert.equal(measurements[0].trajectory,trajectory);
     assert.equal(record.cases[0].input.trajectory,trajectory);
     for(const {input} of f.calls)assert.equal(input.trajectory,trajectory);

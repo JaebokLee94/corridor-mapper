@@ -7,7 +7,7 @@ import { EchoComparison } from '../../drf/echo-comparison.mjs';
 import { computationDevice } from '../../drf/compute-device.mjs';
 import { experimentSettings } from '../../drf/experiment-settings.mjs';
 import { workerMethod } from '../../drf/method-client.mjs';
-import { isGatMethod, isSplineSlam, canonicalRightMethod } from '../../drf/right-methods.mjs';
+import { isGatMethod, isSplineSlam, usesUpperTrainedSlam, upperTrainedRevision, canonicalRightMethod } from '../../drf/right-methods.mjs';
 
 test('CPU overrides every stage; mixed CNN and old spline GPU links remain explicit',()=>{
   for(const method of ['spline-cnn','spline-cnn-fast']){
@@ -41,6 +41,18 @@ for(const rightMethod of ['spline-cnn','spline-cnn-fast'])test(`${rightMethod}: 
 });
 
 
+test('SLAM worker selects the upper-wall model without forwarding the plant settings',async()=>{
+  for(const id of ['spline-slam','spline-slam-range'])for(const route of ['slam-upper-varied','slam-curved']){
+    const input=experimentSettings({rightMethod:id,scene:'paper-upper',vehicles:10,snapshots:100,trajectory:route,seed:77});
+    let init;const worker={postMessage:m=>{init=m;},terminate(){}};
+    const method=workerMethod(worker,'guarded',input,[0,100,-20,50]);
+    assert.equal(init.slamModel,route==='slam-upper-varied'?upperTrainedRevision:undefined);
+    assert.equal(Boolean(init.slamInitialHeading),id==='spline-slam-range' && route==='slam-upper-varied');
+    for(const field of ['seed','scene','trajectory','domain','sigmaP','wallSide'])assert.equal(Object.hasOwn(init,field),false);
+    worker.onmessage({data:{type:'initialized',device:{}}});await method.ready;method.close();
+  }
+});
+
 test('Auto uses the fleet policy while explicit CPU, GPU and spline overrides retain priority',()=>{
   const neural = new Set(['spline-cnn','spline-cnn-fast','arc']), fleetSpline = new Set(['echoSpline','spline-cnn','spline-cnn-fast']);
   for(const vehicles of [3,10])for(const method of ['echoSpline','spline-cnn','spline-cnn-fast','arc','pair-ridge','pair-gbdt','pair-extra-trees','gat','gat-range-fit','wmp']){
@@ -65,7 +77,7 @@ test('current and migrated CNN requests initialize only the selected CPU, fleet 
     [{vehicles:3,computeDevice:'gpu'},true,true],
   ]){
     const allocated={spline:0,neural:0},closed={spline:0,neural:0};
-    const context=vm.createContext({computationDevice,canonicalRightMethod,isGatMethod,isSplineSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
+    const context=vm.createContext({computationDevice,canonicalRightMethod,isGatMethod,isSplineSlam,usesUpperTrainedSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
       EchoSpline:class {constructor(){this.grid={};}},modelData:async()=>({}),
       neuralRuntime:async name=>{assert.equal(name,'spline-cnn-fast');return {weights:{'start.weight':{shape:[3,3,23,64]}}};},
       createSplineGpu:async()=>{allocated.spline++;return {destroy(){closed.spline++;}};},
@@ -104,7 +116,7 @@ test('combined comparisons allocate each spline stage independently and share on
     const allocations=[];
     const context=vm.createContext({
       computationDevice:(_input,method)=>({requested:'auto',neural:false,spline:method==='echoSpline'?leftGpu:rightGpu}),
-      canonicalRightMethod,isGatMethod,isSplineSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
+      canonicalRightMethod,isGatMethod,isSplineSlam,usesUpperTrainedSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
       EchoSpline:class {constructor(options){this.options=options;this.initializer=options.initializer??spatialInitializer;this.fixedSupport=options.support??(this.initializer===spatialInitializer?null:8);this.grid={};}},
       neuralRuntime:async()=>({weights:{'start.weight':{shape:[1,1,23]}}}),modelData:async()=>({}),createSplineGpu:async()=>{const gpu={destroy(){}};allocations.push(gpu);return gpu;},
     });

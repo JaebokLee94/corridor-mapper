@@ -8,6 +8,7 @@ import { createWalls, sampleWalls, createTwoLayerWallModel, evaluateCentre, eval
 import { specularPoints } from './specular.mjs?v=20261002-model8';
 import { diffuseProfile, sampleDiffuse } from './diffuse.mjs?v=20261002-model8';
 import { createRng } from './rng.mjs';
+import { createUpperVariedRoute, UPPER_VARIED_ROUTE } from './upper-varied-route.mjs';
 import { makeWire } from './wire.mjs';
 import { measureSlamWire } from './slam-measurements.mjs?v=20261205-v1-heading';
 
@@ -27,12 +28,14 @@ export function normalizeInput(raw = {}) {
     if (!Number.isFinite(p[key])) throw new Error(`${key}: finite number required`);
   }
   // The physical route travels in experiment settings and has its own raw-cache key.
-  if (raw.trajectory != null && raw.trajectory !== 'slam-curved') throw new Error('Unknown vehicle trajectory');
-  if (raw.trajectory === 'slam-curved' || ['spline-slam','spline-slam-range'].includes(raw.rightMethod))
-    p.trajectory = 'slam-curved';
+  if (raw.trajectory != null && !['slam-curved',UPPER_VARIED_ROUTE].includes(raw.trajectory)) throw new Error('Unknown vehicle trajectory');
+  if (raw.trajectory != null) p.trajectory = raw.trajectory;
+  else if (['spline-slam','spline-slam-range'].includes(raw.rightMethod)) p.trajectory = 'slam-curved';
+  if (p.trajectory===UPPER_VARIED_ROUTE && (p.scene!==PAPER_SETTINGS.scene || p.wallSide!=='upper' || ![3,10].includes(p.vehicles) || p.snapshots>100))
+    throw new Error('The varied upper-wall route supports paper-upper, 3 or 10 vehicles and up to 100 snapshots');
   // Physical acquisition capability travels to caches and DGX. Older runs keep
   // exactly their previous physical frame schema, even for the same curved route.
-  if (p.trajectory==='slam-curved' && raw.requireInitialV1Heading===true) p.requireInitialV1Heading=true;
+  if (p.trajectory && raw.requireInitialV1Heading===true) p.requireInitialV1Heading=true;
   if (raw.route != null && raw.route !== '') {
     if (raw.route !== 'straight' || p.scene !== 'layered' || p.wallSide !== 'upper')
       throw new Error('The straight route is available for the layered upper wall');
@@ -62,6 +65,13 @@ const LATERAL_AMPLITUDE = 2, VERTICAL_CLEARANCE = 1;
 // Every vehicle stays within midpoint ±2 m. A 6 m gap leaves ≥1 m on
 // either side for every phase, including between snapshots (truth poses).
 const MIN_VERTICAL_GAP = 2 * (LATERAL_AMPLITUDE + VERTICAL_CLEARANCE);
+const variedRoutes = new WeakMap();
+// Geometry may round-trip through a cache or a live DGX request. Keep future motion
+// out of its serialized fields. Regenerate the same truth-side plan on first use.
+function variedRoute(wallModel) {
+  if (!variedRoutes.has(wallModel)) variedRoutes.set(wallModel,createUpperVariedRoute(wallModel.seed,wallModel));
+  return variedRoutes.get(wallModel);
+}
 /** Truth-only rejection against the fixed supported fleet, independent of V/T,
  * noise and estimator settings. Clearance is vertical at each pose's x, like W.
  * Work O(attempts*(spans*log(spans) + 20*120)); attempts are bounded.
@@ -111,7 +121,9 @@ export function createSceneGeometry(input) {
     if (reasons.length) { rejections.push({ attempt, reasons }); continue; }
     const spans = twoLayerWallSpans(wallModel);
     // Keep the calibrated wall acceptance sequence, then place the straight tracks below that wall.
-    if (paper) wallModel.starts = Array.from({length:20}, (_, i) => {
+    const varied = input.trajectory===UPPER_VARIED_ROUTE ? variedRoute(wallModel) : null;
+    if (varied) wallModel.starts = varied.posesAt(0,10);
+    else if (paper) wallModel.starts = Array.from({length:20}, (_, i) => {
       const rng = createRng(input.seed, 'paper-initial', i + 1);
       return [1 + 10 * rng.normal(), Math.min(1 + 10 * rng.normal(), bounds.ymin - 3)];
     });
@@ -121,7 +133,8 @@ export function createSceneGeometry(input) {
     const starts = wallModel.starts, offset = wallModel.routeOffset ?? 0;
     return { spans, walls: sampleWalls(spans, 0.1), wallModel, domain: [...domain],
       // Static display envelope: existing wall + all centreline offsets, never future measurements.
-      ...(paper ? { cameraBounds: [0, domain[1], Math.min(bounds.ymin, ...starts.map(p=>p[1])) - (input.trajectory ? 1.9 : 0), bounds.ymax] }
+      ...(varied ? {cameraBounds:[0,domain[1],Math.min(-27,bounds.ymin-2),bounds.ymax]}
+        : paper ? { cameraBounds: [0, domain[1], Math.min(bounds.ymin, ...starts.map(p=>p[1])) - (input.trajectory ? 1.9 : 0), bounds.ymax] }
         : straight ? { cameraBounds: [0, wallModel.L, wallModel.straightLaneTop - 2 * LATERAL_AMPLITUDE, bounds.ymax] }
         : wallSide === 'both' ? {} : { cameraBounds: [0, wallModel.L,
         Math.min(bounds.ymin, bounds.centreRange[0] + offset - 2), Math.max(bounds.ymax, bounds.centreRange[1] + offset + 2)] }),
@@ -131,8 +144,9 @@ export function createSceneGeometry(input) {
         ...(straight ? {trajectory:'straight', minVehicleClearance:VERTICAL_CLEARANCE} : {}),
         ...(input.trajectory ? {trajectory:input.trajectory} : {}),
         wallSide, activeWalls, minWidthRequired: wallSide === 'both' ? MIN_VERTICAL_GAP : null,
-        vehicleClearanceRequired: VERTICAL_CLEARANCE, clearanceAxis: 'y',
-        validationFleet: { vehicles: 20, snapshots: 120, wallInterval: [0, wallModel.L] } } };
+        vehicleClearanceRequired: varied ? 2 : VERTICAL_CLEARANCE, clearanceAxis: 'y',
+        ...(varied ? {minVehicleClearance:varied.minVehicleClearance} : {}),
+        validationFleet: { vehicles: varied ? 10 : 20, snapshots: varied ? 100 : 120, wallInterval: [0, wallModel.L] } } };
   }
   throw new Error('Could not fit a wall and vehicle route within the scene limits for this seed.');
 }
@@ -146,10 +160,9 @@ function maneuver(t, v) {
   const y = 1.9 * (Math.sin(2*phase + 2*Math.PI*u/(23 + v%11)) - s)/(1 + Math.abs(s));
   return [x, y];
 }
-// World bearing (radians, CCW from +x) of V1 at logger start, native
-// slam-curved route only. Differentiate truePoses at simulator t=1 using the
-// first pose and the native route model. O(1), no future pose or RNG draw.
-export function nativeInitialV1Heading(wallModel, x) {
+// World bearing (radians CCW from +x) of the route's analytic tangent at t=1.
+export function nativeInitialV1Heading(wallModel, x, trajectory = 'slam-curved') {
+  if (trajectory===UPPER_VARIED_ROUTE) return variedRoute(wallModel).headingRad;
   const phase = Math.PI * (3 - Math.sqrt(5));
   const maneuverDx = 2.4 * (2 * Math.PI / 35) * Math.cos(phase);
   if (wallModel?.starts) {
@@ -162,6 +175,7 @@ export function nativeInitialV1Heading(wallModel, x) {
   return Math.atan2(dx * (slope + LATERAL_AMPLITUDE * (2 * Math.PI / 30) * Math.cos(2 * Math.PI * x / 30 + 1)), dx);
 }
 export function truePoses(t, vehicles = 3, wallModel = null, trajectory) {
+  if (trajectory===UPPER_VARIED_ROUTE) return variedRoute(wallModel).posesAt(t-1,vehicles);
   if (wallModel?.starts && trajectory === 'slam-curved') return wallModel.starts.slice(0, vehicles).map(([x,y],v) => {
     const [dx,dy] = maneuver(t,v);
     return [x + t - 1 + dx, y + dy];
@@ -204,9 +218,9 @@ export function generateTruthSnapshot(raw, spans, t, wallModel = null) {
   const p = truePoses(t, input.vehicles, wallModel, input.trajectory),
     activeWalls = [...new Set(spans.map(span => span.wall))];
   const truth = { t, p, configs: [] };
-  if (t===1 && input.trajectory==='slam-curved' && (input.requireInitialV1Heading ||
+  if (t===1 && input.trajectory && (input.requireInitialV1Heading ||
     (raw.rightMethod==='spline-slam-range' && raw.slamInitialHeading===true))) {
-    truth.v1InitialHeadingRad=nativeInitialV1Heading(wallModel,p[0][0]);
+    truth.v1InitialHeadingRad=nativeInitialV1Heading(wallModel,p[0][0],input.trajectory);
   }
   for (let i = 0; i < p.length; i++) for (let j = i + 1; j < p.length; j++) {
     const spec = specularPoints(spans, p[i], p[j]);

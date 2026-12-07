@@ -1,5 +1,5 @@
-import { preparePublicScenario } from './public-measure.mjs?v=20261205-v1-heading';
-import { runExperiment } from './sweep.mjs?v=20261205-v1-heading';
+import { preparePublicScenario } from './public-measure.mjs?v=20261207-upper-varied';
+import { runExperiment } from './sweep.mjs?v=20261207-upper-varied';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'run') return;
   try {
