@@ -218,7 +218,8 @@ test('shared upper-wall runs retain their selected model, route and initial head
       assert.equal(selector.value,'slam-curved');
       assert.equal($('initialHeadingControl').hidden,false);
       assert.equal(Boolean(window.settings().slamInitialHeading),oldHeading);
-      for(const route of ['slam-upper-forward','slam-upper-varied','slam-curved']){
+      assert.equal(selector.querySelector('[value="slam-upper-varied"]'),null);
+      for(const route of ['slam-upper-forward','slam-curved']){
         selector.value=route;change(selector);
         const varied=route!=='slam-curved',current=window.settings();
         assert.equal(current.trajectory,route);assert.equal(Boolean(current.slamInitialHeading),varied || oldHeading);
