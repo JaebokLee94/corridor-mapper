@@ -1,4 +1,4 @@
-import {fleetMotionRevision} from './paper-preset.mjs?v=20261207-spaced-fit';
+import {usesSpacedFleet} from './paper-preset.mjs?v=20261207-near-wall';
 import {upperRouteRevision,upperEstimatorRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261207-spaced-fit';
 import {receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
 import {ReportRefinement} from './range-recovery/report-refinement.mjs?v=20261205-v1-heading';
@@ -134,7 +134,7 @@ export function echoProtocol(input={}) {
     const routeRevision=input.routeRevision??input.slamRouteModel;
     const independent=usesUpperRouteModel(routeRevision) && (wallMode==='upper'||wallMode==='random');
     const refitted=independent && routeRevision===upperRouteRevision;
-    const spaced=input.fleetMotionRevision===fleetMotionRevision && (refitted || wallMode==='straight');
+    const spaced=usesSpacedFleet(input.fleetMotionRevision) && (refitted || wallMode==='straight');
     protocol.guarded={...protocol.guarded,revision:spaced?upperEstimatorRevision:refitted?previousUpperEstimatorRevision:independent?'independent-upper-20261207':generalForwardRevision,
       training:spaced?'Model selected for the spaced upper-wall routes with 3 and 10 vehicles on the H200. Training and development used separate scenes.':refitted?'H200 training on 192 seeds per upper-wall route, selected on 24 separate seeds per route with 3 and 10 vehicles.':independent?'Shared range model trained on 256 independent seeds per upper route on the H200. Model selection used 32 other seeds.':wallMode?'Range models trained on diverse 100 m routes on the H200.':'Shared forward increment fit on four 100 m corridor configurations.',
       description:rightMethods[input.rightMethod].description,parameters:{

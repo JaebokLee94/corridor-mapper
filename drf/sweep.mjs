@@ -1,9 +1,9 @@
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261207-spaced-fit';
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261207-spaced-fit';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261207-near-wall';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261207-near-wall';
 import { createGrid, createField } from './field.mjs?v=20261119-cnn-stride4';
 import { percentile } from './statistics.mjs';
 import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261207-short-gaps';
-import { EchoComparison } from './echo-comparison.mjs?v=20261207-spaced-fit';
+import { EchoComparison } from './echo-comparison.mjs?v=20261207-near-wall';
 
 function summarize(frame, evaluation) {
   const keys = ['precision', 'surfacePrecision', 'recall', 'holdRate', 'firstSupportPrecision',
@@ -106,7 +106,7 @@ export function startSweep(jobs, onProgress, workerCount = Math.min(4, Math.max(
   }
   const count = Math.min(jobs.length, workerCount);
   for (let k = 0; k < count; k++) {
-    const worker = new Worker(new URL('./sweep.worker.mjs?v=20261207-spaced-fit', import.meta.url), { type: 'module' }); workers.push(worker);
+    const worker = new Worker(new URL('./sweep.worker.mjs?v=20261207-near-wall', import.meta.url), { type: 'module' }); workers.push(worker);
     worker.onmessage = ({ data }) => {
       if (cancelled || settled) return;
       if (data.type === 'error') { settled = true; stop(); fail(new Error(data.message)); return; }

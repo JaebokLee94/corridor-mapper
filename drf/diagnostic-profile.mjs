@@ -1,4 +1,4 @@
-import { normalizeInput, createSceneGeometry, truePoses } from './scenario.mjs?v=20261207-spaced-fit';
+import { normalizeInput, createSceneGeometry, truePoses } from './scenario.mjs?v=20261207-near-wall';
 import { diffuseProfile } from './diffuse.mjs';
 
 /** Reconstruct one completed sweep experiment's final-snapshot truth profile.

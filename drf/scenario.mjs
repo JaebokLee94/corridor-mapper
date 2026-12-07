@@ -10,13 +10,13 @@ import { specularPoints } from './specular.mjs?v=20261002-model8';
 import { diffuseProfile, sampleDiffuse } from './diffuse.mjs?v=20261002-model8';
 import { createRng } from './rng.mjs';
 import { createUpperVariedRoute, UPPER_VARIED_ROUTE } from './upper-varied-route.mjs';
-import {layeredForwardPose} from './layered-forward-route.mjs?v=20261207-spaced-fit';
+import {layeredForwardPose} from './layered-forward-route.mjs?v=20261207-near-wall';
 import {createGeneralForwardRoute, GENERAL_FORWARD_ROUTE} from './general-forward-route.mjs';
-import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261207-drive100';
+import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261207-near-wall';
 import { makeWire } from './wire.mjs';
 import { measureSlamWire } from './slam-measurements.mjs?v=20261205-v1-heading';
 
-import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress, fleetMotionRevision } from './paper-preset.mjs?v=20261207-spaced-fit';
+import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress, fleetMotionRevision, closeFleetMotionRevision } from './paper-preset.mjs?v=20261207-near-wall';
 
 export const DEFAULT_INPUT = Object.freeze({
   scene: 'layered', wallSide: 'both', vehicles: 10, snapshots: 120, sigmaP: 0, sigmaD: 0.4,
@@ -33,7 +33,8 @@ export function normalizeInput(raw = {}) {
   }
   if (raw.driveToWallEnd===true && ['layered',PAPER_SETTINGS.scene].includes(p.scene)) p.driveToWallEnd=true;
   if (p.driveToWallEnd && raw.driveFromEntrance===true) p.driveFromEntrance=true;
-  if (p.driveFromEntrance && p.scene==='layered' && raw.fleetMotionRevision===fleetMotionRevision
+  if (p.driveFromEntrance && p.scene==='layered'
+    && (raw.fleetMotionRevision===fleetMotionRevision || p.wallSide==='upper' && raw.fleetMotionRevision===closeFleetMotionRevision)
     && (p.wallSide!=='upper' || raw.route==='straight' || raw.routeRevision===upperRouteRevision)) p.fleetMotionRevision=raw.fleetMotionRevision;
   if (p.driveFromEntrance && p.scene==='layered' && p.wallSide==='upper' && raw.route!=='straight' && usesUpperRouteModel(raw.routeRevision)) p.routeRevision=raw.routeRevision;
   if (p.scene==='layered' && raw.wallLengthM!=null) {
@@ -182,21 +183,31 @@ export function createSceneGeometry(input) {
     // Select the same underlying wall for each upper-wall route before drawing
     // its fleet. Newly drawn paths have a separate RNG and a clearance constraint.
     let minRouteY=Infinity,maxRouteY=-Infinity;
+    // A larger cached fleet can serve a smaller one; keep each fleet prefix's display extent.
+    const routeFloors=wallSide==='upper' && input.fleetMotionRevision===closeFleetMotionRevision
+      ? Array(20).fill(bounds.ymin) : null;
     if(input.fleetMotionRevision)wallModel.fleetMotionRevision=input.fleetMotionRevision;
     if(input.routeRevision || input.fleetMotionRevision){
       if(input.routeRevision)wallModel.routeRevision=input.routeRevision;
       if(input.route==='random')wallModel.route='random';
       minVehicleClearance=Infinity;
-      for(let t=1;t<=120;t++)for(const [x,y] of truePoses(t,20,wallModel,input.trajectory)){
+      for(let t=1;t<=120;t++)for(const [v,[x,y]] of truePoses(t,20,wallModel,input.trajectory).entries()){
         if(wallSide!=='lower')minVehicleClearance=Math.min(minVehicleClearance,evaluateWall(wallModel,x,1).value-y);
         if(wallSide!=='upper')minVehicleClearance=Math.min(minVehicleClearance,y-evaluateWall(wallModel,x,0).value);
         minRouteY=Math.min(minRouteY,y);maxRouteY=Math.max(maxRouteY,y);
+        if(routeFloors)routeFloors[v]=Math.min(routeFloors[v],y);
       }
     }
     const starts = wallModel.starts, offset = wallModel.routeOffset ?? 0;
+    let fleetFloor=bounds.ymin;
+    const fleetCameraBounds=routeFloors?.map(y=>{
+      fleetFloor=Math.min(fleetFloor,y);
+      return [0,wallModel.L,fleetFloor,bounds.ymax];
+    });
     return { spans, walls: sampleWalls(spans, 0.1), wallModel, domain: [...domain],
       // Static display envelope: existing wall + all centreline offsets, never future measurements.
-      ...([UPPER_FORWARD_ROUTE,GENERAL_FORWARD_ROUTE].includes(input.trajectory) ? {cameraBounds:[0,domain[1]+(fastDrive&&!input.driveFromEntrance?6:0),Math.min(-20,bounds.ymin-28),bounds.ymax]}
+      ...(fleetCameraBounds ? {fleetCameraBounds,cameraBounds:fleetCameraBounds[input.vehicles-1]}
+        : [UPPER_FORWARD_ROUTE,GENERAL_FORWARD_ROUTE].includes(input.trajectory) ? {cameraBounds:[0,domain[1]+(fastDrive&&!input.driveFromEntrance?6:0),Math.min(-20,bounds.ymin-28),bounds.ymax]}
         : varied ? {cameraBounds:[0,domain[1],Math.min(-27,bounds.ymin-2),bounds.ymax]}
         : paper ? { cameraBounds: [0, domain[1], Math.min(bounds.ymin, ...starts.map(p=>p[1])) - (input.trajectory ? 1.9 : 0), bounds.ymax] }
         : input.routeRevision ? {cameraBounds:[0,wallModel.L,Math.min(domain[2],bounds.ymin-20,minRouteY-1),bounds.ymax]}

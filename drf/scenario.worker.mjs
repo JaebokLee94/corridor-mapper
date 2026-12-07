@@ -1,4 +1,4 @@
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261207-spaced-fit';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261207-near-wall';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'generate') return;
   try {

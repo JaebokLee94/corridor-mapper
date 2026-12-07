@@ -9,6 +9,8 @@ export function wallEndProgress(time) {
 }
 // Opt in on new simulator runs. Archived physical settings keep their original fleet.
 export const fleetMotionRevision='spaced-curves-v1';
+export const closeFleetMotionRevision='near-wall-curves-v2';
+export const usesSpacedFleet=revision=>revision===fleetMotionRevision || revision===closeFleetMotionRevision;
 // Older physical servers may silently ignore a new scene parameter.
 export const matchesPhysicalSettings = (input,geometry) =>
   (!input.driveToWallEnd || geometry?.wallModel?.driveToWallEnd===true) &&

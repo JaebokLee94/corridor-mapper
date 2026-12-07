@@ -4,7 +4,7 @@ import {layeredForwardPose} from '../../drf/layered-forward-route.mjs';
 import {createTwoLayerWallModel,evaluateCentre,evaluateWall} from '../../drf/wall.mjs';
 import {createSceneGeometry,normalizeInput,truePoses} from '../../drf/scenario.mjs';
 import {simulatorSettings} from '../../drf/experiment-settings.mjs';
-import {matchesPhysicalSettings} from '../../drf/paper-preset.mjs';
+import {closeFleetMotionRevision,fleetMotionRevision,matchesPhysicalSettings} from '../../drf/paper-preset.mjs';
 import {truthCacheKey} from '../../drf/truth-cache.mjs';
 
 test('layered SLAM routes vary per seed, preserve fleet prefixes and clear both walls over 120 frames',()=>{
@@ -184,4 +184,26 @@ test('menu fleets spread their starts and mix mild and winding random tracks acr
   firstCarKinds.add(swings[0]>5);
  }
  assert.equal(firstCarKinds.size,2);
+});
+
+test('a different upper wall translates the near-wall random fleet without changing its bends or formation',()=>{
+ const make=(wallSeed,revision)=>({...createTwoLayerWallModel({seed:wallSeed,L:100,wallSide:'upper',sigmaM:8,deltaM:12}),
+  seed:203,driveFromEntrance:true,routeRevision:'vehicle-paths-v3',fleetMotionRevision:revision});
+ const old=make(71,fleetMotionRevision),near=make(71,closeFleetMotionRevision),changed=make(654,closeFleetMotionRevision);
+ const pose=(m,t,i)=>layeredForwardPose(m,t,i,'random');
+ const shift=pose(changed,1,0)[1]-pose(near,1,0)[1];
+ let oldGap=0,newGap=0;
+ for(const t of [1,11.5,31,55.5,79,100,105])for(let i=0;i<20;i++){
+  const [x,y]=pose(near,t,i),[cx,cy]=pose(changed,t,i),[ox,oy]=pose(old,t,i);
+  assert.equal(cx,x);
+  assert.ok(Math.abs(cy-y-shift)<1e-10);
+  for(let j=0;j<i;j++){
+   const [qx,qy]=pose(near,t,j);
+   assert.ok(Math.hypot(x-qx,y-qy)>=1.2);
+  }
+  const gap=evaluateWall(near,x,1).value-y;
+  assert.ok(gap>=1.5);
+  newGap+=gap;oldGap+=evaluateWall(old,ox,1).value-oy;
+ }
+ assert.ok((oldGap-newGap)/(7*20)>5,'the mean physical wall distance decreases by more than 5 m on this fixture');
 });

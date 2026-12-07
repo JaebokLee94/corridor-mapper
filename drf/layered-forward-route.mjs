@@ -1,4 +1,4 @@
-import {fleetMotionRevision} from './paper-preset.mjs?v=20261207-spaced-fit';
+import {fleetMotionRevision,closeFleetMotionRevision,usesSpacedFleet} from './paper-preset.mjs?v=20261207-near-wall';
 import {createRng} from './rng.mjs';
 import {evaluateCentre,evaluateUniformCubic,evaluateWall,twoLayerWallBounds} from './wall.mjs';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
@@ -77,7 +77,8 @@ function entrancePose(model,t,car,straight){
  if(model.fleetMotionRevision===fleetMotionRevision && model.wallSide==='both')
   x+=.95*a.col*(1-Math.min(1,u))**2;
  // The open side of a single wall has room for wider lateral lanes.
- const extraLaneOffset=model.fleetMotionRevision===fleetMotionRevision ? (straight?a.lane-1.5:model.wallSide==='lower'?a.lane+1.5:0)*2.5 : 0;
+ const extraSpacing=model.fleetMotionRevision===closeFleetMotionRevision?1.9:2.5;
+ const extraLaneOffset=usesSpacedFleet(model.fleetMotionRevision) ? (straight?a.lane-1.5:model.wallSide==='lower'?a.lane+1.5:0)*extraSpacing : 0;
  const lane=1.255*a.lane+a.bias+extraLaneOffset;
  if(straight){
   if(model.wallSide!=='upper')throw new RangeError('The straight layered route requires an upper wall.');
@@ -132,7 +133,7 @@ function vehicleUpperPlan(model,random){
   amplitude:draw(rng,lo,hi),frequency:tau*draw(rng,minCycles,maxCycles),phase:draw(rng,0,tau)
  });
  const start=draw(fleet,.25,.65),finish=model.L-draw(fleet,6.6,6.85);
- const mixedBends=random && model.fleetMotionRevision===fleetMotionRevision;
+ const mixedBends=random && usesSpacedFleet(model.fleetMotionRevision);
  const windingSlots=new Set();
  if(mixedBends){
   const mix=createRng(model.seed,'random-bend-mixture-v1');
@@ -151,6 +152,8 @@ function vehicleUpperPlan(model,random){
     [wave(rng,random?1.15:.75,random?1.65:1.25,.65,1.6),wave(rng,.35,.7,1.75,2.9)],
    pace:[wave(rng,.9,1.45,.6,1.5),wave(rng,.25,.45,1.5,2.4)]};
  });
+ if(model.fleetMotionRevision===closeFleetMotionRevision)
+  return nearWallPlan(model,cars,trend,slope);
  const bendBound=Math.max(...cars.map(car=>car.bends.reduce((sum,w)=>sum+w.amplitude,0)));
  // Allow opposite bends and the maximum guide slope at different x positions.
  const clearance=model.fleetMotionRevision===fleetMotionRevision?2.1:1.21;
@@ -168,6 +171,46 @@ function vehicleUpperPlan(model,random){
 function waveSum(waves,u){
  return waves.reduce((sum,w)=>sum+w.amplitude*Math.sin(w.frequency*u+w.phase),0);
 }
+
+// Different columns are always separated in x by at least 1.47 - 2*0.1 m:
+// the mid-drive spread (3.9 m per column) exceeds twice the pace-wave bound.
+// In each column choose constant y offsets from the actual independent curves.
+// The sampled maxima are inflated by a derivative bound, including between frames.
+function nearWallPlan(model,cars,trend,guideSlope){
+ const intervals=200,step=model.L/intervals;
+ const xs=Array.from({length:intervals+1},(_,i)=>i*step);
+ const bends=cars.map(car=>xs.map(x=>waveSum(car.bends,x/model.L)));
+ const slopes=cars.map(car=>car.bends.reduce((s,w)=>s+w.amplitude*w.frequency/model.L,0));
+ const starts=cars.map(car=>trend(car.start)+waveSum(car.bends,car.start/model.L));
+ const drops=cars.map(()=>0);
+ for(let lane=1;lane<4;lane++)for(const [i,car] of cars.entries()){
+  if(car.lane!==lane)continue;
+  for(const [j,above] of cars.entries()){
+   if(above.lane>=lane)continue;
+   if(above.col===car.col && above.lane===lane-1){
+    const bendGap=Math.max(...bends[i].map((b,k)=>b-bends[j][k]))+.5*step*(slopes[i]+slopes[j]);
+    // A vertical difference of d*sqrt(1+s²) to a graph of slope at most s
+    // gives Euclidean clearance d, including points at different x values.
+    drops[i]=Math.max(drops[i],drops[j]+bendGap+1.21*Math.hypot(1,guideSlope+slopes[j]));
+   }
+   const dx=car.start-above.start;
+   if(Math.abs(dx)<3.2)
+    drops[i]=Math.max(drops[i],drops[j]+starts[i]-starts[j]+Math.sqrt(3.2**2-dx**2));
+  }
+ }
+ for(const [i,car] of cars.entries())car.drop=drops[i];
+ const wallSlope=maxSlope(model.mu)+maxSlope(model.d[1]);
+ let ceiling=Infinity;
+ for(const [k,x] of xs.entries()){
+  const top=Math.max(...bends.map((values,i)=>values[k]-drops[i]));
+  ceiling=Math.min(ceiling,evaluateWall(model,x,1).value-trend(x)-top);
+ }
+ // A single scene translation keeps the independent random path shapes and
+ // relative formation intact. Vary the closest allowed approach across seeds.
+ const margin=draw(createRng(model.seed,'upper-wall-clearance-v2'),1.5,4.5);
+ ceiling-=margin+.5*step*(wallSlope+guideSlope+Math.max(...slopes));
+ return {cars,trend,ceiling};
+}
 function vehicleUpperPose(model,t,id,random){
  const cache=vehiclePlans[Number(random)];
  if(!cache.has(model))cache.set(model,vehicleUpperPlan(model,random));
@@ -179,7 +222,7 @@ function vehicleUpperPose(model,t,id,random){
  // below the >92 m forward travel, so no vehicle reverses.
  const warp=(car.col-2)*3.9+waveSum(car.pace,u);
  const x=car.start+(car.end-car.start)*u+Math.sin(Math.PI*u)**2*warp;
- const y=plan.ceiling+plan.trend(x)-car.lane*plan.laneSpacing+waveSum(car.bends,x/model.L);
+ const y=plan.ceiling+plan.trend(x)-(car.drop??car.lane*plan.laneSpacing)+waveSum(car.bends,x/model.L);
  return [x,y];
 }
 
@@ -279,7 +322,7 @@ const startOrders=[new WeakMap(),new WeakMap(),new WeakMap()];
 export function layeredForwardPose(model,t,car,straight=false){
  if(!Number.isFinite(t)||t<1||!Number.isInteger(car)||car<0||car>=20)throw new RangeError('Invalid layered route time or vehicle');
  const upperCurves=(model.routeRevision===upperRouteRevision || model.routeRevision==='vehicle-paths-v2') && model.wallSide==='upper' && straight!==true;
- if(model.fleetMotionRevision===fleetMotionRevision){
+ if(usesSpacedFleet(model.fleetMotionRevision)){
   const random=straight==='random',cache=startOrders[random?2:Number(straight)];
   if(!cache.has(model)){
    const starts=Array.from({length:20},(_,i)=>upperCurves?vehicleUpperPose(model,1,i,random):entrancePose(model,1,i,straight));
