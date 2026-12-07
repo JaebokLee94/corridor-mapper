@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRecovery} from '../../drf/upper-trained/general/spaced-direct/receiver.mjs';
+
+const anchor=[2.123456789,8.5];
+function packet(t,n,present=()=>true){
+ const q=Array.from({length:n},(_,i)=>[1.33*(i%3),1.7*Math.floor(i/3)+(i%2)]);
+ const configs=[],slamDirectRanges=[];
+ for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
+  configs.push({i:i+1,j:j+1,paths:[]});
+  if(present(i,j))slamDirectRanges.push({i:i+1,j:j+1,dHat:Math.hypot(q[i][0]-q[j][0],q[i][1]-q[j][1])});
+ }
+ return {t,configs,slamDirectRanges,...(t===1?{slamAnchorStart:anchor.slice()}:{})};
+}
+const receiver=(wallMode,n)=>createRecovery({mode:'spline-slam-range',wallMode,vehicles:n,finalT:5});
+
+test('registration waits for a constrained direct-range graph and preserves forward motion after link loss',()=>{
+ for(const route of ['upper','random','straight']){
+  const m=receiver(route,3),first=m.step(packet(1,3,()=>false));
+  assert.deepEqual(first.estimatedPoses,[anchor,null,null]);
+  const registered=m.step(packet(2,3)),absent=m.step(packet(3,3,()=>false));
+  assert(registered.estimatedPoses[0][0]>anchor[0]);
+  assert(registered.estimatedPoses.every(p=>p.every(Number.isFinite)));
+  assert(absent.estimatedPoses.every((p,i)=>p.every(Number.isFinite)&&p[0]>registered.estimatedPoses[i][0]));
+  assert.deepEqual(absent.curves,[]);
+ }
+});
+
+test('partial ten-vehicle registration uses only ranges and the surveyed V1 start',()=>{
+ const sparse=packet(1,10,(i,j)=>!(i===1&&j===4));
+ const a=receiver('random',10),b=receiver('random',10);
+ const extra={...sparse,slamAnchorHeadingRad:2,slamKnownStarts:Array(10).fill([-100,-100]),
+  configs:sparse.configs.map(c=>({...c,pHat_i:[999,999],pHat_j:[-999,-999]}))};
+ const first=a.step(sparse);
+ assert.deepEqual(first,b.step(extra));
+ assert.deepEqual(first.estimatedPoses[0],anchor);
+ assert(first.estimatedPoses.every(p=>p.every(Number.isFinite)));
+ const next=packet(2,10);assert.deepEqual(a.step(next),b.step(next));
+});
+
+test('identical observations have identical estimates in all upper route selectors',()=>{
+ const estimators=['upper','random','straight'].map(route=>receiver(route,3));
+ for(let t=1;t<=5;t++){
+  const w=packet(t,3);
+  for(const pair of w.configs)pair.paths=[{dHat:23+t/2+pair.i+pair.j}];
+  const a=estimators.map(m=>m.step(w));assert.deepEqual(a[0],a[1]);assert.deepEqual(a[0],a[2]);
+ }
+});

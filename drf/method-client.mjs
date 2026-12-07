@@ -1,4 +1,5 @@
-import {wallConfiguration} from './map-calibration.mjs';
+import {usesUpperRouteModel} from './upper-route-revision.mjs?v=20261207-spaced-fit';
+import {wallConfiguration} from './map-calibration.mjs?v=20261207-spaced-fit';
 import {upperSlamRevision,layeredSlamMode} from './right-methods.mjs?v=20261207-short-gaps';
 // Each worker owns an ordered stream with one outstanding prefix.
 function stepClient(worker,init,readStep) {
@@ -38,12 +39,14 @@ export function workerMethod(worker,side,input,domain) {
     if(input.driveFromEntrance && input.slamForwardOnly)init.exitPriorFrame=100;
     const wallMode=layeredSlamMode(input);
     if(wallMode)init.layeredSlamMode=wallMode;
-    if(input.routeRevision==='independent-paths-v1')init.slamRouteModel=input.routeRevision;
+    if(input.fleetMotionRevision && ['upper','random','straight'].includes(wallMode))init.fleetMotionRevision=input.fleetMotionRevision;
+    if(usesUpperRouteModel(input.routeRevision))init.slamRouteModel=input.routeRevision;
     for(const key of ['splineInitializer','slamMapStride','slamPoseSteps','slamInitialHeading','slamForwardOnly','computeDevice'])
       if(input[key]!=null)init[key]=input[key];
     return stepClient(worker,init,data=>data.methods);
   }
   const overrides=input.mapCalibration?{mapCalibration:input.mapCalibration,wallConfiguration:wallConfiguration(input)}:{};
+  if(input.mapCalibration && input.fleetMotionRevision)overrides.fleetMotionRevision=input.fleetMotionRevision;
   if(input.mapCalibration && input.routeRevision)overrides.routeRevision=input.routeRevision;
   for(const key of ['sigmaP','splineInitializer','cnnMapStride','cnnResidualWeight','pairMapStride','pairWarmupFrames','slamMapStride','slamPoseSteps'])if(input[key]!=null)overrides[key]=input[key];
   return stepClient(worker,{type:'init',...overrides,side,vehicles,scene,rightMethod,domain,echoKnotM,echoSupportM,snapshots,...(input.echoBackend?{echoBackend:input.echoBackend}:{}),...(input.computeDevice?{computeDevice:input.computeDevice}:{}),sigmaR:sigmaD},

@@ -160,7 +160,11 @@ export class DrfMap {
     const previous=this.state;
     this.state=state;
     if (state.aspectMode !== previous.aspectMode) {this.auto=true;this.camera=null;}
-    if (state.grid !== previous.grid || state.walls !== previous.walls) {
+    // Worker and server messages clone the same physical scene into fresh arrays.
+    // A new scene resets all camera modes; another frame of this scene keeps them.
+    if (state.sceneKey !== previous.sceneKey) {
+      this.fitBounds=null;this.fullDomain=false;this.auto=true;this.camera=null;
+    } else if (state.sceneKey == null && (state.grid !== previous.grid || state.walls !== previous.walls)) {
       this.fitBounds=null;
       if (this.auto) this.camera=null;
     }

@@ -1,6 +1,6 @@
-import {matchesPhysicalSettings} from './paper-preset.mjs?v=20261207-entrance100';
-import {normalizeInput,measureTruthSnapshot} from './scenario.mjs?v=20261207-entrance100';
-import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261207-entrance100';
+import {matchesPhysicalSettings} from './paper-preset.mjs?v=20261207-spaced-fit';
+import {normalizeInput,measureTruthSnapshot} from './scenario.mjs?v=20261207-spaced-fit';
+import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261207-spaced-fit';
 import {liveDgxInitialHeading} from './live-dgx-heading.mjs?v=20261207-entrance100';
 
 const publicOrigin='https://jaeboklee94.github.io', endpoint='https://echomap-measure.umkuku-auth.workers.dev/v1/physical';

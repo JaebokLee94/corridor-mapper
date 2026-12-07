@@ -261,6 +261,29 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
       assert.equal(exitCanvas.dataset.view,initialView,`${name}: reset restores the initial scene view after vehicles exit`);
       assert.equal(JSON.stringify(exitState),record,`${name}: fixed framing must not mutate field, measured poses or evaluation candidates`);
     }
+    // The worker replaces the preview's wall and grid objects on every Run.
+    const runCanvas=makeCanvas(),runMap=new DrfMap(runCanvas);
+    const preview={...beforeExit,mode:'geometry',sceneKey:'upper-random-7',xRange:[-10,110],
+      walls:[[[0,8],[100,24]]],cameraBounds:[0,100,-20,25],slamBounds:[-12,119,-25,33]};
+    runMap.set(preview);runMap.paint(runCanvas,1);
+    const normal=runCanvas.dataset.view;
+    runMap.fit(true);runMap.paint(runCanvas,1);
+    const explicitFit=runCanvas.dataset.view;
+    const prepared=structuredClone(preview);
+    runMap.set(prepared);runMap.paint(runCanvas,1);
+    assert.equal(runCanvas.dataset.view,explicitFit);
+    assert.deepEqual(runMap.fitBounds,preview.slamBounds);
+    runMap.zoom(1.5,[100,80]);runMap.paint(runCanvas,1);
+    runCanvas.listeners.pointerdown({button:0,pointerId:7,clientX:150,clientY:150});
+    runCanvas.listeners.pointermove({clientX:170,clientY:160,offsetX:170,offsetY:160});
+    runCanvas.listeners.pointerup({});runMap.paint(runCanvas,1);
+    const manual=runCanvas.dataset.view;
+    runMap.set(structuredClone(preview));runMap.set(structuredClone(prepared));runMap.paint(runCanvas,1);
+    assert.equal(runCanvas.dataset.view,manual,'preparation and first frame retain the panned and zoomed view');
+    runMap.fit();runMap.paint(runCanvas,1);assert.equal(runCanvas.dataset.view,normal);
+    runMap.zoom(1.5,[100,80]);runMap.set({...prepared,sceneKey:'upper-random-8'});runMap.paint(runCanvas,1);
+    assert.equal(runCanvas.dataset.view,normal,'new physical scene returns to its default view');
+
     map.set(beforeExit);map.paint(canvas,1);
     map.zoom(1.3,[100,80]);map.paint(canvas,2);
     const manualCamera={...map.camera},manualView=canvas.dataset.view,manualBox={...map.box};

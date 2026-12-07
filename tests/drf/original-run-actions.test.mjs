@@ -83,3 +83,44 @@ test('focus moves only when its action disappears and never lands on a disabled 
   state.mode = 'running'; update();
   assert.equal(document.activeElement, other, 'Changing run controls must not move focus from another part of the page');
 });
+
+
+test('preview and Run use the same hidden route and scene identity',()=>{
+  for(const route of ['random','straight']){
+    const state={unshownSettings:{route},pendingInput:null};
+    const fields={seed:'17',scene:'layered',wallSide:'upper',sigmaD:'.4',rightMethod:'spline-slam'};
+    const form={elements:{namedItem:name=>({value:fields[name],checked:true})},reportValidity:()=>true};
+    const generated=[];
+    class FormData { *[Symbol.iterator](){yield* Object.entries(fields);} }
+    const context=vm.createContext({state,form,FormData,normalizeInput:x=>x,notice:assert.fail,
+      createSceneGeometry:input=>{generated.push({...input});return {walls:[],domain:[0,100,-20,50]};}});
+    vm.runInContext(source.slice(source.indexOf('function sceneFormInput()'),source.indexOf('function createLocalWorker')),context);
+    vm.runInContext(source.slice(source.indexOf('function sceneViewKey('),source.indexOf('function renderSelected(')),context);
+    context.previewWalls();
+    const input=context.settings();
+    assert.equal(input.route,route);assert.equal(generated[0].route,route);
+    state.pendingInput=input;context.previewWalls();
+    assert.equal(generated.length,1,'Run reuses the accepted preview wall');
+    assert.equal(context.sceneViewKey({...input,sigmaD:'.7'}),context.sceneViewKey(input));
+    state.pendingInput={...input,seed:'18'};context.previewWalls();
+    assert.equal(generated.length,2);
+  }
+});
+
+test('starting and repeating Run clears results while retaining the selected field viewport',async()=>{
+  const input={seed:17,route:'random'}, bounds=[5,30,-4,10], packets=[];
+  const view={fit(){assert.fail('Run must not reset the current camera');}};
+  const state={mode:'done',workers:[],frames:[{t:1}],generation:0};
+  const context=vm.createContext({state,settings:()=>input,location:{},clearTimeout,hoverTimer:null,hoverGeneration:0,
+    stopReplay(){},diagnosticView:{reset(){}},$:()=>({removeAttribute(){}}),controls(){},renderSelected(){},
+    map:view,baselineMap:view,densityMap:view,contrastMap:view,notice(){},fail:assert.fail,
+    currentHeatmapBounds:()=>bounds,createWorker:()=>({postMessage:packet=>packets.push(packet),terminate(){}})});
+  vm.runInContext(source.slice(source.indexOf('function cancel('),source.indexOf('async function requestedServerJob')),context);
+  vm.runInContext(source.slice(source.indexOf('async function prepare('),source.indexOf('function fail(')),context);
+  for(let i=0;i<2;i++){
+    await context.prepare();
+    assert.equal(state.mode,'running');assert.equal(state.frames.length,0);
+    assert.deepEqual(packets[i].viewBounds,bounds);assert.equal(packets[i].input,input);
+    state.mode='done';state.frames.push({t:1});
+  }
+});
