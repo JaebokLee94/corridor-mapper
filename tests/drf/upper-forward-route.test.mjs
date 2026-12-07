@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeInput,createSceneGeometry,truePoses,nativeInitialV1Heading} from '../../drf/scenario.mjs';
 import {evaluateWall} from '../../drf/wall.mjs';
-import {experimentSettings} from '../../drf/experiment-settings.mjs';
+import {truthCacheKey} from '../../drf/truth-cache.mjs';
+import {experimentSettings,simulatorSettings} from '../../drf/experiment-settings.mjs';
 
 test('new upper-wall runs share smoothly meandering forward paths across receivers and fleet prefixes',()=>{
   const starts=new Set(), lateralShapes=new Set();
@@ -56,5 +57,36 @@ test('the shared mixed-direction link now runs every vehicle strictly left to ri
       assert.ok(current.every(([x],v)=>x>previous[v][0]));
       previous=current;
     }
+  }
+});
+
+test('seeded simulator drives reach the wall end while preserving starts, heading and formation',()=>{
+  for(const seed of [1,7,470835832,1515710366,0xffffffff]){
+    const raw={scene:'paper-upper',wallSide:'upper',snapshots:100,vehicles:10,seed,rightMethod:'spline-slam-range'};
+    const input=simulatorSettings(raw),recorded=experimentSettings(raw);
+    const g=createSceneGeometry(input),old=createSceneGeometry(recorded);
+    const at=(model,t,v=10)=>truePoses(t,v,model,input.trajectory);
+    assert.deepEqual(g.walls,old.walls);
+    assert.deepEqual(at(g.wallModel,1),at(old.wallModel,1));
+    assert.notEqual(truthCacheKey(input),truthCacheKey(recorded));
+    const near0=at(g.wallModel,1.00001)[0],start=at(g.wallModel,1)[0];
+    const heading=Math.atan2(near0[1]-start[1],near0[0]-start[0]);
+    assert.ok(Math.abs(heading-nativeInitialV1Heading(g.wallModel,start[0],input.trajectory))<1e-6);
+    const short=simulatorSettings({...raw,vehicles:3,snapshots:40,rightMethod:'spline-slam'});
+    const prefix=createSceneGeometry(short);
+    let previous=at(g.wallModel,1);
+    for (let t=2;t<=100;t++) {
+      const current=at(g.wallModel,t),baseline=at(old.wallModel,t),shift=current[0][0]-baseline[0][0];
+      if(t<=40)assert.deepEqual(current.slice(0,3),at(prefix.wallModel,t,3));
+      current.forEach(([x,y],v)=>{
+        assert.ok(shift>0 && Math.abs(x-baseline[v][0]-shift)<1e-10);
+        assert.equal(y,baseline[v][1]);
+        assert.ok(x>previous[v][0] && x<=g.cameraBounds[1]+1e-10);
+      });
+      previous=current;
+    }
+    const end=previous.map(p=>p[0]);
+    assert.ok(Math.abs((Math.max(...end)+Math.min(...end))/2-100)<1e-10);
+    assert.ok(end.every(x=>x>=94-1e-10 && x<=106+1e-10));
   }
 });

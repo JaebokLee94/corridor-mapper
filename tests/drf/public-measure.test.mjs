@@ -73,3 +73,10 @@ test('an 80 m response cannot supply measurements for a 100 m layered scene',asy
  const legacyService=async()=>new Response(gzipSync(JSON.stringify({start:1,end:1,geometry,frames:[frame]})));
  await assert.rejects(fetchPublicScene({...raw,wallLengthM:100},()=>{},legacyService),/different wall length/);
 });
+
+test('a 100 m physical service using the previous vehicle speed is rejected',async()=>{
+ const old=normalizeInput({scene:'layered',wallSide:'upper',wallLengthM:100,vehicles:3,snapshots:1,seed:17});
+ const geometry=createSceneGeometry(old),frame=generateTruthSnapshot(old,geometry.spans,1,geometry.wallModel);
+ const stale=async()=>new Response(gzipSync(JSON.stringify({start:1,end:1,geometry,frames:[frame]})));
+ await assert.rejects(fetchPublicScene({...old,driveToWallEnd:true},()=>{},stale),/different wall length or drive speed/);
+});

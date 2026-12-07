@@ -1,3 +1,4 @@
+import {wallEndProgress} from './paper-preset.mjs?v=20261207-drive100';
 import {createRng} from './rng.mjs';
 import {twoLayerWallBounds} from './wall.mjs';
 
@@ -44,9 +45,18 @@ export function createUpperForwardRoute(key,wallModel) {
     }
     if(paths.length<=v)throw new Error('Could not generate separated forward routes for this fleet.');
   }
+  // A common smooth advance keeps starts, initial heading and inter-vehicle separations intact.
+  // The full fleet sets the endpoint so selecting fewer cars cannot change their trajectories.
+  const endpoints=sampled.map(track=>track.at(-1)[0]);
+  const extraX=wallModel.driveToWallEnd ? wallModel.L-(Math.min(...endpoints)+Math.max(...endpoints))/2 : 0;
   return {headingRad,minVehicleClearance,posesAt(time,vehicles) {
     if(!Number.isFinite(time)||time<0||time>lastTime||!Number.isInteger(vehicles)||vehicles<1||vehicles>fleetSize)
       throw new RangeError('Requested position is outside the forward route.');
-    return paths.slice(0,vehicles).map(at=>at(time));
+    const advance=extraX*wallEndProgress(time);
+    return paths.slice(0,vehicles).map(at=>{
+      const p=at(time);
+      p[0]+=advance;
+      return p;
+    });
   }};
 }

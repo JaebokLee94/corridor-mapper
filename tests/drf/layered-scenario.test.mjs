@@ -295,9 +295,50 @@ test('all selectable wall configurations span 0–100 m with their original rout
     if(scene==='layered')assert.notEqual(truthCacheKey(input),truthCacheKey(normalizeInput(raw)));
     assert.equal(input.route,route);
     const p1=truePoses(1,3,g.wallModel),p2=truePoses(2,3,g.wallModel);
-    close(p2[0][0]-p1[0][0],scene==='layered'?2/3:1);
+    close(p2[0][0]-p1[0][0],scene==='layered'?(2/3)*1.4:1);
     if(route==='straight')close(p1[0][1],p2[0][1]);
     const estimator=new EchoComparison({...input,rightMethod:'wmp'},g.domain,'guarded');
     try { assert.deepEqual(estimator.wmp.drf.grid.domain,g.domain); } finally { estimator.close(); }
   }
+});
+
+test('faster corridor drives follow the same spatial curve and pass 100 m on the open route',()=>{
+  for(const rightMethod of ['wmp','spline-slam','spline-slam-range']){
+    const raw={scene:'layered',wallSide:'upper',vehicles:3,seed:470835832,snapshots:120,rightMethod};
+    const input=simulatorSettings(raw),g=createSceneGeometry(input);
+    const {driveToWallEnd,...recorded}=input,old=createSceneGeometry(recorded);
+    assert.equal(driveToWallEnd,true);
+    assert.notEqual(truthCacheKey(input),truthCacheKey(recorded));
+    const at=(t,model)=>truePoses(t,3,model,input.trajectory);
+    assert.deepEqual(at(1,g.wallModel),at(1,old.wallModel));
+    for(const t of [2,12,40,73,100,120]) {
+      const actual=at(t,g.wallModel),expected=at(1+1.4*(t-1),old.wallModel);
+      actual.forEach(([x,y],i)=>{close(x,expected[i][0]);close(y,expected[i][1]);});
+    }
+    assert.ok(at(100,g.wallModel).every(([x])=>x>=90 && x<=108));
+    assert.ok(at(120,g.wallModel).every(([x])=>x>100));
+  }
+});
+
+test('paper drives advance late starts without speeding up cars already reaching the end',()=>{
+  let late=0,unchanged=0;
+  for(const seed of [1,2,3,470835832])for(const trajectory of [undefined,'slam-curved']){
+    const opt={scene:'paper-upper',vehicles:7,wallSide:'upper',rightMethod:trajectory?'spline-slam':'wmp',snapshots:100,trajectory,seed};
+    const input=simulatorSettings(opt),g=createSceneGeometry(input);
+    const {driveToWallEnd,...recorded}=input,old=createSceneGeometry(recorded);
+    const at=(t,model)=>truePoses(t,input.vehicles,model,input.trajectory);
+    assert.deepEqual(g.walls,old.walls);assert.deepEqual(at(1,g.wallModel),at(1,old.wallModel));
+    const original=at(100,old.wallModel),end=at(100,g.wallModel);
+    for(let v=0;v<end.length;v++){
+      if(original[v][0]>=95){assert.deepEqual(end[v],original[v]);unchanged++;}
+      else {assert.ok(end[v][0]>original[v][0] && end[v][0]>94 && end[v][0]<=95);late++;}
+    }
+    let previous=at(1,g.wallModel);
+    for(let t=2;t<=100;t++){
+      const positions=at(t,g.wallModel);
+      assert.ok(positions.every(([x],v)=>x>previous[v][0]));
+      previous=positions;
+    }
+  }
+  assert.ok(late>0 && unchanged>0);
 });

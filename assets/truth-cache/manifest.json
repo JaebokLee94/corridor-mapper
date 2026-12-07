@@ -14,14 +14,14 @@
   },
   "compatibleSourceHashes": {
     "drf/diffuse.mjs": "6a9f63bf383dd7cfb14cd2dab94ecc013f0ec551d1f036b12a8de33ca62b87de",
-    "drf/paper-preset.mjs": "8908df0b237bfbf8a6451cb8c4acf3fc719ba8203b9467ff6d9926a648079b10",
+    "drf/paper-preset.mjs": "a2fdc5dced26450ed4158a81d6216c6646ace15b64b42f7343b35cfb6f6cd63b",
     "drf/poly.mjs": "b3284159beebcf135d70df9ba5601b6cbdfe5d0d1416a067ff6991a4d77e3fa2",
     "drf/rng.mjs": "b5be48effcf70dc4a86a19fc01d3a1e2ca5b80e1af5bea3a2b14f286704da6b0",
-    "drf/scenario.mjs": "75143cbd403d1de0a645a2c586868ecff85d04c6d66ebc9f7bb34a183baf5986",
+    "drf/scenario.mjs": "6e5dacdf63c5792bf8849070c1e596993f55b2586d21a0bad3483cf0856dd17f",
     "drf/slam-measurements.mjs": "fe8029c53d18dace0cb24fe740666caffcef4fa9c97e7ad8a1976733106933f4",
     "drf/specular.mjs": "99e85d304c00692d086282b5838765677b6e5849a174fa35cdf9a9fdfb20e098",
-    "drf/truth-cache.mjs": "79657ffa3731e6d7abe209f7e78ed366ec61438d76e4f434637f4a7c9533b74a",
-    "drf/upper-forward-route.mjs": "8bba41aef757f99050b89c4796c227af6e94983c55e23e806d0bf9da34a6364f",
+    "drf/truth-cache.mjs": "a40d3d8dc29f42f090b5d4e43e7992073cf360eafc271750396cd3351f6449f2",
+    "drf/upper-forward-route.mjs": "7d619218e6708c537a3e8bc6dffe854e2dc458cc43c1d910c0a8b0d89376eac0",
     "drf/upper-varied-route.mjs": "f182367b8b564818ae90002c3f6a8ec6722016e8e62be8f370b8c3097ee0c843",
     "drf/wall.mjs": "78ef4f5a2ae12e55c65d08f9110e2c73dcdda3af80a81f3666dfa92e5a46d7fa",
     "drf/wire.mjs": "9b6636fc6c9f14577d43eaab2c98af610c8d80650389cd4a75310e0a12f73e72"
