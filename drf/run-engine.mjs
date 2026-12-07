@@ -3,8 +3,8 @@ import { experimentSettings as normalizeInput } from './experiment-settings.mjs?
 import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261207-entrance100';
 import { createGrid } from './field.mjs?v=20261127-field-prefetch';
 import { createDisplayField } from './display-field.mjs?v=20261127-field-prefetch';
-import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261207-entrance100';
-import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261204-echo-only-joint';
+import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261207-short-gaps';
+import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261207-short-gaps';
 
 /** Yield within the worker so pause/cancel commands run between snapshots.
  * No page acknowledgement, animation callback or parent timer is required.

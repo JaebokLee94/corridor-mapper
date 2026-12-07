@@ -10,18 +10,18 @@ import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261207-upper-forwa
 import { sweepCsv } from './sweep-export.mjs';
 import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261207-entrance100';
 import { percentile } from './statistics.mjs';
-import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261204-echo-only-joint';
+import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261207-short-gaps';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
-import { rightMethods, recordedMethodName, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-entrance100';
-import { echoProtocol } from './echo-comparison.mjs?v=20261207-entrance100';
+import { rightMethods, recordedMethodName, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-short-gaps';
+import { echoProtocol } from './echo-comparison.mjs?v=20261207-short-gaps';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261207-entrance100';
-import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261204-echo-only-joint';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261207-short-gaps';
+import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261207-short-gaps';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261207-entrance100';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261207-short-gaps';
 import { createRunPreloader } from './run-preloader.mjs?v=20261207-entrance100';
 
 renderMath();
@@ -155,7 +155,7 @@ function settings() {
   return normalizeInput({...state.unshownSettings,...values});
 }
 function createLocalWorker(name) {
-  const revision = '20261207-entrance100';
+  const revision = '20261207-short-gaps';
   return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
@@ -826,7 +826,7 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
     }
     view.set({...display,frame:paneFrame,truth:scenario?.truth[t-1],wire:scenario?.wire[t-1],
       history:scenario?.wire.slice(0,t),observed:methodEvaluation(method)?.observed,bridges:visibleBridges(method),
-      curves:result?.curves,slamOverlay:method===second?poseOverlay:null,inferredEllipseFoci:method===second && inferredEllipseFoci,slamBounds:poseBounds,candidates:result?.candidates??[],mode:'geometry',xRange:[-10,display.domain[1]+10]},framesOnly);
+      curves:result?.supportedCurves??result?.curves,interpolatedCurves:result?.interpolatedCurves,slamOverlay:method===second?poseOverlay:null,inferredEllipseFoci:method===second && inferredEllipseFoci,slamBounds:poseBounds,candidates:result?.candidates??[],mode:'geometry',xRange:[-10,display.domain[1]+10]},framesOnly);
   }
   const previousGrid=densityMap.state?.frame?.grid, fieldGrid=fieldFrame?.grid;
   const fieldMoved=previousGrid && fieldGrid && (previousGrid.nx!==fieldGrid.nx || previousGrid.ny!==fieldGrid.ny ||

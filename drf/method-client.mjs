@@ -1,5 +1,5 @@
 import {wallConfiguration} from './map-calibration.mjs';
-import {upperSlamRevision,layeredSlamMode} from './right-methods.mjs?v=20261207-entrance100';
+import {upperSlamRevision,layeredSlamMode} from './right-methods.mjs?v=20261207-short-gaps';
 // Each worker owns an ordered stream with one outstanding prefix.
 function stepClient(worker,init,readStep) {
   let pending,failure,closed=false;

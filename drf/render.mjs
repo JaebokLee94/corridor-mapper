@@ -1,4 +1,4 @@
-import { rightMethods } from './right-methods.mjs?v=20261207-entrance100';
+import { rightMethods } from './right-methods.mjs?v=20261207-short-gaps';
 import {confirmedExtensions} from './checked-centre.mjs?v=20261112-chain-tips';
 import { centreSpline } from './centre-spline.mjs';
 import { wallXRange, clipWallPath } from './wall-extent.mjs';
@@ -417,6 +417,12 @@ export class DrfMap {
       for (const piece of clipWallPath(points ?? [],wallRange)) {
         path(piece, background, 5.5, [], 1, 'butt');
         path(piece, interpolatedColor, 3.5, [3.5, 2.5], 1, 'butt');
+      }
+    }
+    if (layers.showProxy) for (const link of this.state.interpolatedCurves ?? []) {
+      for (const piece of clipWallPath(link,wallRange)) {
+        path(piece,background,5.5,[],1,'butt');
+        path(piece,interpolatedColor,3.5,[3.5,2.5],1,'butt');
       }
     }
     const visiblePatches=supportedPatches.flatMap(points=>clipWallPath(points,wallRange));
