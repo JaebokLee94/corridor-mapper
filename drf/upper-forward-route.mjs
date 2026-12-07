@@ -2,6 +2,7 @@ import {createRng} from './rng.mjs';
 import {twoLayerWallBounds} from './wall.mjs';
 
 export const UPPER_FORWARD_ROUTE = 'slam-upper-forward';
+export const UPPER_FORWARD_LONG_ROUTE = 'slam-upper-forward-120';
 const tau = 2*Math.PI, lastTime = 99, fleetSize = 10;
 const uniform = (rng,lo,hi) => lo+(hi-lo)*rng.uniform();
 
@@ -11,7 +12,7 @@ const uniform = (rng,lo,hi) => lo+(hi-lo)*rng.uniform();
  * and vehicle. Random coefficients and future poses never enter a receiver packet.
  * Reject close approaches on a half-snapshot grid. Work O(attempts*T*V²), memory O(T*V).
  */
-export function createUpperForwardRoute(key,wallModel) {
+export function createUpperForwardRoute(key,wallModel,snapshots=100) {
   const fleet = createRng(key,'upper forward fleet');
   const wallMinimum=twoLayerWallBounds(wallModel).wallRanges[1][0];
   const centreY = Math.min(uniform(fleet,-6,1),wallMinimum-2-13);
@@ -45,8 +46,10 @@ export function createUpperForwardRoute(key,wallModel) {
     if(paths.length<=v)throw new Error('Could not generate separated forward routes for this fleet.');
   }
   return {headingRad,minVehicleClearance,posesAt(time,vehicles) {
-    if(!Number.isFinite(time)||time<0||time>lastTime||!Number.isInteger(vehicles)||vehicles<1||vehicles>fleetSize)
+    if(!Number.isFinite(time)||time<0||time>snapshots-1||!Number.isInteger(vehicles)||vehicles<1||vehicles>fleetSize)
       throw new RangeError('Requested position is outside the forward route.');
-    return paths.slice(0,vehicles).map(at=>at(time));
+    // Longer runs traverse the same spatial curves over 120 snapshots without driving beyond the wall.
+    const routeTime=snapshots===100 ? time : time*lastTime/(snapshots-1);
+    return paths.slice(0,vehicles).map(at=>at(routeTime));
   }};
 }

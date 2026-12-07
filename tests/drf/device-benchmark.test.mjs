@@ -97,14 +97,14 @@ test('the native acquisition provides the selected starting course only to Direc
   }
 });
 
-test('mixed comparisons share curved paths and ordinary-only benchmarks reset a saved SLAM path',async()=>{
+test('mixed and ordinary-only benchmarks preserve the same explicit forward path',async()=>{
   for(const methods of [['spline-slam-range','echoSpline'],['echoSpline']]){
     const cases=benchmarkCases({...base,rightMethod:'spline-slam'}),f=fixture(),measurements=[];
     const record=await startDeviceBenchmark({cases,methods,repeats:1,warmup:false,
       prepare:async input=>{measurements.push(input);return scene;},makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
     assert.equal(record.status,'complete');
     assert.equal(measurements.length,1);
-    const trajectory=methods.length>1?'slam-upper-forward':undefined;
+    const trajectory='slam-upper-forward';
     assert.equal(measurements[0].trajectory,trajectory);
     assert.equal(record.cases[0].input.trajectory,trajectory);
     for(const {input} of f.calls)assert.equal(input.trajectory,trajectory);

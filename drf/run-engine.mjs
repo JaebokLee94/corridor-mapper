@@ -1,6 +1,6 @@
 import {receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261207-forward-only';
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261207-upper-forward';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261207-upper100';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261207-upper100';
 import { createGrid } from './field.mjs?v=20261127-field-prefetch';
 import { createDisplayField } from './display-field.mjs?v=20261127-field-prefetch';
 import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261207-upper-forward';
