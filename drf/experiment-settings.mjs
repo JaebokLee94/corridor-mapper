@@ -1,12 +1,19 @@
+import {PAPER_SETTINGS} from './paper-preset.mjs';
+import {wall100Revision} from './map-calibration.mjs';
 import {isSpatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { normalizeInput } from './scenario.mjs?v=20261207-drive100';
+import { normalizeInput } from './scenario.mjs?v=20261207-entrance100';
 
-import { rightMethods, canonicalRightMethod, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-upper-forward';
-import { computationDevice } from './compute-device.mjs?v=20261204-echo-only-joint';
+import { rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261207-entrance100';
+import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
 // Shared links and new UI runs use 100 m. Unversioned recorded inputs retain their original geometry.
 export function simulatorSettings(raw={}) {
-  return experimentSettings({...raw,wallLengthM:100,driveToWallEnd:true});
+  // Shared links to the retired reference open the independent upper-wall route.
+  // Recorded research replays still use their original experimentSettings.
+  if(raw.scene==='paper-upper')raw={...PAPER_SETTINGS,...raw,scene:'layered',wallSide:'upper',route:'random',trajectory:undefined};
+  const independent=raw.scene==='layered' && raw.wallSide==='upper' && raw.route!=='straight';
+  return experimentSettings({...raw,routeRevision:independent?'independent-paths-v1':undefined,wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true,mapCalibration:wall100Revision,
+    ...(isSplineSlam(canonicalRightMethod(raw.rightMethod))?{slamForwardOnly:true,slamInitialHeading:false,requireInitialV1Heading:false}:{})});
 }
 
 // A SLAM comparison changes the physical trajectory used by both estimators.
@@ -14,7 +21,13 @@ export function experimentSettings(raw={}) {
   const method=canonicalRightMethod(raw.rightMethod);
   // New runs use forward motion, including links to the retired bidirectional experiment.
   const input=normalizeInput({...raw,rightMethod:method,trajectory:undefined});
-  const trajectory=raw.trajectory==='slam-upper-varied' ? 'slam-upper-forward' : (raw.trajectory??'slam-upper-forward');
+  if(raw.mapCalibration===wall100Revision && [3,10].includes(input.vehicles) && (!raw.splineInitializer || raw.splineInitializer==='spatial-tangent-20261204'))input.mapCalibration=wall100Revision;
+  const forward=isSplineSlam(method) && (raw.slamForwardOnly===true || raw.trajectory==='slam-general-forward');
+  if(forward){
+    input.slamForwardOnly=true;
+    if(input.scene==='layered')input.trajectory=input.route==='straight'?'slam-layered-straight':input.route==='random'?'slam-layered-random':'slam-layered-forward';
+  }
+  const trajectory=forward?'slam-general-forward':raw.trajectory==='slam-upper-varied' ? 'slam-upper-forward' : (raw.trajectory??'slam-upper-forward');
   if(usesUpperTrainedSlam({...input,rightMethod:method,trajectory})) input.trajectory=trajectory;
   const spacing=Number(raw.echoKnotM??2), support=raw.echoSupportM==null || raw.echoSupportM===''?null:Number(raw.echoSupportM);
   if(![2,4].includes(spacing)||(support!==null && !(support>=1 && support<=12)))throw new RangeError('Use 2 or 4 m knots and 1–12 m support reach.');
@@ -29,7 +42,8 @@ export function experimentSettings(raw={}) {
     input.splineInitializer=raw.splineInitializer;
   }
   const upper=usesUpperTrainedSlam({...input,rightMethod:method});
-  for(const key of ['cnnMapStride','pairMapStride',...(upper?[]:['slamMapStride'])]){
+  const trained=upper || !!layeredSlamMode({...input,rightMethod:method});
+  for(const key of ['cnnMapStride','pairMapStride',...(trained?[]:['slamMapStride'])]){
     if(raw[key]==null)continue;
     const stride=Number(raw[key]);
     if(!(Number.isSafeInteger(stride)&&stride>=1))throw new RangeError('Map update stride must be a positive integer');
@@ -45,13 +59,13 @@ export function experimentSettings(raw={}) {
     if(!(weight>=0&&weight<=1))throw new RangeError('Use a CNN residual weight between zero and one');
     input.cnnResidualWeight=weight;
   }
-  if(!upper && raw.slamPoseSteps!=null){
+  if(!trained && raw.slamPoseSteps!=null){
     const steps=Number(raw.slamPoseSteps);
     if(!(Number.isInteger(steps)&&steps>=0&&steps<=4))throw new RangeError('Use zero to four SLAM position refinements');
     input.slamPoseSteps=steps;
   }
   if(!Object.hasOwn(rightMethods,method))throw new RangeError('Unknown right-hand comparison method');
-  if(method==='spline-slam-range' && (upper || raw.slamInitialHeading===true))input.slamInitialHeading=true;
+  if(!forward && method==='spline-slam-range' && (upper || raw.slamInitialHeading===true))input.slamInitialHeading=true;
   if(method!=='wmp')input.rightMethod=method;
   return input;
 }

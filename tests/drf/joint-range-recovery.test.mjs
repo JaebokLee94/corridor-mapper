@@ -1,5 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+for(const direct of [false,true])test(`positive causal advances are the focus coordinates recorded by the map (direct=${direct})`,()=>{
+ const e=new JointRangeRecovery({vehicles:3,direct,forwardOnly:true,finalT:7,poseEstimator:{
+   step(w){return start.map(([x,y])=>[x-4*w.t,y+.2*w.t]);}
+ }});
+ let prev;
+ for(let t=1;t<=7;t++){
+   const w=packet(t,direct,t===4);
+   Object.defineProperty(w,'slamAnchorHeadingRad',{get(){throw Error('undeclared heading read');}});
+   const out=e.step(w);
+   if(t===1)assert.deepEqual(direct?out.estimatedPoses[0]:out.estimatedPoses,direct?start[0]:start);
+   if(prev)assert.ok(out.estimatedPoses.every(([x],i)=>x>prev[i][0]));
+   assert.deepEqual(e.base.poses,out.estimatedPoses);
+   const frames=e.base.spline.pairs.get('1,2').frames;
+   assert.deepEqual(frames.at(-1).a,out.estimatedPoses[0]);
+   assert.deepEqual(frames.at(-1).b,out.estimatedPoses[1]);
+   prev=copy(out.estimatedPoses);
+ }
+});
+
+test('disconnected forward Direct advances only the prior for the surveyed V1 and preserves later relative geometry',()=>{
+ const e=new JointRangeRecovery({vehicles:3,direct:true,forwardOnly:true,poseEstimator:{step(){throw Error('invalid survey');}}});
+ const w=packet(1,true);w.slamDirectRanges=[];
+ const a=e.step(w),b=e.step(packet(2,true));
+ assert.deepEqual(a.estimatedPoses,[start[0]]);
+ assert.equal(b.estimatedPoses.length,1);assert.ok(b.estimatedPoses[0][0]>start[0][0]);
+ assert.equal(b.relativePoses.length,3);assert.equal(b.curves.length,0);
+ assert.equal(b.poseEvidence.worldFrameRegistered,false);
+});
 import {JointRangeRecovery,createRecoveryFactory} from '../../drf/joint-range-recovery.mjs';
 const start=[[3,-1],[6,1],[0,2]],pair=[[1,2],[1,3],[2,3]],copy=x=>structuredClone(x);
 function packet(t,direct=false,empty=false){
@@ -159,4 +187,19 @@ test('an initially unregistered Direct receiver retains its relative-only result
  const wire=packet(1,true);wire.slamDirectRanges=[];
  const fallback=unavailable.step(wire);assert.deepEqual(fallback.estimatedPoses,[start[0]]);
  assert.equal(fallback.poseEvidence.worldFrameRegistered,false);
+});
+
+test('the entrance fallback tapers a longer drive after the declared exit frame',async()=>{
+ const {ForwardRangeMotion}=await import('../../drf/range-recovery/forward-motion.mjs');
+ for(const direct of [false,true]){
+  const motion=new ForwardRangeMotion({direct,coefficients:[1,0,0],exitFrame:100});
+  const poses=[[0,0],[2,0]],ranges=direct?[{i:1,j:2,dHat:2}]:[];
+  let result;
+  for(let t=1;t<=100;t++)result=motion.step(poses,{t,slamDirectRanges:ranges});
+  assert.equal(result[0][0],99);
+  result=motion.step(poses,{t:101,slamDirectRanges:ranges});
+  assert.equal(result[0][0],99.25);
+  for(let t=102;t<=120;t++)result=motion.step(poses,{t,slamDirectRanges:ranges});
+  assert.ok(result[0][0]>99.25 && result[0][0]<100);
+ }
 });

@@ -349,10 +349,10 @@ function* fit(observations,points,sign,grid,details,stationaryCandidates){
     ...(details?{fit:{sign,points,x,prior:y,heights:state.heights,near,matches,...(spatial?{rangeLoss:state.dataLoss,support}:{})}}:{})};
 }
 export class EchoSpline {
-  constructor({upper=false,spacing=2,support,stationaryCandidates,initializer=spatialInitializer}={}){
+  constructor({upper=false,side,fitAmbiguous=false,spacing=2,support,stationaryCandidates,initializer=spatialInitializer}={}){
     if(!isSpatialInitializer(initializer) && !['common-tangent','range-rate'].includes(initializer))throw new RangeError('Unknown EchoSpline initializer');
     this.initializer=initializer;
-    this.upper=upper;this.referenceFit=upper;this.pairs=new Map();this.obs=[];this.tracks=[];
+    this.side=side;this.fitAmbiguous=fitAmbiguous;this.upper=upper;this.referenceFit=upper;this.pairs=new Map();this.obs=[];this.tracks=[];
     this.spatial=isSpatialInitializer(initializer);
     this.fixedSupport=support??(this.spatial?null:8);
     this.stepDistances=[];
@@ -466,7 +466,7 @@ export class EchoSpline {
   *estimateMaps(details,stationaryCandidates){
     let best=null,ambiguous=false;
     const candidates=[];
-    const signs=this.upper?[1]:[1,-1],sides=signs.map(()=>[]);
+    const signs=this.side==='lower'?[-1]:this.upper || this.side==='upper'?[1]:[1,-1],sides=signs.map(()=>[]);
     if(this.initializer!=='range-rate'){
       if(this.spatial && this.fixedSupport===null)
         this.grid.support=this.stepDistances.length?exactMedian(this.stepDistances.slice()):0;
@@ -497,10 +497,15 @@ export class EchoSpline {
       else if(Math.abs(candidate.cost-best.cost)<=1e-10)ambiguous=true;
     }
     const rangeCount=this.obs.reduce((s,o)=>s+o.rs.length,0);
+    if(this.side==='both' && candidates.length){
+      return {curves:candidates.flatMap(c=>c.curves),matchedEchoes:best.matched,rangeCount,ambiguous:false,
+        ...(details?{sideFits:candidates.map(c=>({curves:c.curves,fit:c.fit}))}:{})};
+    }
     if(candidates.length===2){
       const gap=rangeCount*Math.abs(candidates[1].cost-candidates[0].cost);
       if(ambiguous || gap<confidenceGap){
-        return {curves:candidates.flatMap(c=>c.curves),matchedEchoes:best.matched,rangeCount,ambiguous:true};
+        return {curves:candidates.flatMap(c=>c.curves),matchedEchoes:best.matched,rangeCount,ambiguous:true,
+          ...(details&&this.fitAmbiguous?{sideFits:candidates.map(c=>({curves:c.curves,fit:c.fit}))}:{})};
       }
     }
     return {...(details && !ambiguous && best?{fit:best.fit}:{}),curves:ambiguous?[]:best?.curves??[],matchedEchoes:best?.matched??0,rangeCount,ambiguous};

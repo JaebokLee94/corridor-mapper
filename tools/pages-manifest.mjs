@@ -1,4 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+// Only inference modules belong in the two fitted SLAM directories.
+function inferenceModules(directory){
+  return readdirSync(new URL('../'+directory+'/',import.meta.url),{withFileTypes:true}).flatMap(e=>
+    e.isDirectory()?inferenceModules(directory+'/'+e.name):e.isFile()&&e.name.endsWith('.mjs')?[directory+'/'+e.name]:[]);
+}
 const originalCacheFiles = ['drf/prepare-scenario.mjs', 'drf/truth-cache.mjs', 'drf/run-preloader.mjs', 'assets/truth-cache/manifest.json'];
 const truthBank = JSON.parse(readFileSync(new URL('../assets/truth-cache/manifest.json', import.meta.url), 'utf8'));
 originalCacheFiles.push(...truthBank.entries.map(entry => `assets/truth-cache/${entry.file}`));
@@ -11,6 +16,9 @@ const rangeRecoveryRuntime = ['initial-heading-motion','report-refinement','coop
   'rigid-motion','direct-rigid','harmonic-motion','echo-harmonic','direct-harmonic','echo-base','echo-generic','echo-refine','echo-gate','direct-base','direct-generic','direct-refine','direct-gate','direct-orientation'];
 
 export const runtimeFiles = [
+  'drf/layered-forward-route.mjs','drf/echo-pair-selection/models-wall100.mjs','drf/gat-100m.mjs','drf/gat-wall-consensus.mjs','drf/general-forward-route.mjs','drf/map-calibration.mjs','drf/models/wall100-calibration.mjs','drf/models/wall100-revised-upper.mjs',
+  'drf/range-recovery/forward-motion.mjs',...inferenceModules('drf/upper-trained/general'),
+  ...inferenceModules('drf/models').filter(p=>p.startsWith('drf/models/gat100-')),
   'drf/upper-forward-route.mjs','drf/upper-varied-route.mjs','drf/upper-trained/index.mjs',
   ...['direct-config','features','motion-512-18','motion-512-29','region-512-31','receiver','runtime','selected','upper-direct','upper-wall','wall-weights'].map(f=>'drf/upper-trained/direct/'+f+'.mjs'),
   ...['base_mixture','base_regional','mixture-decode','motion-512-18','rates-512-41','rates','region-512-83','upper-direct'].map(f=>'drf/upper-trained/forward/direct/'+f+'.mjs'),

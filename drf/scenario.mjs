@@ -9,11 +9,13 @@ import { specularPoints } from './specular.mjs?v=20261002-model8';
 import { diffuseProfile, sampleDiffuse } from './diffuse.mjs?v=20261002-model8';
 import { createRng } from './rng.mjs';
 import { createUpperVariedRoute, UPPER_VARIED_ROUTE } from './upper-varied-route.mjs';
+import {layeredForwardPose} from './layered-forward-route.mjs';
+import {createGeneralForwardRoute, GENERAL_FORWARD_ROUTE} from './general-forward-route.mjs';
 import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261207-drive100';
 import { makeWire } from './wire.mjs';
 import { measureSlamWire } from './slam-measurements.mjs?v=20261205-v1-heading';
 
-import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress } from './paper-preset.mjs?v=20261207-drive100';
+import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress } from './paper-preset.mjs?v=20261207-entrance100';
 
 export const DEFAULT_INPUT = Object.freeze({
   scene: 'layered', wallSide: 'both', vehicles: 10, snapshots: 120, sigmaP: 0, sigmaD: 0.4,
@@ -29,12 +31,17 @@ export function normalizeInput(raw = {}) {
     if (!Number.isFinite(p[key])) throw new Error(`${key}: finite number required`);
   }
   if (raw.driveToWallEnd===true && ['layered',PAPER_SETTINGS.scene].includes(p.scene)) p.driveToWallEnd=true;
+  if (p.driveToWallEnd && raw.driveFromEntrance===true) p.driveFromEntrance=true;
+  if (p.driveFromEntrance && p.scene==='layered' && p.wallSide==='upper' && raw.route!=='straight' && raw.routeRevision==='independent-paths-v1') p.routeRevision=raw.routeRevision;
   if (p.scene==='layered' && raw.wallLengthM!=null) {
     if (Number(raw.wallLengthM)!==100) throw new RangeError('The simulator wall spans 0–100 m');
     p.wallLengthM=100;
   }
   // The physical route travels in experiment settings and has its own raw-cache key.
-  if (raw.trajectory != null && !['slam-curved',UPPER_VARIED_ROUTE,UPPER_FORWARD_ROUTE].includes(raw.trajectory)) throw new Error('Unknown vehicle trajectory');
+  if (raw.trajectory != null && !['slam-curved','slam-forward-straight','slam-layered-forward','slam-layered-straight','slam-layered-random',UPPER_VARIED_ROUTE,UPPER_FORWARD_ROUTE,GENERAL_FORWARD_ROUTE].includes(raw.trajectory)) throw new Error('Unknown vehicle trajectory');
+  if (['slam-layered-forward','slam-layered-straight','slam-layered-random'].includes(raw.trajectory) &&
+      (p.scene!=='layered' || raw.trajectory==='slam-layered-straight' && (raw.route!=='straight'||p.wallSide!=='upper') || raw.trajectory==='slam-layered-random' && (raw.route!=='random'||p.wallSide!=='upper')))
+    throw new RangeError('The selected SLAM trajectory requires a matching corridor configuration.');
   if (raw.trajectory != null) p.trajectory = raw.trajectory;
   else if (['spline-slam','spline-slam-range'].includes(raw.rightMethod)) p.trajectory = 'slam-curved';
   if (seededRoutes.has(p.trajectory) && (p.scene!==PAPER_SETTINGS.scene || p.wallSide!=='upper' || ![3,10].includes(p.vehicles) || p.snapshots>100))
@@ -43,9 +50,9 @@ export function normalizeInput(raw = {}) {
   // exactly their previous physical frame schema, even for the same curved route.
   if (p.trajectory && raw.requireInitialV1Heading===true) p.requireInitialV1Heading=true;
   if (raw.route != null && raw.route !== '') {
-    if (raw.route !== 'straight' || p.scene !== 'layered' || p.wallSide !== 'upper')
-      throw new Error('The straight route is available for the layered upper wall');
-    p.route = 'straight';
+    if (!['straight','random'].includes(raw.route) || p.scene !== 'layered' || p.wallSide !== 'upper')
+      throw new Error('Straight and random routes are available for the layered upper wall');
+    p.route = raw.route;
   }
   p.band = p.band === 'full' ? 'full' : Number(p.band);
   p.specular = p.specular === true || p.specular === 'true';
@@ -74,6 +81,7 @@ const LATERAL_AMPLITUDE = 2, VERTICAL_CLEARANCE = 1;
 // either side for every phase, including between snapshots (truth poses).
 const MIN_VERTICAL_GAP = 2 * (LATERAL_AMPLITUDE + VERTICAL_CLEARANCE);
 const seededRoutes = new Map([
+  [GENERAL_FORWARD_ROUTE, {create:createGeneralForwardRoute, cache:new WeakMap()}],
   [UPPER_VARIED_ROUTE, {create:createUpperVariedRoute, cache:new WeakMap()}],
   [UPPER_FORWARD_ROUTE, {create:createUpperForwardRoute, cache:new WeakMap()}],
 ]);
@@ -103,6 +111,7 @@ export function createSceneGeometry(input) {
     const wallModel = createTwoLayerWallModel({ ...input, wallSide, L: domain[1], attempt,
       independent: wallSide === 'both', minWidth: MIN_VERTICAL_GAP });
     if (!paper && fastDrive) wallModel.driveToWallEnd=true;
+    if(input.driveFromEntrance)wallModel.driveFromEntrance=true;
     let bounds = twoLayerWallBounds(wallModel);
     const reasons = [];
     if (wallSide === 'both' && !(bounds.minWidth > MIN_VERTICAL_GAP)) reasons.push('passage-width');
@@ -118,7 +127,7 @@ export function createSceneGeometry(input) {
     let minVehicleClearance = Infinity;
     for (let t = 1; !(recover && paper) && t <= 120; t++) {
       if (!recover && minVehicleClearance < VERTICAL_CLEARANCE) break;
-      for (const [x, y] of truePoses(t, 20, wallModel, paper ? undefined : input.trajectory)) {
+      for (const [x, y] of truePoses(t, 20, wallModel, paper || input.routeRevision ? undefined : input.trajectory)) {
         if (x > wallModel.L) continue; // Poses continue beyond the finite walls.
         for (const wall of activeWalls) minVehicleClearance = Math.min(minVehicleClearance,
           wall === 0 ? y - evaluateWall(wallModel, x, wall).value : evaluateWall(wallModel, x, wall).value - y);
@@ -139,9 +148,23 @@ export function createSceneGeometry(input) {
     if (varied) wallModel.starts = varied.posesAt(0,10);
     else if (paper) wallModel.starts = Array.from({length:20}, (_, i) => {
       const rng = createRng(input.seed, 'paper-initial', i + 1);
-      return [1 + 10 * rng.normal(), Math.min(1 + 10 * rng.normal(), bounds.ymin - 3)];
+      const z=rng.normal();
+      // A bounded start distribution keeps the full surveyed formation by the entrance.
+      const x=wallModel.driveFromEntrance ? 2.95+2.8*Math.tanh(z) : 1+10*z;
+      return [x, Math.min(1 + 10 * rng.normal(), bounds.ymin - 3)];
     });
-    if (paper && fastDrive && !varied) {
+    if(paper && !varied && input.driveFromEntrance){
+      // Distinct entrances on a narrow x interval can share the capped ceiling.
+      // Fit each new surveyed start below earlier cars, keeping all fleet prefixes.
+      for(let i=1;i<wallModel.starts.length;i++){
+        const p=wallModel.starts[i];
+        for(const [px,py] of wallModel.starts.slice(0,i).sort((a,b)=>b[1]-a[1])){
+          const dx=p[0]-px;
+          if(Math.hypot(dx,p[1]-py)<1.2)p[1]=py-Math.sqrt(1.2**2-dx**2)-1e-6;
+        }
+      }
+    }
+    if (paper && fastDrive && !varied && !input.driveFromEntrance) {
       // Recover only the distance missing at snapshot 100. A 1 m soft margin
       // preserves the order of straight-lane cars instead of pinning all late starts to x=95.
       wallModel.finishAdvanceM=wallModel.starts.map(([x],v)=>{
@@ -151,20 +174,31 @@ export function createSceneGeometry(input) {
       });
     }
     // Select straight lanes only after accepting the same wall as the curved experiment.
-    const straight = input.route === 'straight' && !input.trajectory;
+    const straight = input.route === 'straight' && (!input.trajectory || ['slam-forward-straight','slam-layered-straight'].includes(input.trajectory));
     if (straight) wallModel.straightLaneTop = bounds.ymin - VERTICAL_CLEARANCE;
+    // Select the same underlying wall for each upper-wall route before drawing
+    // its fleet. Newly drawn paths have a separate RNG and a clearance constraint.
+    if(input.routeRevision){
+      wallModel.routeRevision=input.routeRevision;
+      if(input.route==='random')wallModel.route='random';
+      minVehicleClearance=Infinity;
+      for(let t=1;t<=120;t++)for(const [x,y] of truePoses(t,20,wallModel,input.trajectory))
+        minVehicleClearance=Math.min(minVehicleClearance,evaluateWall(wallModel,x,1).value-y);
+    }
     const starts = wallModel.starts, offset = wallModel.routeOffset ?? 0;
     return { spans, walls: sampleWalls(spans, 0.1), wallModel, domain: [...domain],
       // Static display envelope: existing wall + all centreline offsets, never future measurements.
-      ...(input.trajectory===UPPER_FORWARD_ROUTE ? {cameraBounds:[0,domain[1]+(fastDrive?6:0),Math.min(-20,bounds.ymin-28),bounds.ymax]}
+      ...([UPPER_FORWARD_ROUTE,GENERAL_FORWARD_ROUTE].includes(input.trajectory) ? {cameraBounds:[0,domain[1]+(fastDrive&&!input.driveFromEntrance?6:0),Math.min(-20,bounds.ymin-28),bounds.ymax]}
         : varied ? {cameraBounds:[0,domain[1],Math.min(-27,bounds.ymin-2),bounds.ymax]}
         : paper ? { cameraBounds: [0, domain[1], Math.min(bounds.ymin, ...starts.map(p=>p[1])) - (input.trajectory ? 1.9 : 0), bounds.ymax] }
+        : input.routeRevision ? {cameraBounds:[0,wallModel.L,Math.min(domain[2],bounds.ymin-20),bounds.ymax]}
         : straight ? { cameraBounds: [0, wallModel.L, wallModel.straightLaneTop - 2 * LATERAL_AMPLITUDE, bounds.ymax] }
         : wallSide === 'both' ? {} : { cameraBounds: [0, wallModel.L,
         Math.min(bounds.ymin, bounds.centreRange[0] + offset - 2), Math.max(bounds.ymax, bounds.centreRange[1] + offset + 2)] }),
       wallGeneration: { attempt, attempts: attempt + 1, rejections, bounds, minVehicleClearance,
-        ...(paper ? {trajectory:fastDrive ? 'straight +x, nominal 1 m per snapshot with late-start compensation' : 'straight +x, 1 m per snapshot',
+        ...(paper ? {trajectory:input.driveFromEntrance ? 'entrance to exit, positive x' : fastDrive ? 'straight +x, nominal 1 m per snapshot with late-start compensation' : 'straight +x, 1 m per snapshot',
           minVehicleClearance: bounds.ymin - Math.max(...starts.map(p=>p[1])) - (input.trajectory ? 1.9 : 0)} : {}),
+        ...(input.route==='random'?{trajectory:'random'}:{}),
         ...(straight ? {trajectory:'straight', minVehicleClearance:VERTICAL_CLEARANCE} : {}),
         ...(input.trajectory ? {trajectory:input.trajectory} : {}),
         wallSide, activeWalls, minWidthRequired: wallSide === 'both' ? MIN_VERTICAL_GAP : null,
@@ -184,9 +218,13 @@ function maneuver(t, v) {
   const y = 1.9 * (Math.sin(2*phase + 2*Math.PI*u/(23 + v%11)) - s)/(1 + Math.abs(s));
   return [x, y];
 }
-// World bearing (radians CCW from +x) of the route's analytic tangent at t=1.
+// Survey bearing (radians CCW from +x) of the physical tangent at t=1.
 export function nativeInitialV1Heading(wallModel, x, trajectory = 'slam-curved') {
   if (seededRoutes.has(trajectory)) return physicalRoute(wallModel,trajectory).headingRad;
+  if(wallModel?.driveFromEntrance || trajectory==='slam-layered-forward' || trajectory==='slam-layered-straight'){
+    const a=truePoses(1,1,wallModel,trajectory)[0],b=truePoses(1.000001,1,wallModel,trajectory)[0];
+    return Math.atan2(b[1]-a[1],b[0]-a[0]);
+  }
   const phase = Math.PI * (3 - Math.sqrt(5));
   const maneuverDx = 2.4 * (2 * Math.PI / 35) * Math.cos(phase);
   if (wallModel?.starts) {
@@ -199,8 +237,19 @@ export function nativeInitialV1Heading(wallModel, x, trajectory = 'slam-curved')
   return Math.atan2(dx * (slope + LATERAL_AMPLITUDE * (2 * Math.PI / 30) * Math.cos(2 * Math.PI * x / 30 + 1)), dx);
 }
 export function truePoses(t, vehicles = 3, wallModel = null, trajectory) {
+  if(['slam-layered-forward','slam-layered-straight','slam-layered-random'].includes(trajectory))
+    return Array.from({length:vehicles},(_,v)=>layeredForwardPose(wallModel,t,v,trajectory==='slam-layered-random'?'random':trajectory==='slam-layered-straight'));
   if (seededRoutes.has(trajectory)) return physicalRoute(wallModel,trajectory).posesAt(t-1,vehicles);
   if (wallModel?.starts) {
+    if(wallModel.driveFromEntrance){
+      // At snapshot 100 all tracks are within 6.9 m of the exit. Later prefixes
+      // continue smoothly inside the finite wall; t is one-based and may be fractional.
+      const elapsed=t-1, progress=(Math.min(99,elapsed)+Math.max(0,elapsed-99)/(1+4*Math.max(0,elapsed-99)))/99;
+      return wallModel.starts.slice(0,vehicles).map(([x,y],v)=>{
+        const dy=trajectory==='slam-curved'?maneuver(t,v)[1]:0;
+        return [x+93.1*progress,y+dy];
+      });
+    }
     const progress=wallModel.finishAdvanceM ? wallEndProgress(t-1) : 0;
     return wallModel.starts.slice(0,vehicles).map(([x,y],v)=>{
       const advance=(wallModel.finishAdvanceM?.[v]??0)*progress;
@@ -208,6 +257,8 @@ export function truePoses(t, vehicles = 3, wallModel = null, trajectory) {
       return [x+t-1+dx+advance,y+dy];
     });
   }
+  if(wallModel?.driveFromEntrance && wallModel.driveToWallEnd)
+    return Array.from({length:vehicles},(_,v)=>layeredForwardPose(wallModel,t,v,wallModel.route==='random'?'random':wallModel.straightLaneTop!=null));
   // Traverse the identical spatial route 1.4× faster, anchored at the first snapshot.
   const routeTime=wallModel?.driveToWallEnd ? 1+(t-1)*1.4 : t;
   return Array.from({ length: vehicles }, (_, v) => {
@@ -218,7 +269,7 @@ export function truePoses(t, vehicles = 3, wallModel = null, trajectory) {
     // Only the centreline is tangent-continued beyond the finite open exit.
     const x0 = v < 3 ? 4 + 3 * v : 1 + 13 * (v - 3) / 16;
     const stepM = wallModel ? 2 / 3 : 0.75;
-    const x = x0 + stepM * routeTime + (trajectory === 'slam-curved' ? maneuver(routeTime,v)[0] : 0);
+    const x = x0 + stepM * routeTime + (trajectory === 'slam-curved' && wallModel?.straightLaneTop == null ? maneuver(routeTime,v)[0] : 0);
     if (wallModel?.straightLaneTop != null) {
       // Keep the first three vehicles noncollinear throughout the run; later IDs fill the same 4 m band.
       const laneFraction = v < 3 ? [0, 1, .5][v] : (v - 2) / 19;

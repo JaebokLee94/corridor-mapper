@@ -1,5 +1,5 @@
 import {createContext,applySelection} from './candidates.mjs';
-import {scoreCandidates} from './policy.mjs?v=20261204-derived';
+import {scoreCandidates} from './policy.mjs?v=20261207-general-wall100';
 
 const METHODS=['ridge','gbdt','extraTrees'];
 export const TRAINED_FLEETS=Object.freeze([3,5,7,10]);

@@ -1,0 +1,163 @@
+import {createRng} from './rng.mjs';
+import {evaluateCentre,evaluateWall,twoLayerWallBounds} from './wall.mjs';
+
+const plans=new WeakMap(), tau=2*Math.PI, horizon=99;
+const draw=(rng,lo,hi)=>lo+(hi-lo)*rng.uniform();
+const maxSlope=c=>c?c.coefficients.slice(1).reduce((m,a,i)=>Math.max(m,Math.abs(a-c.coefficients[i])/c.spacing),0):0;
+
+function makePlan(model){
+ const rng=createRng(model.seed,'layered-forward-fleet-v1');
+ const slots=Array.from({length:21},(_,i)=>i);
+ for(let i=slots.length-1;i>0;i--){const j=Math.floor(rng.uniform()*(i+1));[slots[i],slots[j]]=[slots[j],slots[i]];}
+ // Integrate a positive scene-specific speed law exactly. Continuing that
+ // integral after t=100 also keeps 120-frame runs moving through the exit.
+ const waves=[[draw(rng,.23,.38),draw(rng,.55,1.4)*tau,draw(rng,0,tau)],
+              [draw(rng,.06,.13),draw(rng,1.4,2.8)*tau,draw(rng,0,tau)]];
+ const integral=u=>waves.reduce((v,[a,w,p])=>v+a*(Math.cos(p)-Math.cos(p+w*u))/w,u);
+ const norm=integral(1), entrance=draw(rng,.8,3.2),exit=model.L-draw(rng,1.2,3.8);
+ const gaps=Array.from({length:6},()=>[draw(rng,2.05,2.38),draw(rng,.14,.24),draw(rng,.45,1.05)*tau,draw(rng,0,tau)]);
+ // Along a uniform cubic, the derivative is a convex combination of the
+ // divided control-point differences. This bound keeps adjacent lanes apart
+ // even on steep centreline sections with unequal longitudinal offsets.
+ const slope=model.m?(maxSlope(model.m[0])+maxSlope(model.m[1])+maxSlope(model.d[0])+maxSlope(model.d[1]))/2:maxSlope(model.mu);
+ const jitter=Math.min(.28,.06/Math.max(.001,slope));
+ const cars=slots.slice(0,20).map(slot=>{
+  const r=createRng(model.seed,'layered-forward-car-v1',slot);
+  return {col:Math.floor(slot/3),lane:slot%3-1,ax:draw(r,.4,1)*jitter,wx:draw(r,.6,2.5)*tau,px:draw(r,0,tau),
+   ay:draw(r,.035,.075),wy:draw(r,.6,2.1)*tau,py:draw(r,0,tau),bias:draw(r,-.035,.035)};
+ });
+ const bends=Array.from({length:7},()=>[draw(rng,.13,.24),draw(rng,.55,1.9)*tau,draw(rng,0,tau)]);
+ return {cars,gaps,bends,entrance,exit,integral,norm,phase:draw(rng,0,tau),cycles:draw(rng,.55,1.8)*tau};
+}
+
+// Five columns by four lanes fit all 20 cars in the surveyed entrance band.
+// Spatial columns keep separated even when the centreline changes rapidly.
+function entrancePlan(model){
+ const rng=createRng(model.seed,'layered-entrance-fleet-v1');
+ const slots=Array.from({length:20},(_,i)=>i);
+ for(let i=19;i>0;i--){const j=Math.floor(rng.uniform()*(i+1));[slots[i],slots[j]]=[slots[j],slots[i]];}
+ const waves=Array.from({length:3},(_,i)=>[draw(rng,.06,.19),draw(rng,.45+i,1.18+i)*tau,draw(rng,0,tau)]);
+ const distance=u=>waves.reduce((v,[a,w,p])=>v+a*(Math.cos(p)-Math.cos(p+w*u))/w,u);
+ const speedNorm=distance(1),start=draw(rng,.2,.65),end=model.L-draw(rng,6.55,6.93);
+ const spacing=Array.from({length:4},()=>[draw(rng,1.29,1.36),draw(rng,.015,.047),draw(rng,.5,1.8)*tau,draw(rng,0,tau)]);
+ const slope=model.m?(maxSlope(model.m[0])+maxSlope(model.m[1])+maxSlope(model.d[0])+maxSlope(model.d[1]))/2:maxSlope(model.mu);
+ const jitter=Math.min(.025,.006/Math.max(.001,slope));
+ const columns=Array.from({length:5},()=>[draw(rng,.025,.042),draw(rng,.5,1.65)*tau,draw(rng,0,tau)]);
+ const cars=slots.map(slot=>{
+  const r=createRng(model.seed,'layered-entrance-car-v1',slot);
+  return {col:Math.floor(slot/4),lane:slot%4-1.5,dx:draw(r,.3,1)*jitter,wx:draw(r,.5,2.1)*tau,px:draw(r,0,tau),
+   dy:draw(r,.002,.007),wy:draw(r,.5,1.85)*tau,py:draw(r,0,tau),bias:draw(r,-.006,.006)};
+ });
+ // In nearly flat, tightly spaced formations, test adjacent-column x gaps
+ // over the entire drive with a derivative bound between samples. All other
+ // plans already have more than 1.2 m horizontal separation by construction.
+ for(const a of cars)for(const b of cars)if(b.col===a.col+1){
+  const [space,amp,w,ph]=spacing[a.col];
+  if(space-amp-a.dx-b.dx>=1.2)continue;
+  const delta=(1+.25/horizon)/512,margin=.5*delta*(amp*w+a.dx*a.wx+b.dx*b.wx);
+  for(let j=0;j<=512;j++){
+   const u=j*delta,gap=space+amp*Math.sin(w*u+ph)+b.dx*Math.sin(b.wx*u+b.px)-a.dx*Math.sin(a.wx*u+a.px);
+   if(gap-margin<1.2){for(const car of cars)car.dx=Math.min(car.dx,.018);break;}
+  }
+ }
+ return {cars,distance,speedNorm,start,end,spacing,columns};
+}
+
+function entrancePose(model,t,car,straight){
+ let p=entrancePlans.get(model);if(!p){p=entrancePlan(model);entrancePlans.set(model,p);}
+ // Continue forward after frame 100 with a continuous positive speed that
+ // decays at the exit; the finite extension keeps all vehicles inside [0,L].
+ const extra=Math.max(0,t-100),u=(Math.min(t,100)-1+extra/(1+4*extra))/horizon,a=p.cars[car];
+ let x=p.start+(p.end-p.start)*p.distance(u)/p.speedNorm+a.dx*Math.sin(a.wx*u+a.px);
+ for(let k=0;k<a.col;k++){const [space,amp,w,ph]=p.spacing[k];x+=space+amp*Math.sin(w*u+ph);}
+ const lane=1.255*a.lane+a.bias;
+ if(straight){
+  if(model.wallSide!=='upper')throw new RangeError('The straight layered route requires an upper wall.');
+  p.top??=twoLayerWallBounds(model).wallRanges[1][0];
+  return [x,p.top-3.05+lane];
+ }
+ const [amp,w,ph]=p.columns[a.col],y=evaluateCentre(model,x).value+(model.routeOffset??0)+lane+amp*Math.sin(w*u+ph)+a.dy*Math.sin(a.wy*u+a.py);
+ return [x,y];
+}
+const entrancePlans=new WeakMap();
+
+const independentPlans=[new WeakMap(),new WeakMap()];
+function independentUpperPlan(model,random){
+ const rng=createRng(model.seed,'independent-upper-fleet-v1',Number(random));
+ const slots=Array.from({length:20},(_,i)=>i);
+ for(let i=19;i>0;i--){const j=Math.floor(rng.uniform()*(i+1));[slots[i],slots[j]]=[slots[j],slots[i]];}
+ // Cubic B-spline controls are drawn independently of the wall, including its
+ // short-scale roughness. A constant vertical displacement then gives clearance.
+ const spacing=model.L/(random?9:6),rough=random?4.35:2.8,controls=[draw(rng,-2,2)];
+ for(let j=0;j<Math.ceil(model.L/spacing)+4;j++)controls.push(controls.at(-1)+draw(rng,-rough,rough)-.15*Math.tanh(controls.at(-1)));
+ // Only the corridor route receives a weak turn cue from three widely separated
+ // centre heights. Quintic easing between them has zero endpoint derivatives.
+ const macro=[0,0,0];
+ if(!random){
+  const first=evaluateCentre(model,0).value;
+  for(let j=1;j<=2;j++)macro[j]=Math.max(-2,Math.min(2,.18*(evaluateCentre(model,j*model.L/2).value-first)));
+ }
+ const macroSlope=3.75/model.L*Math.max(Math.abs(macro[1]-macro[0]),Math.abs(macro[2]-macro[1]));
+ function axis(x){
+  const part=Math.min(1,Math.floor(2*x/model.L)),v=2*x/model.L-part,bend=v**3*(10+v*(-15+6*v));
+  const trend=macro[part]+(macro[part+1]-macro[part])*bend;
+  const j=Math.floor(x/spacing),u=x/spacing-j,a=controls[j],b=controls[j+1],c=controls[j+2],d=controls[j+3];
+  return trend+((1-u)**3*a+(3*u**3-6*u*u+4)*b+(-3*u**3+3*u*u+3*u+1)*c+u**3*d)/6;
+ }
+ const colStep=Array.from({length:4},()=>draw(rng,1.28,1.34));
+ const byLane=Array.from({length:4},()=>({bias:draw(rng,-1.55,1.55),swing:draw(rng,.25,.7),freq:draw(rng,2,5.5),phase:draw(rng,0,tau),
+  gaps:colStep.map(()=>[draw(rng,.1,.32),draw(rng,2,5.5),draw(rng,0,tau)])}));
+ const cars=slots.map(slot=>({col:Math.floor(slot/4),lane:slot%4,bias:draw(rng,-.045,.045),a:draw(rng,.11,random?.36:.28),w:draw(rng,.65,2.3)*tau,phi:draw(rng,0,tau)}));
+ const waves=Array.from({length:3},(_,j)=>[draw(rng,.06,.16),draw(rng,.55+j,1.25+j)*tau,draw(rng,0,tau)]);
+ const distance=u=>waves.reduce((sum,[a,w,p])=>sum+a*(Math.cos(p)-Math.cos(w*u+p))/w,u);
+ const start=draw(rng,.15,.85),end=model.L-draw(rng,6.55,6.95),norm=distance(1);
+ const wallSlope=maxSlope(model.mu)+maxSlope(model.d[1]),axisSlope=(rough+.15)/spacing+macroSlope,step=model.L/200;
+ let gap=Infinity;for(let j=0;j<=200;j++){const x=j*step;gap=Math.min(gap,evaluateWall(model,x,1).value-axis(x));}
+ // The derivative bound controls the length between adjacent grid samples.
+ const shift=gap-.5*step*(wallSlope+axisSlope)-4.05-.41-draw(rng,1.1,random?4.2:2);
+ return {axis,byLane,cars,colStep,distance,norm,start,end,shift};
+}
+function independentUpperPose(model,t,car,random){
+ const cache=independentPlans[Number(random)];let p=cache.get(model);if(!p){p=independentUpperPlan(model,random);cache.set(model,p);}
+ const tail=Math.max(0,t-100),u=(Math.min(t,100)-1+tail/Math.hypot(1,4*tail))/horizon,mid=Math.sin(Math.PI*u)**2;
+ const a=p.cars[car],lane=p.byLane[a.lane];
+ let x=p.start+(p.end-p.start)*p.distance(u)/p.norm+mid*(lane.bias+lane.swing*Math.sin(lane.freq*u+lane.phase));
+ for(let j=0;j<a.col;j++){
+  const [v,w,ph]=lane.gaps[j];x+=p.colStep[j]+mid*v*(1+Math.sin(w*u+ph))/2;
+ }
+ // Cars on the same lane keep ordered column gaps. Different lanes leave a
+ // safety margin for the bounded lateral motion and the maximum curve slope.
+ const y=p.shift+p.axis(x)+(a.lane-1.5)*2.7+a.bias+a.a*Math.sin(a.w*u+a.phi);
+ return [x,y];
+}
+
+/** Ground-truth only. t is a one-based (possibly fractional) frame; car is
+ * zero-based, independent of requested fleet size. Returns world [x,y] in m.
+ * Time/space after the one-time seed draw are O(1) for each pose. */
+export function layeredForwardPose(model,t,car,straight=false){
+ if(!Number.isFinite(t)||t<1||!Number.isInteger(car)||car<0||car>=20)throw new RangeError('Invalid layered route time or vehicle');
+ if(straight==='random'){
+  if(model.wallSide!=='upper')throw new RangeError('Random travel requires a single upper wall.');
+  return independentUpperPose(model,t,car,true);
+ }
+ if(!straight&&model.wallSide==='upper'&&model.routeRevision==='independent-paths-v1')return independentUpperPose(model,t,car,false);
+ if(model.driveFromEntrance===true)return entrancePose(model,t,car,straight);
+ let p=plans.get(model);if(!p){p=makePlan(model);plans.set(model,p);}
+ const u=(t-1)/horizon,a=p.cars[car];
+ let x=p.entrance+(p.exit-p.entrance)*p.integral(u)/p.norm;
+ for(let k=0;k<a.col;k++){const [base,amp,w,phase]=p.gaps[k];x+=base+amp*(1+Math.sin(w*u+phase));}
+ x+=a.ax*Math.sin(a.wx*u+a.px);
+ const lateral=1.55*a.lane+a.bias;
+ if(straight){
+  if(model.wallSide!=='upper')throw new RangeError('The straight layered route requires an upper wall.');
+  p.straightTop??=twoLayerWallBounds(model).wallRanges[1][0];
+  return [x,p.straightTop-2.75+lateral];
+ }
+ const bounded=Math.min(model.L,Math.max(0,x)),dist=x-bounded,c=evaluateCentre(model,bounded);
+ // A bounded smooth tangent extension avoids an abrupt heading change just
+ // beyond the last physical wall sample. Within the wall interval |offset|<2.
+ const centre=c.value+c.first*dist/(1+Math.abs(dist)/6);
+ const [amp,w,phi]=p.bends[a.col];
+ const y=centre+(model.routeOffset??0)+lateral+.07*Math.sin(p.cycles*u+p.phase)+amp*Math.sin(w*u+phi)+a.ay*Math.sin(a.wy*u+a.py);
+ return [x,y];
+}

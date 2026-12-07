@@ -19,25 +19,28 @@ function validatePairs(rows, vehicles, direct) {
   }
 }
 
-// Surveyed starts and current bistatic ranges (m) -> all world poses and upper-wall
-// polylines. Both frozen models were trained on random upper-wall routes of 100 frames.
-export async function createUpperTrained({vehicles, direct, forward = false, sigmaD = .4, finalT = 100}) {
+// Surveyed starts and current bistatic ranges (m) -> world poses [vehicles,2]
+// and supported wall polylines. No post-start world poses enter this receiver.
+export async function createUpperTrained({vehicles, direct, forward = false, general = false, independent = false, wallMode = null, sigmaD = .4, finalT = 100}) {
   if (vehicles !== 3 && vehicles !== 10) throw new RangeError('Upper-wall training supports 3 or 10 vehicles.');
   if (!Number.isInteger(finalT) || finalT < 1 || finalT > 100) throw new RangeError('Upper-wall training supports 1–100 snapshots.');
   if (!Number.isFinite(sigmaD) || sigmaD < 0) throw new RangeError('Invalid range standard deviation.');
-  const module = forward
+  const module = independent && (wallMode==='upper' || wallMode==='random') ? await import('./general/independent/receiver.mjs') : wallMode ? await import('./general/layered/receiver.mjs') : general
+    ? await import('./general/ensemble/receiver.mjs')
+    : forward
     ? (direct ? await import('./forward/direct/upper-direct.mjs') : await import('./forward/nodirect/receiver.mjs'))
     : (direct ? await import('./direct/upper-direct.mjs') : await import('./nodirect/receiver.mjs'));
   // A micrometre floor keeps the direct-range projection well-defined for an exact range.
-  const estimator = await module.createRecovery({vehicles, sigmaD: Math.max(1e-6, sigmaD), finalT});
   const curveMethod = direct ? 'spline-slam-range' : 'spline-slam';
+  const estimator = await module.createRecovery({vehicles, mode:curveMethod, wallMode, sigmaD:Math.max(1e-6,sigmaD), finalT});
   let lastT = 0, anchor, starts, lastCurves;
   return {step(input) {
     const t = input.t;
     if (t !== lastT + 1 || t > finalT) throw new RangeError('Expected a consecutive snapshot in the configured horizon.');
     if (t === 1) {
       if (direct) {
-        if (!point(input.slamAnchorStart) || !Number.isFinite(input.slamAnchorHeadingRad) || Math.abs(input.slamAnchorHeadingRad) > Math.PI) {
+        if (!point(input.slamAnchorStart) || (!general && (!Number.isFinite(input.slamAnchorHeadingRad) || Math.abs(input.slamAnchorHeadingRad) > Math.PI))) {
+          if (general) throw new RangeError('Direct requires the V1 starting position.');
           throw new RangeError('Direct requires the V1 initial position and heading in radians.');
         }
       } else if (!Array.isArray(input.slamKnownStarts) || input.slamKnownStarts.length !== vehicles ||
@@ -50,7 +53,7 @@ export async function createUpperTrained({vehicles, direct, forward = false, sig
     }
     validatePairs(input.configs, vehicles, false);
     if (direct) validatePairs(input.slamDirectRanges ?? [], vehicles, true);
-    const wire = receiverWire(input, curveMethod, {slamInitialHeading: direct});
+    const wire = receiverWire(input, curveMethod, {slamInitialHeading: direct && !general});
     if (direct) wire.slamDirectRanges ??= [];
     if (t === 1) {
       starts = wire.slamKnownStarts;

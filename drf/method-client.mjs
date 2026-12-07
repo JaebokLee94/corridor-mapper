@@ -1,4 +1,5 @@
-import {upperSlamRevision} from './right-methods.mjs?v=20261207-upper-forward';
+import {wallConfiguration} from './map-calibration.mjs';
+import {upperSlamRevision,layeredSlamMode} from './right-methods.mjs?v=20261207-entrance100';
 // Each worker owns an ordered stream with one outstanding prefix.
 function stepClient(worker,init,readStep) {
   let pending,failure,closed=false;
@@ -34,11 +35,16 @@ export function workerMethod(worker,side,input,domain) {
     const init={type:'init',side,vehicles,rightMethod,echoKnotM,echoSupportM,snapshots,sigmaR:sigmaD};
     const model=upperSlamRevision(input);
     if(model)init.slamModel=model;
-    for(const key of ['splineInitializer','slamMapStride','slamPoseSteps','slamInitialHeading','computeDevice'])
+    if(input.driveFromEntrance && input.slamForwardOnly)init.exitPriorFrame=100;
+    const wallMode=layeredSlamMode(input);
+    if(wallMode)init.layeredSlamMode=wallMode;
+    if(input.routeRevision==='independent-paths-v1')init.slamRouteModel=input.routeRevision;
+    for(const key of ['splineInitializer','slamMapStride','slamPoseSteps','slamInitialHeading','slamForwardOnly','computeDevice'])
       if(input[key]!=null)init[key]=input[key];
     return stepClient(worker,init,data=>data.methods);
   }
-  const overrides={};
+  const overrides=input.mapCalibration?{mapCalibration:input.mapCalibration,wallConfiguration:wallConfiguration(input)}:{};
+  if(input.mapCalibration && input.routeRevision)overrides.routeRevision=input.routeRevision;
   for(const key of ['sigmaP','splineInitializer','cnnMapStride','cnnResidualWeight','pairMapStride','pairWarmupFrames','slamMapStride','slamPoseSteps'])if(input[key]!=null)overrides[key]=input[key];
   return stepClient(worker,{type:'init',...overrides,side,vehicles,scene,rightMethod,domain,echoKnotM,echoSupportM,snapshots,...(input.echoBackend?{echoBackend:input.echoBackend}:{}),...(input.computeDevice?{computeDevice:input.computeDevice}:{}),sigmaR:sigmaD},
     data=>data.methods);
