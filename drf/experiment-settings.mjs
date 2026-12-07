@@ -1,12 +1,12 @@
 import {isSpatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { normalizeInput } from './scenario.mjs?v=20261207-wall-options100';
+import { normalizeInput } from './scenario.mjs?v=20261207-drive100';
 
 import { rightMethods, canonicalRightMethod, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-upper-forward';
 import { computationDevice } from './compute-device.mjs?v=20261204-echo-only-joint';
 
 // Shared links and new UI runs use 100 m. Unversioned recorded inputs retain their original geometry.
 export function simulatorSettings(raw={}) {
-  return experimentSettings({...raw,wallLengthM:100});
+  return experimentSettings({...raw,wallLengthM:100,driveToWallEnd:true});
 }
 
 // A SLAM comparison changes the physical trajectory used by both estimators.

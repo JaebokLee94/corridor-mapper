@@ -1,14 +1,14 @@
 import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261204-echo-only-joint';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { simulatorSettings as normalizeInput } from './experiment-settings.mjs?v=20261207-wall-options100';
+import { simulatorSettings as normalizeInput } from './experiment-settings.mjs?v=20261207-drive100';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
-import { PAPER_DOMAIN, PAPER_SETTINGS } from './paper-preset.mjs?v=20261207-wall-options100';
+import { PAPER_DOMAIN, PAPER_SETTINGS } from './paper-preset.mjs?v=20261207-drive100';
 import { wallXRange } from './wall-extent.mjs';
 import { renderMath } from './latex.mjs';
 import { setMathText } from './dom-math.mjs';
 import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261207-upper-forward';
 import { sweepCsv } from './sweep-export.mjs';
-import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261207-wall-options100';
+import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261207-drive100';
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261204-echo-only-joint';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
@@ -16,13 +16,13 @@ import { rightMethods, recordedMethodName, activeRightMethods, canonicalRightMet
 import { echoProtocol } from './echo-comparison.mjs?v=20261207-wall-options100';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261207-wall-options100';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261207-drive100';
 import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261204-echo-only-joint';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261207-wall-options100';
-import { createRunPreloader } from './run-preloader.mjs?v=20261207-wall-options100';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261207-drive100';
+import { createRunPreloader } from './run-preloader.mjs?v=20261207-drive100';
 
 renderMath();
 const $ = id => document.getElementById(id), form = $('settings');
@@ -165,7 +165,7 @@ function settings() {
   return normalizeInput({...state.unshownSettings,...values});
 }
 function createLocalWorker(name) {
-  const revision = '20261207-wall-options100';
+  const revision = '20261207-drive100';
   return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
@@ -256,6 +256,7 @@ function supportsServerRun(input) {
   return state.server?.independentMethods && serverSupportsMethod(input);
 }
 function serverSupportsMethod(input) {
+  if(input?.driveToWallEnd && !state.server?.driveToWallEnd)return false;
   if(input?.wallLengthM && state.server?.layeredWallLengthM!==input.wallLengthM)return false;
   const method=input?.rightMethod;
   if(!method)return true;
@@ -649,7 +650,7 @@ function previewWalls() {
   // Static truth preview uses exactly the accepted geometry used by the worker.
   try {
     const input = state.pendingInput ?? normalizeInput(Object.fromEntries(new FormData(form))),
-      key = JSON.stringify([input.scene, input.wallSide, input.wallLengthM, input.vehicles, input.seed, input.sigmaM, input.deltaM, input.sigmaDGeometry, input.deltaD]);
+      key = JSON.stringify([input.scene, input.wallSide, input.wallLengthM, input.driveToWallEnd, input.trajectory, input.vehicles, input.seed, input.sigmaM, input.deltaM, input.sigmaDGeometry, input.deltaD]);
     if (key !== previewKey) { const geometry=createSceneGeometry(input);preview=geometry.walls;previewDomain=geometry.domain;previewBounds=geometry.cameraBounds;previewKey=key; }
     return preview;
   } catch (error) {
@@ -1307,7 +1308,7 @@ window.addEventListener('beforeunload', () => {
 });
 const pageDefaults = {...DEFAULT_INPUT, ...PAPER_SETTINGS, splineInitializer:spatialInitializer,
   vehicles:['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) ? 3 : 10};
-let initialInput = pageDefaults;
+let initialInput = normalizeInput(pageDefaults);
 try {
   const hasSharedInput=location.hash.startsWith('#v1='),raw=hasSharedInput ? JSON.parse(decodeURIComponent(location.hash.slice(4))) : pageDefaults;
   initialInput=normalizeInput({...raw,splineInitializer:raw.splineInitializer??'common-tangent',scene:raw.scene === PAPER_SETTINGS.scene ? raw.scene : 'layered'});

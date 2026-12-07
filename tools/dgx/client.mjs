@@ -1,4 +1,4 @@
-import {matchesWallLength} from '../../drf/paper-preset.mjs';
+import {matchesPhysicalSettings} from '../../drf/paper-preset.mjs';
 import { withSlamMeasurements } from '../../drf/slam-measurements.mjs';
 import { liveDgxInitialHeading } from '../../drf/live-dgx-heading.mjs';
 import { readFileSync } from 'node:fs';
@@ -45,7 +45,7 @@ export async function remoteScenario(raw, endpoint, progress=()=>{}, physicalOnl
   try {await Promise.all(Array.from({length:Math.min(6,Math.ceil(input.snapshots/12))},receive));}
   finally {abort.abort();}
   if(!geometry?.spans||done!==input.snapshots) throw new Error('Missing DGX scene');
-  if (!matchesWallLength(input,geometry)) throw new Error('DGX returned a different wall length');
+  if (!matchesPhysicalSettings(input,geometry)) throw new Error('DGX returned a different wall length or drive speed');
   const trajectory=input.trajectory??input.route;
   if(trajectory && geometry.wallGeneration?.trajectory!==trajectory) throw new Error('DGX did not use the requested trajectory');
   if(needHeading) {
