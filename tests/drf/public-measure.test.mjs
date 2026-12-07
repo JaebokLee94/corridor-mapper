@@ -65,3 +65,11 @@ test('live legacy DGX heading requires matching native start; recorded packets r
  frames[0].p[0][1]+=.005;
  await assert.rejects(fetchPublicScene(raw,()=>{},fetchBlock),/V1 initial position disagrees/);
 });
+
+test('an 80 m response cannot supply measurements for a 100 m layered scene',async()=>{
+ const raw={scene:'layered',wallSide:'upper',vehicles:3,snapshots:1,seed:17};
+ const old=normalizeInput(raw),geometry=createSceneGeometry(old);
+ const frame=generateTruthSnapshot(old,geometry.spans,1,geometry.wallModel);
+ const legacyService=async()=>new Response(gzipSync(JSON.stringify({start:1,end:1,geometry,frames:[frame]})));
+ await assert.rejects(fetchPublicScene({...raw,wallLengthM:100},()=>{},legacyService),/different wall length/);
+});

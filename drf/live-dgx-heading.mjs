@@ -1,6 +1,6 @@
 import {UPPER_VARIED_ROUTE} from './upper-varied-route.mjs';
-import {UPPER_FORWARD_ROUTE,UPPER_FORWARD_LONG_ROUTE} from './upper-forward-route.mjs?v=20261207-upper100';
-import {nativeInitialV1Heading,truePoses} from './scenario.mjs?v=20261207-upper100';
+import {UPPER_FORWARD_ROUTE} from './upper-forward-route.mjs';
+import {nativeInitialV1Heading,truePoses} from './scenario.mjs?v=20261207-wall-options100';
 
 // Called only while assembling a freshly requested native DGX run. A legacy
 // server can omit the heading measurement. Its declared route and observed V1
@@ -12,7 +12,7 @@ export function liveDgxInitialHeading(input,geometry,firstPose,measured) {
     throw new Error('Invalid V1 heading in live DGX response');
   }
   const model=geometry?.wallModel, fixedScene=input.scene==='reference'||input.scene==='random';
-  if (!['slam-curved',UPPER_VARIED_ROUTE,UPPER_FORWARD_ROUTE,UPPER_FORWARD_LONG_ROUTE].includes(input.trajectory) || geometry?.wallGeneration?.trajectory!==input.trajectory
+  if (!['slam-curved',UPPER_VARIED_ROUTE,UPPER_FORWARD_ROUTE].includes(input.trajectory) || geometry?.wallGeneration?.trajectory!==input.trajectory
     || !geometry.spans?.length || !Array.isArray(geometry.domain) || geometry.domain.length!==4
     || !geometry.domain.every(Number.isFinite) || !Array.isArray(firstPose) || firstPose.length!==2
     || !firstPose.every(Number.isFinite) || (fixedScene ? model!==null : !(model?.L>0 && model.seed===input.seed))

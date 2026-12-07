@@ -5,6 +5,8 @@
  * must additionally contain the complete requested vehicle/time prefix.
  * Validation is O(stored paths); an already validated in-memory hit is O(1).
  */
+import { matchesWallLength } from './paper-preset.mjs?v=20261207-wall-options100';
+
 export const TRUTH_CACHE_SCHEMA = 'echomap-truth/1';
 export const TRUTH_CACHE_GENERATOR = 'raw-paths-20261104-v1';
 const KEY_FIELDS = ['seed', 'scene', 'wallSide', 'sigmaM', 'deltaM', 'sigmaDGeometry',
@@ -33,6 +35,7 @@ export function truthCacheKey(input) {
   }
   const trajectory = input.trajectory ?? input.route;
   if (trajectory) value.trajectory = trajectory;
+  if (input.wallLengthM!=null) value.wallLengthM=input.wallLengthM;
   if (input.requireInitialV1Heading===true) value.initialKinematics='v1-world-heading-v1';
   return JSON.stringify(value);
 }
@@ -45,6 +48,7 @@ export function validateTruthBundle(bundle, input, key = truthCacheKey(input)) {
     || !Number.isInteger(bundle.snapshots) || bundle.snapshots < 1 || bundle.snapshots > 120
     || !capacity(bundle, input) || !Array.isArray(bundle.truth) || bundle.truth.length !== bundle.snapshots) return false;
   const g = bundle.geometry;
+  if (!matchesWallLength(input,g)) return false;
   const trajectory = input.trajectory ?? input.route;
   if (trajectory && g?.wallGeneration?.trajectory !== trajectory) return false;
   if (!g || !finiteArray(g.domain, 4) || g.domain[0] >= g.domain[1] || g.domain[2] >= g.domain[3]
