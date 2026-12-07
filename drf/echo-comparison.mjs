@@ -4,8 +4,8 @@ import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261205-v1-headi
 import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?v=20261204-survey-remap';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261204-derived';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
-import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, upperTrainedRevision, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-upper-varied';
-import { createUpperTrained } from './upper-trained/index.mjs';
+import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, upperForwardRevision, upperSlamRevision, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-upper-forward';
+import { createUpperTrained } from './upper-trained/index.mjs?v=20261207-upper-forward';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261119-cnn-stride4';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -25,18 +25,21 @@ const paperSettings = new Map([
 ]);
 
 function upperSlamProtocol(input) {
-  const direct=input.rightMethod==='spline-slam-range';
+  const direct=input.rightMethod==='spline-slam-range', revision=upperSlamRevision(input);
+  const wallReadout=revision===upperForwardRevision
+    ? (direct ? (input.vehicles===3?'upper-wall mixture profile':'regional upper-wall profile') : 'spatial CNN on directional ellipse votes')
+    : (direct?'learned upper-wall profile':input.vehicles===3?'echo tangent-plane likelihood':'ellipse Hough votes');
   return {...rightMethods[input.rightMethod],id:input.rightMethod,
     name:direct?'EchoSpline-SLAM (Direct Ranges + V1 Initial Heading)':'EchoSpline-SLAM (No Direct Ranges)',
-    revision:upperTrainedRevision,threshold:null,mapUpdateStride:8,
+    revision,threshold:null,mapUpdateStride:8,
     description:direct?'Estimates vehicle positions and the upper wall from V1’s initial position and heading, reflected ranges and vehicle-pair distances.':
       'Estimates vehicle positions and the upper wall from surveyed starting positions and reflected ranges.',
-    training:'H200, 512 training scenes with varied trajectories and one upper wall. The ten-vehicle No Direct wall readout used 256 of these scenes.',
-    parameters:{modelRevision:upperTrainedRevision,referenceVehicle:1,useOdometry:false,useDirectRanges:direct,
+    training:revision===upperForwardRevision?'H200, 512 training scenes with smooth left-to-right routes and one upper wall.':'H200, 512 training scenes with varied trajectories and one upper wall. The ten-vehicle No Direct wall readout used 256 of these scenes.',
+    parameters:{modelRevision:revision,referenceVehicle:1,useOdometry:false,useDirectRanges:direct,
       knownStartVehicles:direct?'reference-only':'all',knownInitialHeading:direct,
       ...(direct?{knownStartVehicle:1,headingVehicle:1,headingUpdates:1}:{}),
       poseInputs:direct?'anchor-echoes-and-direct-ranges':'starts-and-echoes',
-      wallReadout:direct?'learned upper-wall profile':input.vehicles===3?'echo tangent-plane likelihood':'ellipse Hough votes',
+      wallReadout,
       trainedFleets:[3,10],trainingSnapshots:100,trainingRangeNoiseM:.4}};
 }
 
@@ -140,7 +143,7 @@ export class EchoComparison {
     if(usesUpperTrainedSlam(input)){
       const direct=this.id==='spline-slam-range';
       this.slamInitialHeading=direct;
-      this.upperTrained={direct,vehicles:this.vehicles,sigmaD:input.sigmaD,finalT:this.finalT};
+      this.upperTrained={direct,forward:upperSlamRevision(input)===upperForwardRevision,vehicles:this.vehicles,sigmaD:input.sigmaD,finalT:this.finalT};
     }else if(isSplineSlam(this.id)){
       const direct=this.id==='spline-slam-range';
       this.slam=new JointRangeRecovery({...recoveryMapPolicy({direct}),direct,vehicles:input.vehicles,slamInitialHeading:this.slamInitialHeading,

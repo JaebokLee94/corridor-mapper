@@ -81,3 +81,24 @@ test('a collinear Direct reference gives the same reflection for either rounding
   assert.equal(signedAreaAfterRoundoff(-1e-15), signedAreaAfterRoundoff(1e-15));
   assert.notEqual(signedAreaAfterRoundoff(-.2), signedAreaAfterRoundoff(.2));
 });
+
+test('forward receivers use only their allowed sensors and preserve position estimates on a truncated run', async () => {
+  for (const direct of [true,false]) for (const vehicles of [3,10]) {
+    const full=await createUpperTrained({direct,vehicles,forward:true,finalT:100});
+    const short=await createUpperTrained({direct,vehicles,forward:true,finalT:7});
+    for (let t=1;t<=7;t++) {
+      const wire=fixture(vehicles,direct,t);
+      for (const field of direct ? ['truth','slamKnownStarts'] : ['truth','slamAnchorHeadingRad','slamDirectRanges']) {
+        Object.defineProperty(wire,field,{get(){throw Error('Accessed unavailable sensor '+field);}});
+      }
+      const a=full.step(wire), b=short.step(wire);
+      assert.equal(a.estimatedPoses.length,vehicles);
+      for (const p of a.estimatedPoses) assert.ok(p.length===2 && p.every(Number.isFinite));
+      assert.deepEqual(a.estimatedPoses,b.estimatedPoses);
+      if (t===1) {
+        if (direct) assert.deepEqual(a.estimatedPoses[0],wire.slamAnchorStart);
+        else assert.deepEqual(a.estimatedPoses,wire.slamKnownStarts);
+      }
+    }
+  }
+});

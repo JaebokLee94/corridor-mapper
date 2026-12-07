@@ -17,7 +17,7 @@ import { percentile } from '../../drf/statistics.mjs';
 import { aggregateRuns } from '../../drf/sweep.mjs';
 
 import { setMethodLabel } from '../../drf/method-label.mjs';
-import { upperTrainedRevision, usesUpperTrainedSlam, slamAlgorithmRevision, rightMethods,recordedMethodName, activeRightMethods, canonicalRightMethod, isSplineSlam } from '../../drf/right-methods.mjs';
+import { upperForwardRevision, upperSlamRevision, upperTrainedRevision, usesUpperTrainedSlam, slamAlgorithmRevision, rightMethods,recordedMethodName, activeRightMethods, canonicalRightMethod, isSplineSlam } from '../../drf/right-methods.mjs';
 
 const source=readFileSync(process.env.DRF_APP_SOURCE || new URL('../../drf/app.mjs',import.meta.url),'utf8');
 const section=(start,end)=>{
@@ -84,7 +84,7 @@ test('bare visits select every bank seed uniformly while explicit seeds and relo
 
 test('new SLAM runs require the matching solver revision and the selected sensors',()=>{
   const state={server:{independentMethods:true,rightMethods:['spline-slam','spline-slam-range','wmp']}};
-  const context=vm.createContext({state,slamAlgorithmRevision,usesUpperTrainedSlam,upperTrainedRevision});
+  const context=vm.createContext({state,slamAlgorithmRevision,usesUpperTrainedSlam,upperSlamRevision,upperForwardRevision,upperTrainedRevision});
   vm.runInContext(section('function supportsServerRun','function renderExportControls'),context);
   const can=rightMethod=>context.supportsServerRun({rightMethod});
   assert.equal(can('wmp'),true);
@@ -102,6 +102,10 @@ test('new SLAM runs require the matching solver revision and the selected sensor
   assert.equal(context.supportsServerRun(upper),false);
   state.server.upperTrainedRevision=upperTrainedRevision;
   assert.equal(context.supportsServerRun(upper),true);
+  const forward={...upper,trajectory:'slam-upper-forward'};
+  assert.equal(context.supportsServerRun(forward),false);
+  state.server.upperForwardRevision=upperForwardRevision;
+  assert.equal(context.supportsServerRun(forward),true);
   Object.assign(state.server,{slamEchoOnly:false,slamKnownStarts:true});
   assert.equal(can('spline-slam'),false);
   assert.equal(can('spline-slam-range'),true);
@@ -185,7 +189,7 @@ test('switching from a SLAM link restores the regular route, scene label and hel
     for(const id of ['spline-slam-range','wmp','spline-slam','pair-gbdt']){
       $('rightMethod').value=id;$('rightMethod').dispatchEvent(new window.Event('change'));
       const settings=window.settings(),curved=isSplineSlam(id);
-      assert.equal(settings.trajectory,curved?'slam-upper-varied':undefined);
+      assert.equal(settings.trajectory,curved?'slam-upper-forward':undefined);
       assert.equal(settings.seed,15);
       assert.equal($('wallConfiguration').selectedOptions[0].textContent,'Upper wall · 100 m reference');
       assert.equal($('slamRouteNote').hidden,!curved);
@@ -214,9 +218,9 @@ test('shared upper-wall runs retain their selected model, route and initial head
       assert.equal(selector.value,'slam-curved');
       assert.equal($('initialHeadingControl').hidden,false);
       assert.equal(Boolean(window.settings().slamInitialHeading),oldHeading);
-      for(const route of ['slam-upper-varied','slam-curved']){
+      for(const route of ['slam-upper-forward','slam-upper-varied','slam-curved']){
         selector.value=route;change(selector);
-        const varied=route==='slam-upper-varied',current=window.settings();
+        const varied=route!=='slam-curved',current=window.settings();
         assert.equal(current.trajectory,route);assert.equal(Boolean(current.slamInitialHeading),varied || oldHeading);
         assert.equal($('trainedHeadingNote').hidden,!varied);
         await $('shareButton').onclick();
@@ -323,7 +327,7 @@ test('a mixed sweep and a new run stay on the browser when an old server has an 
   const state={generation:1,server:{rightMethods:activeRightMethods,slamAlgorithmRevision,slamEchoOnly:true},sweepRuns:[]};
   const nodes=new Map(),calls=[];
   const $=id=>{if(!nodes.has(id))nodes.set(id,{});return nodes.get(id);};
-  const context=vm.createContext({state,$,slamAlgorithmRevision,usesUpperTrainedSlam,upperTrainedRevision,controls(){},renderSweep(){},
+  const context=vm.createContext({state,$,slamAlgorithmRevision,usesUpperTrainedSlam,upperSlamRevision,upperForwardRevision,upperTrainedRevision,controls(){},renderSweep(){},
     connectComputeServer:async()=>({...state.server,job:{mode:'comparison',id:'earlier',status:'running'}}),setInterval:()=>1,clearInterval(){},
     startServerSweep:()=>assert.fail('An unsupported condition cannot run on this server'),
     startSweep:checked=>{calls.push(checked);return {promise:Promise.resolve({results:[],cancelled:false})};}});
@@ -441,7 +445,7 @@ test('New map & run draws a different seed and four valid wall settings, preserv
     doc.getElementById('showInterpolation').checked=true;doc.getElementById('interpolationKind').value='extended';
     let activeJob;const starts=[],notices=[];
     Object.assign(window,{$:id=>doc.getElementById(id),form,normalizeInput:experimentSettings,state:{server:{},workers:[],mode:'done'},
-      connectComputeServer:async()=>({job:activeJob,rightMethods:activeRightMethods}),usesUpperTrainedSlam,upperTrainedRevision,slamAlgorithmRevision,notice:text=>notices.push(text),controls(){},cancel(){},currentHeatmapBounds:()=>[-10,125,-30,40],
+      connectComputeServer:async()=>({job:activeJob,rightMethods:activeRightMethods}),usesUpperTrainedSlam,upperSlamRevision,upperForwardRevision,upperTrainedRevision,slamAlgorithmRevision,notice:text=>notices.push(text),controls(){},cancel(){},currentHeatmapBounds:()=>[-10,125,-30,40],
       createWorker:()=>({postMessage:msg=>starts.push(msg)}),fail:err=>{throw err;}});
     window.crypto.getRandomValues=array=>{array[0]=0xffffffff;return array;};
     window.eval(section('function settings()', 'function createLocalWorker(')+section('function serverSupportsMethod(', 'function renderExportControls')+section('async function requestedServerJob(', 'function fail(')

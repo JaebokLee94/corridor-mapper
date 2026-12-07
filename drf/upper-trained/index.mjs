@@ -21,11 +21,13 @@ function validatePairs(rows, vehicles, direct) {
 
 // Surveyed starts and current bistatic ranges (m) -> all world poses and upper-wall
 // polylines. Both frozen models were trained on random upper-wall routes of 100 frames.
-export async function createUpperTrained({vehicles, direct, sigmaD = .4, finalT = 100}) {
+export async function createUpperTrained({vehicles, direct, forward = false, sigmaD = .4, finalT = 100}) {
   if (vehicles !== 3 && vehicles !== 10) throw new RangeError('Upper-wall training supports 3 or 10 vehicles.');
   if (!Number.isInteger(finalT) || finalT < 1 || finalT > 100) throw new RangeError('Upper-wall training supports 1–100 snapshots.');
   if (!Number.isFinite(sigmaD) || sigmaD < 0) throw new RangeError('Invalid range standard deviation.');
-  const module = direct ? await import('./direct/upper-direct.mjs') : await import('./nodirect/receiver.mjs');
+  const module = forward
+    ? (direct ? await import('./forward/direct/upper-direct.mjs') : await import('./forward/nodirect/receiver.mjs'))
+    : (direct ? await import('./direct/upper-direct.mjs') : await import('./nodirect/receiver.mjs'));
   // A micrometre floor keeps the direct-range projection well-defined for an exact range.
   const estimator = await module.createRecovery({vehicles, sigmaD: Math.max(1e-6, sigmaD), finalT});
   const curveMethod = direct ? 'spline-slam-range' : 'spline-slam';
