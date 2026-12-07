@@ -284,6 +284,23 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
     runMap.zoom(1.5,[100,80]);runMap.set({...prepared,sceneKey:'upper-random-8'});runMap.paint(runCanvas,1);
     assert.equal(runCanvas.dataset.view,normal,'new physical scene returns to its default view');
 
+    // The same 100 m wall and route should occupy a 75 m y viewport on both wide and narrow cards.
+    for(const width of [350,760]){
+      const card=makeCanvas(),viewMap=new DrfMap(card);
+      card.clientWidth=width;card.clientHeight=370;
+      for(const [low,high,expected] of [[-16,38,75],[-48,42,93.6]]){
+        const scene={...preview,sceneKey:'upper-'+low,preferredYSpan:75,cameraBounds:[0,100,low,high]};
+        viewMap.set(scene);viewMap.paint(card,1);
+        const view=JSON.parse(card.dataset.view);
+        nearPoint([view.xmin,view.xmax,view.ymax-view.ymin],[-10,110,expected]);
+        assert.equal(view.pixelsPerMetreX,view.pixelsPerMetreY);
+        assert.ok(view.ymin<low && view.ymax>high);
+        const fitted=card.dataset.view;
+        viewMap.set({...structuredClone(scene),frame:{t:1}});viewMap.paint(card,1);
+        assert.equal(card.dataset.view,fitted,'first measured frame retains preview framing');
+      }
+    }
+
     map.set(beforeExit);map.paint(canvas,1);
     map.zoom(1.3,[100,80]);map.paint(canvas,2);
     const manualCamera={...map.camera},manualView=canvas.dataset.view,manualBox={...map.box};

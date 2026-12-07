@@ -277,6 +277,24 @@ test('switching just the upper-wall route keeps its geometry and x budget while 
   assert.deepEqual(experimentSettings({...slam,rightMethod:'wmp'}),straight);
 });
 
+test('upper map bounds contain the selected fleet and whole wall independently of raw cache capacity',()=>{
+  for(const route of [undefined,'random','straight']){
+    const input=simulatorSettings({scene:'layered',wallSide:'upper',route,seed:11,vehicles:10,snapshots:100});
+    const g=createSceneGeometry(input);
+    const wallY=g.walls[1].map(p=>p[1]);
+    const poses=Array.from({length:120},(_,k)=>truePoses(k+1,10,g.wallModel,input.trajectory));
+    assert.deepEqual(g.cameraBounds,g.fleetCameraBounds[9]);
+    for(const vehicles of [3,10]){
+      const [x0,x1,y0,y1]=g.fleetCameraBounds[vehicles-1];
+      assert.deepEqual([x0,x1],[0,100]);
+      const fleetY=poses.flatMap(frame=>frame.slice(0,vehicles).map(p=>p[1]));
+      assert.ok([...wallY,...fleetY].every(y=>y>=y0-1e-9 && y<=y1+1e-9));
+      close(y0,Math.min(g.wallGeneration.bounds.ymin,...fleetY));
+      close(y1,g.wallGeneration.bounds.ymax);
+    }
+  }
+});
+
 test('all selectable wall configurations span 0–100 m with their original route and wall sides',()=>{
   const choices=[
     ['layered','upper',undefined,[1]], ['layered','upper','straight',[1]],

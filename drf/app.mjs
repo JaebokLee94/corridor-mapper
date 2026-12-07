@@ -1,29 +1,29 @@
 import {upperRouteRevision,upperEstimatorRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
 import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261204-echo-only-joint';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { simulatorSettings as normalizeInput } from './experiment-settings.mjs?v=20261207-spaced-fit';
+import { simulatorSettings as normalizeInput } from './experiment-settings.mjs?v=20261207-near-wall';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
-import { PAPER_DOMAIN, PAPER_SETTINGS } from './paper-preset.mjs?v=20261207-spaced-fit';
+import { PAPER_DOMAIN, PAPER_SETTINGS } from './paper-preset.mjs?v=20261207-near-wall';
 import { wallXRange } from './wall-extent.mjs';
 import { renderMath } from './latex.mjs';
 import { setMathText } from './dom-math.mjs';
 import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261207-upper-forward';
 import { sweepCsv } from './sweep-export.mjs';
-import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261207-spaced-fit';
+import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261207-near-wall';
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261207-short-gaps';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
 import { rightMethods, recordedMethodName, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-short-gaps';
-import { echoProtocol } from './echo-comparison.mjs?v=20261207-spaced-fit';
+import { echoProtocol } from './echo-comparison.mjs?v=20261207-near-wall';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261207-spaced-fit';
-import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261207-scene-camera';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261207-near-wall';
+import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261207-near-wall';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261207-spaced-fit';
-import { createRunPreloader } from './run-preloader.mjs?v=20261207-spaced-fit';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261207-near-wall';
+import { createRunPreloader } from './run-preloader.mjs?v=20261207-near-wall';
 
 renderMath();
 const $ = id => document.getElementById(id), form = $('settings');
@@ -160,7 +160,7 @@ function settings() {
   return sceneFormInput();
 }
 function createLocalWorker(name) {
-  const revision = '20261207-spaced-fit';
+  const revision = '20261207-near-wall';
   return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
@@ -254,7 +254,8 @@ function serverSupportsMethod(input) {
   if(input?.mapCalibration && state.server?.mapCalibration!==input.mapCalibration)return false;
   if(input?.driveToWallEnd && !state.server?.driveToWallEnd)return false;
   if(input?.driveFromEntrance && !state.server?.driveFromEntrance)return false;
-  if(input?.fleetMotionRevision && state.server?.fleetMotionRevision!==input.fleetMotionRevision)return false;
+  if(input?.fleetMotionRevision && state.server?.fleetMotionRevision!==input.fleetMotionRevision &&
+      !state.server?.fleetMotionRevisions?.includes(input.fleetMotionRevision))return false;
   if(input?.routeRevision && state.server?.routeRevision!==input.routeRevision)return false;
   if(input?.wallLengthM && state.server?.layeredWallLengthM!==input.wallLengthM)return false;
   const method=input?.rightMethod;
@@ -651,12 +652,16 @@ densityMap.onViewBoundsChange=contrastMap.onViewBoundsChange=updateHeatmapViewpo
 function sceneViewKey(input) {
   return JSON.stringify([input.scene, input.wallSide, input.wallLengthM, input.driveToWallEnd, input.driveFromEntrance, input.fleetMotionRevision, input.routeRevision, input.route, input.trajectory, input.vehicles, input.seed, input.sigmaM, input.deltaM, input.sigmaDGeometry, input.deltaD]);
 }
-let previewKey='',preview=[],previewBounds,previewDomain;
+let previewKey='',preview=[],previewBounds,previewFleetBounds,previewDomain;
 function previewWalls() {
   // Static truth preview uses exactly the accepted geometry used by the worker.
   try {
     const input = state.pendingInput ?? sceneFormInput(), key = sceneViewKey(input);
-    if (key !== previewKey) { const geometry=createSceneGeometry(input);preview=geometry.walls;previewDomain=geometry.domain;previewBounds=geometry.cameraBounds;previewKey=key; }
+    if (key !== previewKey) {
+      const geometry=createSceneGeometry(input);
+      preview=geometry.walls;previewDomain=geometry.domain;previewBounds=geometry.cameraBounds;
+      previewFleetBounds=geometry.fleetCameraBounds?.[input.vehicles-1];previewKey=key;
+    }
     return preview;
   } catch (error) {
     notice(`Wall preview unavailable: ${error.message}${preview.length ? ' Showing the previous wall.' : ''}`);
@@ -733,7 +738,9 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
     $('inspector').textContent = '';
   }
   const fieldT = fieldFrame?.t ?? 0;
-  const display={ sceneKey:scenario?.input ? sceneViewKey(scenario.input) : previewKey, interpolation: interpolate ? kind : 'off', grid: state.grid, domain: scenario?.domain ?? previewDomain ?? PAPER_DOMAIN, frame:fieldFrame, truth: scenario?.truth[fieldT - 1], wire: scenario?.wire[fieldT - 1], walls,wallRange:wallXRange(scenario),cameraBounds:scenario?.cameraBounds ?? previewBounds,
+  const fleetBounds=scenario ? scenario.fleetCameraBounds?.[scenario.input.vehicles-1] : previewFleetBounds;
+  const display={ sceneKey:scenario?.input ? sceneViewKey(scenario.input) : previewKey, interpolation: interpolate ? kind : 'off', grid: state.grid, domain: scenario?.domain ?? previewDomain ?? PAPER_DOMAIN, frame:fieldFrame, truth: scenario?.truth[fieldT - 1], wire: scenario?.wire[fieldT - 1], walls,wallRange:wallXRange(scenario),cameraBounds:fleetBounds ?? scenario?.cameraBounds ?? previewBounds,
+    preferredYSpan:fleetBounds ? 75 : undefined,
     bridges: visibleBridges(selected),
     candidates: frame?.methods?.[selected]?.candidates ?? frame?.candidates ?? [], observed: evaluation?.observed, layers, heatField: $('heatField').value, scaleMode: $('scaleMode').value,
     history: scenario?.wire.slice(0, fieldT),aspectMode:$('aspectMode').value };

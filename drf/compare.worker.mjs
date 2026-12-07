@@ -1,4 +1,4 @@
-import { EchoComparison } from './echo-comparison.mjs?v=20261207-spaced-fit';
+import { EchoComparison } from './echo-comparison.mjs?v=20261207-near-wall';
 // Only declared sensor noise and measured snapshots cross the inference boundary.
 let estimator,side;
 globalThis.onmessage=async ({data})=>{

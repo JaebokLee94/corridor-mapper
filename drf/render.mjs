@@ -253,12 +253,16 @@ export class DrfMap {
       : (!this.fullDomain || xRange) && wallPoints?.length ? boundsOf(wallPoints) : {xmin:domain[0],xmax:domain[1],ymin:domain[2],ymax:domain[3]};
     // CSS owns the full card size; fit metres inside it without shrinking the frame.
     // CSS pixels/metre: every viewport and visible-range change updates the zoom floor.
-    let scaleX=box.w/(Math.max(1,bounds.xmax-bounds.xmin)*1.04),scaleY=box.h/(Math.max(1,bounds.ymax-bounds.ymin)*1.04);
+    const preferredYSpan=!this.fullDomain && this.state.preferredYSpan;
+    const ySpan=Math.max(preferredYSpan || 0, Math.max(1,bounds.ymax-bounds.ymin)*1.04);
+    let scaleX=box.w/(Math.max(1,bounds.xmax-bounds.xmin)*1.04),scaleY=box.h/ySpan;
     if (this.state.aspectMode==='equal') scaleX=scaleY=Math.min(scaleX,scaleY);
     if (xRange) {
       // Exact horizontal limits and equal metres: narrow only when needed to fit tall walls.
-      const span=xRange[1]-xRange[0],w=Math.min(box.w,box.h*span/(Math.max(1,bounds.ymax-bounds.ymin)*1.04));
+      const span=xRange[1]-xRange[0],w=Math.min(box.w,box.h*span/ySpan);
       box.x+=(box.w-w)/2;box.w=w;scaleX=scaleY=w/span;
+      // On narrow cards fit the plot height too, retaining equal metres and the full wall.
+      if(preferredYSpan)box.h=Math.min(box.h,ySpan*scaleY);
     }
     this.defaultScale={scaleX,scaleY};
     if (!this.camera) {
@@ -475,7 +479,7 @@ export class DrfMap {
     const labelStepX=Math.max(1,Math.ceil(48/(c.scaleX*10))),labelStepY=Math.max(1,Math.ceil(24/(c.scaleY*10)));
     for (const x of xs) if ((x/10)%labelStepX===0) { const sx=screen([x,0])[0];ctx.textAlign="center";ctx.fillText(String(x),sx,box.y+box.h+20); }
     for (const y of ys) if ((y/10)%labelStepY===0) { const sy=screen([0,y])[1];ctx.textAlign="right";ctx.fillText(String(y),box.x-9,sy+5); }
-    drawRich(ctx,String.raw`$x\,[\mathrm{m}]$`,box.x+box.w/2,height-8,{align:"center",color:muted});
+    drawRich(ctx,String.raw`$x\,[\mathrm{m}]$`,box.x+box.w/2,box.y+box.h+38,{align:"center",color:muted});
     ctx.save();ctx.translate(17,box.y+box.h/2);ctx.rotate(-Math.PI/2);drawRich(ctx,String.raw`$y\,[\mathrm{m}]$`,0,0,{align:"center",color:muted});ctx.restore();
     ctx.font=uiFont(14);ctx.fillStyle=muted;
     if (geometry) {

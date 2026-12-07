@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EchoComparison,echoProtocol} from '../../drf/echo-comparison.mjs';
 import {simulatorSettings,experimentSettings} from '../../drf/experiment-settings.mjs';
-import {fleetMotionRevision} from '../../drf/paper-preset.mjs';
+import {fleetMotionRevision,closeFleetMotionRevision} from '../../drf/paper-preset.mjs';
 import {upperEstimatorRevision,previousUpperEstimatorRevision,upperRouteRevision} from '../../drf/upper-route-revision.mjs';
 
 test('new upper curved runs and their isolated worker use the same refitted model; older recordings retain their receiver',()=>{
@@ -12,7 +12,9 @@ test('new upper curved runs and their isolated worker use the same refitted mode
     const model=input=>echoProtocol(input).guarded;
     const worker={rightMethod,vehicles:3,snapshots:100,slamForwardOnly:true,
       layeredSlamMode:'random',slamRouteModel:upperRouteRevision,fleetMotionRevision};
+    assert.equal(live.fleetMotionRevision,closeFleetMotionRevision);
     assert.equal(model(live).revision,upperEstimatorRevision);
+    assert.equal(model({...worker,fleetMotionRevision:closeFleetMotionRevision}).revision,upperEstimatorRevision);
     assert.equal(model(worker).revision,upperEstimatorRevision);
     assert.equal(model({...live,fleetMotionRevision:undefined}).revision,previousUpperEstimatorRevision);
     const straight=simulatorSettings({...options,route:'straight'});
