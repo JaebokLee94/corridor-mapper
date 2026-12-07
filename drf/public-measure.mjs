@@ -1,6 +1,7 @@
-import {normalizeInput,measureTruthSnapshot} from './scenario.mjs?v=20261207-upper100';
-import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261207-upper100';
-import {liveDgxInitialHeading} from './live-dgx-heading.mjs?v=20261207-upper100';
+import {matchesWallLength} from './paper-preset.mjs?v=20261207-wall-options100';
+import {normalizeInput,measureTruthSnapshot} from './scenario.mjs?v=20261207-wall-options100';
+import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261207-wall-options100';
+import {liveDgxInitialHeading} from './live-dgx-heading.mjs?v=20261207-wall-options100';
 
 const publicOrigin='https://jaeboklee94.github.io', endpoint='https://echomap-measure.umkuku-auth.workers.dev/v1/physical';
 // Keep cached physical paths and online inference separate. Public clients apply the same seeded noise locally.
@@ -15,6 +16,7 @@ export async function fetchPublicScene(rawInput,progress,fetchBlock=fetch){
    const raw=await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).json();
    if(raw.start!==start||raw.end!==end||raw.frames?.length!==end-start+1)throw Error('Incomplete H200 measurement block');
    if(start===1){geometry=raw.geometry;if(!geometry?.spans||!geometry?.domain)throw Error('H200 geometry missing');
+     if (!matchesWallLength(input,geometry)) throw new Error('DGX returned a different wall length');
      const trajectory=input.trajectory??input.route;
      if(trajectory && geometry.wallGeneration?.trajectory!==trajectory)throw Error('H200 does not support the requested trajectory');}
    for(const [k,frame] of raw.frames.entries()){

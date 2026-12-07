@@ -4,7 +4,7 @@ import { experimentSettings as normalizeInput } from '../drf/experiment-settings
 import { viewGridLayout } from '../drf/display-field.mjs';
 import { createGrid } from '../drf/field.mjs';
 import { candidateDomain } from '../drf/paper-preset.mjs';
-import { LAYERED_DOMAIN } from '../drf/scenario.mjs';
+import { layeredDomain } from '../drf/scenario.mjs';
 /** Loopback-only computation service. Workers own jobs independently of clients.
  * SSE carries small availability notices; lossless binary packets are spooled to
  * disk once and fetched separately. Slow/disconnected viewers never pace CPU work.
@@ -49,7 +49,7 @@ function normalizeRequest(raw, maxJobBytes) {
   if (mode === 'comparison') {
     const input = check(raw.input), single = raw.single === true, viewBounds = raw.viewBounds;
     if (viewBounds !== undefined) {
-      const domain = input.scene === 'layered' ? LAYERED_DOMAIN : candidateDomain(input.scene);
+      const domain = input.scene === 'layered' ? layeredDomain(input) : candidateDomain(input.scene);
       const base = createGrid(input.grid, input.grid, domain);
       const { nx, ny } = viewGridLayout(base, viewBounds);
       // Each stored snapshot contains at least the two Float32 heatmaps.
@@ -234,7 +234,7 @@ export async function createSimulationServer({ root = defaultRoot, cacheDirector
         && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document';
       if (request.headers['sec-fetch-site'] === 'cross-site' && !enteringViewer) throw fail(403, 'Cross-site requests are not allowed');
       if (path === '/api/health' && request.method === 'GET') return json(response, 200,
-        { schema: 'echomap-server/1', service: 'echomap-local', independentMethods:true, forwardRoutesAllMethods:true, slamEchoOnly:true, slamRangeOnly:true, slamInitialHeading:true, slamAlgorithmRevision, upperForwardRevision, upperTrainedRevision, rightMethods:activeRightMethods, maxConcurrent: 1, sweepWorkers, retentionHours: completedTtlMs / 3600000 });
+        { schema: 'echomap-server/1', service: 'echomap-local', independentMethods:true, layeredWallLengthM:100, slamEchoOnly:true, slamRangeOnly:true, slamInitialHeading:true, slamAlgorithmRevision, upperForwardRevision, upperTrainedRevision, rightMethods:activeRightMethods, maxConcurrent: 1, sweepWorkers, retentionHours: completedTtlMs / 3600000 });
       if (path === '/api/jobs') {
         if (request.method === 'GET') { await cleanup(); return json(response, 200, { jobs: [...jobs.values()].map(view).reverse() }); }
         if (request.method === 'POST') {

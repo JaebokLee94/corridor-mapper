@@ -132,7 +132,7 @@ export class EchoComparison {
     this.leftDeviceChoice=computationDevice(input,'echoSpline');
     this.deviceChoice=side==='echoSpline'?this.leftDeviceChoice:computationDevice(input,this.id);
     this.echoBackend=this.deviceChoice.spline?'gpu':'cpu';
-    const bounds=input.scene==='paper-upper'?domain:undefined;
+    const bounds=input.scene==='paper-upper' || input.scene==='layered' ? domain : undefined;
     const splineOptions={initializer:input.splineInitializer,upper:input.scene==='paper-upper',spacing:input.echoKnotM,support:input.echoSupportM,stationaryCandidates};
     if(side!=='guarded')this.spline=new EchoSpline(splineOptions);
     if(side==='echoSpline')return;

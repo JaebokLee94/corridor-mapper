@@ -9,11 +9,11 @@ import { specularPoints } from './specular.mjs?v=20261002-model8';
 import { diffuseProfile, sampleDiffuse } from './diffuse.mjs?v=20261002-model8';
 import { createRng } from './rng.mjs';
 import { createUpperVariedRoute, UPPER_VARIED_ROUTE } from './upper-varied-route.mjs';
-import { createUpperForwardRoute, UPPER_FORWARD_ROUTE, UPPER_FORWARD_LONG_ROUTE } from './upper-forward-route.mjs?v=20261207-upper100';
+import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs';
 import { makeWire } from './wire.mjs';
 import { measureSlamWire } from './slam-measurements.mjs?v=20261205-v1-heading';
 
-import { PAPER_SETTINGS, PAPER_DOMAIN } from './paper-preset.mjs';
+import { PAPER_SETTINGS, PAPER_DOMAIN } from './paper-preset.mjs?v=20261207-wall-options100';
 
 export const DEFAULT_INPUT = Object.freeze({
   scene: 'layered', wallSide: 'both', vehicles: 10, snapshots: 120, sigmaP: 0, sigmaD: 0.4,
@@ -28,16 +28,16 @@ export function normalizeInput(raw = {}) {
     p[key] = Number(p[key]);
     if (!Number.isFinite(p[key])) throw new Error(`${key}: finite number required`);
   }
+  if (p.scene==='layered' && raw.wallLengthM!=null) {
+    if (Number(raw.wallLengthM)!==100) throw new RangeError('The simulator wall spans 0–100 m');
+    p.wallLengthM=100;
+  }
   // The physical route travels in experiment settings and has its own raw-cache key.
-  if (raw.trajectory != null && raw.trajectory!=='slam-curved' && !seededRoutes.has(raw.trajectory)) throw new Error('Unknown vehicle trajectory');
+  if (raw.trajectory != null && !['slam-curved',UPPER_VARIED_ROUTE,UPPER_FORWARD_ROUTE].includes(raw.trajectory)) throw new Error('Unknown vehicle trajectory');
   if (raw.trajectory != null) p.trajectory = raw.trajectory;
   else if (['spline-slam','spline-slam-range'].includes(raw.rightMethod)) p.trajectory = 'slam-curved';
-  const upper=p.scene===PAPER_SETTINGS.scene && p.wallSide==='upper';
-  if (p.trajectory===UPPER_VARIED_ROUTE && (!upper || ![3,10].includes(p.vehicles) || p.snapshots>100))
+  if (seededRoutes.has(p.trajectory) && (p.scene!==PAPER_SETTINGS.scene || p.wallSide!=='upper' || ![3,10].includes(p.vehicles) || p.snapshots>100))
     throw new Error('The varied upper-wall route supports paper-upper, 3 or 10 vehicles and up to 100 snapshots');
-  if ([UPPER_FORWARD_ROUTE,UPPER_FORWARD_LONG_ROUTE].includes(p.trajectory) &&
-      (!upper || p.vehicles>10 || (p.trajectory===UPPER_FORWARD_ROUTE && p.snapshots>100)))
-    throw new Error('Forward routes require the 100 m upper wall, up to 10 vehicles and a matching route duration');
   // Physical acquisition capability travels to caches and DGX. Older runs keep
   // exactly their previous physical frame schema, even for the same curved route.
   if (p.trajectory && raw.requireInitialV1Heading===true) p.requireInitialV1Heading=true;
@@ -65,7 +65,9 @@ export function normalizeInput(raw = {}) {
     throw new Error('Geometry limits: wall-shape amplitude 0–12 m, spacing 4–60 m; perturbation amplitude 0–3 m, spacing 1–20 m.');
   return p;
 }
+// Archived layered inputs predate the explicit 100 m wall span.
 export const LAYERED_DOMAIN = Object.freeze([0, 80, -20, 50]);
+export const layeredDomain = input => input.wallLengthM===100 ? PAPER_DOMAIN : LAYERED_DOMAIN;
 const LATERAL_AMPLITUDE = 2, VERTICAL_CLEARANCE = 1;
 // Every vehicle stays within midpoint ±2 m. A 6 m gap leaves ≥1 m on
 // either side for every phase, including between snapshots (truth poses).
@@ -73,7 +75,6 @@ const MIN_VERTICAL_GAP = 2 * (LATERAL_AMPLITUDE + VERTICAL_CLEARANCE);
 const seededRoutes = new Map([
   [UPPER_VARIED_ROUTE, {create:createUpperVariedRoute, cache:new WeakMap()}],
   [UPPER_FORWARD_ROUTE, {create:createUpperForwardRoute, cache:new WeakMap()}],
-  [UPPER_FORWARD_LONG_ROUTE, {create:(seed,wall)=>createUpperForwardRoute(seed,wall,120), cache:new WeakMap()}],
 ]);
 // Geometry may round-trip through a cache or a live DGX request. Keep future motion
 // out of its serialized fields. Regenerate the same truth-side plan on first use.
@@ -88,7 +89,7 @@ function physicalRoute(wallModel,trajectory) {
  * Accepted statistics are conditional on this protocol, not iid Gaussian walls. */
 export function createSceneGeometry(input) {
   const wallSide = input.wallSide ?? 'both', activeWalls = wallSide === 'both' ? [0, 1] : [wallSide === 'lower' ? 0 : 1];
-  const paper = input.scene === PAPER_SETTINGS.scene, domain = paper ? PAPER_DOMAIN : LAYERED_DOMAIN;
+  const paper = input.scene === PAPER_SETTINGS.scene, domain = paper ? PAPER_DOMAIN : layeredDomain(input);
   if (!paper && input.scene !== 'layered') {
     const spans = createWalls(input).filter(span => activeWalls.includes(span.wall));
     return { spans, walls: sampleWalls(spans, 0.1), wallModel: null, domain: [0, 60, 0, 30], wallGeneration: input.trajectory ? {trajectory: input.trajectory} : null };
@@ -143,7 +144,7 @@ export function createSceneGeometry(input) {
     const starts = wallModel.starts, offset = wallModel.routeOffset ?? 0;
     return { spans, walls: sampleWalls(spans, 0.1), wallModel, domain: [...domain],
       // Static display envelope: existing wall + all centreline offsets, never future measurements.
-      ...(varied && input.trajectory!==UPPER_VARIED_ROUTE ? {cameraBounds:[0,domain[1],Math.min(-20,bounds.ymin-28),bounds.ymax]}
+      ...(input.trajectory===UPPER_FORWARD_ROUTE ? {cameraBounds:[0,domain[1],Math.min(-20,bounds.ymin-28),bounds.ymax]}
         : varied ? {cameraBounds:[0,domain[1],Math.min(-27,bounds.ymin-2),bounds.ymax]}
         : paper ? { cameraBounds: [0, domain[1], Math.min(bounds.ymin, ...starts.map(p=>p[1])) - (input.trajectory ? 1.9 : 0), bounds.ymax] }
         : straight ? { cameraBounds: [0, wallModel.L, wallModel.straightLaneTop - 2 * LATERAL_AMPLITUDE, bounds.ymax] }
@@ -157,7 +158,7 @@ export function createSceneGeometry(input) {
         wallSide, activeWalls, minWidthRequired: wallSide === 'both' ? MIN_VERTICAL_GAP : null,
         vehicleClearanceRequired: varied ? 2 : VERTICAL_CLEARANCE, clearanceAxis: 'y',
         ...(varied ? {minVehicleClearance:varied.minVehicleClearance} : {}),
-        validationFleet: { vehicles: varied ? 10 : 20, snapshots: varied && input.trajectory!==UPPER_FORWARD_LONG_ROUTE ? 100 : 120, wallInterval: [0, wallModel.L] } } };
+        validationFleet: { vehicles: varied ? 10 : 20, snapshots: varied ? 100 : 120, wallInterval: [0, wallModel.L] } } };
   }
   throw new Error('Could not fit a wall and vehicle route within the scene limits for this seed.');
 }

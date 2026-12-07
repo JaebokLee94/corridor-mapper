@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { simulatorSettings } from '../../drf/experiment-settings.mjs';
+import { EchoComparison } from '../../drf/echo-comparison.mjs';
+import { truthCacheKey } from '../../drf/truth-cache.mjs';
 import { DEFAULT_INPUT, normalizeInput, createSceneGeometry, truePoses, generateSnapshot,
   generateScenario, LAYERED_DOMAIN } from '../../drf/scenario.mjs';
 import { evaluateCentre, evaluateWall, createTwoLayerWallModel, twoLayerWallBounds } from '../../drf/wall.mjs';
@@ -272,4 +275,29 @@ test('switching just the upper-wall route keeps its geometry and x budget while 
   assert.deepEqual(createSceneGeometry(slam),createSceneGeometry(slamDefault));
   assert.equal(truthCacheKey(slam),truthCacheKey(slamDefault));
   assert.deepEqual(experimentSettings({...slam,rightMethod:'wmp'}),straight);
+});
+
+test('all selectable wall configurations span 0–100 m with their original route and wall sides',()=>{
+  const choices=[
+    ['layered','upper',undefined,[1]], ['layered','upper','straight',[1]],
+    ['paper-upper','upper',undefined,[1]], ['layered','both',undefined,[0,1]], ['layered','lower',undefined,[0]],
+  ];
+  for(const [scene,wallSide,route,sides] of choices){
+    const raw={scene,wallSide,route,vehicles:3,seed:470835832};
+    const input=simulatorSettings(raw),g=createSceneGeometry(input);
+    assert.deepEqual(g.domain,[0,100,-20,50]);
+    assert.equal(g.wallModel.L,100);assert.deepEqual(g.wallGeneration.activeWalls,sides);
+    assert.deepEqual(g.wallGeneration.validationFleet.wallInterval,[0,100]);
+    for(const side of sides){
+      const spans=g.spans.filter(s=>s.wall===side),last=spans.at(-1);
+      close(spans[0].C[0][0],0);close(last.C.reduce((x,c)=>x+c[0],0),100);
+    }
+    if(scene==='layered')assert.notEqual(truthCacheKey(input),truthCacheKey(normalizeInput(raw)));
+    assert.equal(input.route,route);
+    const p1=truePoses(1,3,g.wallModel),p2=truePoses(2,3,g.wallModel);
+    close(p2[0][0]-p1[0][0],scene==='layered'?2/3:1);
+    if(route==='straight')close(p1[0][1],p2[0][1]);
+    const estimator=new EchoComparison({...input,rightMethod:'wmp'},g.domain,'guarded');
+    try { assert.deepEqual(estimator.wmp.drf.grid.domain,g.domain); } finally { estimator.close(); }
+  }
 });
