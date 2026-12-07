@@ -1,10 +1,10 @@
 import {measureSlamWire,receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
-import { experimentSettings } from './experiment-settings.mjs?v=20261205-v1-heading';
-import { preparePublicScenario } from './public-measure.mjs?v=20261205-v1-heading';
-import { workerMethod } from './method-client.mjs?v=20261205-v1-heading';
+import { experimentSettings } from './experiment-settings.mjs?v=20261207-upper-varied';
+import { preparePublicScenario } from './public-measure.mjs?v=20261207-upper-varied';
+import { workerMethod } from './method-client.mjs?v=20261207-upper-varied';
 import { createGrid } from './field.mjs?v=20261119-cnn-stride4';
 import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261204-echo-only-joint';
-import { activeRightMethods, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261205-v1-heading';
+import { activeRightMethods, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261207-upper-varied';
 import { percentile } from './statistics.mjs';
 
 export const benchmarkMethods = ['echoSpline', ...activeRightMethods];
@@ -161,7 +161,7 @@ export function expectedGpuStages(method, variant) {
 }
 const abortError = () => new DOMException('Benchmark cancelled', 'AbortError');
 function productionMethod(method, input, domain) {
-  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261205-v1-heading', import.meta.url), { type: 'module' });
+  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261207-upper-varied', import.meta.url), { type: 'module' });
   return workerMethod(worker, method === 'echoSpline' ? 'echoSpline' : 'guarded', input, domain);
 }
 

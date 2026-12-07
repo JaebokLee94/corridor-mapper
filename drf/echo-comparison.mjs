@@ -4,7 +4,8 @@ import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261205-v1-headi
 import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?v=20261204-survey-remap';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261204-derived';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
-import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision } from './right-methods.mjs?v=20261205-v1-heading';
+import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, upperTrainedRevision, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-upper-varied';
+import { createUpperTrained } from './upper-trained/index.mjs';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261119-cnn-stride4';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -22,6 +23,22 @@ const paperSettings = new Map([
   [3, {threshold:6, parameters:{K:8, ext:1.1}}],
   [10, {threshold:6.5, parameters:{frac:.08, sep:1, dup:.7}}],
 ]);
+
+function upperSlamProtocol(input) {
+  const direct=input.rightMethod==='spline-slam-range';
+  return {...rightMethods[input.rightMethod],id:input.rightMethod,
+    name:direct?'EchoSpline-SLAM (Direct Ranges + V1 Initial Heading)':'EchoSpline-SLAM (No Direct Ranges)',
+    revision:upperTrainedRevision,threshold:null,mapUpdateStride:8,
+    description:direct?'Estimates vehicle positions and the upper wall from V1’s initial position and heading, reflected ranges and vehicle-pair distances.':
+      'Estimates vehicle positions and the upper wall from surveyed starting positions and reflected ranges.',
+    training:'H200, 512 training scenes with varied trajectories and one upper wall. The ten-vehicle No Direct wall readout used 256 of these scenes.',
+    parameters:{modelRevision:upperTrainedRevision,referenceVehicle:1,useOdometry:false,useDirectRanges:direct,
+      knownStartVehicles:direct?'reference-only':'all',knownInitialHeading:direct,
+      ...(direct?{knownStartVehicle:1,headingVehicle:1,headingUpdates:1}:{}),
+      poseInputs:direct?'anchor-echoes-and-direct-ranges':'starts-and-echoes',
+      wallReadout:direct?'learned upper-wall profile':input.vehicles===3?'echo tangent-plane likelihood':'ellipse Hough votes',
+      trainedFleets:[3,10],trainingSnapshots:100,trainingRangeNoiseM:.4}};
+}
 
 export function echoProtocol(input={}) {
   if(input.rightMethod==='gbdt')input={...input,rightMethod:'wmp'};
@@ -64,7 +81,7 @@ export function echoProtocol(input={}) {
         :{window:tangent?7:9,rangeGateM:1.5,regularization:.2})},
     wallHypothesis:input.scene==='paper-upper'?'upper':spatial?'both sides below direction confidence 2/3':'select one side by range residual',
     score:spatial?'Gaussian partial one-to-one range likelihood':'robust one-to-one multi-echo range fit',tuning:{id:'single-wall-multiecho',certified:false}},
-    guarded:isSplineSlam(input.rightMethod) ? {...rightMethods[input.rightMethod],id:input.rightMethod,
+    guarded:usesUpperTrainedSlam(input) ? upperSlamProtocol(input) : isSplineSlam(input.rightMethod) ? {...rightMethods[input.rightMethod],id:input.rightMethod,
       ...(heading?{name:'EchoSpline-SLAM (Direct Ranges + V1 Initial Heading)',description:'V1 supplies its initial position and course. Changes in measured pair distances constrain the startup motion. The wall uses the Direct Ranges map.'}:{}),
       training:'The causal pose refiner was trained offline on 13,312 simulated curved drives on an NVIDIA H200',
       revision:`${reportRevision}-${directRanges?'anchor-direct':'fleet-echo'}-${legacySpatial?'common-tangent-7-linear-lag1':splineRevision}`,
@@ -120,7 +137,11 @@ export class EchoComparison {
     const learnedInitializer=initializer===previousSpatialInitializer?'common-tangent':initializer;
     this.currentSpatial=initializer===spatialInitializer;
     const learnedSupport=this.currentSpatial?input.echoSupportM:8;
-    if(isSplineSlam(this.id)){
+    if(usesUpperTrainedSlam(input)){
+      const direct=this.id==='spline-slam-range';
+      this.slamInitialHeading=direct;
+      this.upperTrained={direct,vehicles:this.vehicles,sigmaD:input.sigmaD,finalT:this.finalT};
+    }else if(isSplineSlam(this.id)){
       const direct=this.id==='spline-slam-range';
       this.slam=new JointRangeRecovery({...recoveryMapPolicy({direct}),direct,vehicles:input.vehicles,slamInitialHeading:this.slamInitialHeading,
         poseEstimator:createRecoveryPose({direct,vehicles:input.vehicles,sigmaD:input.sigmaD}),
@@ -150,6 +171,10 @@ export class EchoComparison {
       if(this.closed)gpu?.destroy();else this.fixedSplineGpu=gpu;
     }
     if(this.side==='echoSpline' || this.closed)return;
+    if(this.upperTrained){
+      this.slam??=await createUpperTrained(this.upperTrained);
+      return;
+    }
     if(this.pairEstimator){
       const {createPairSelector}=await import('./echo-pair-selection/selector.mjs?v=20261204-derived');
       if(this.closed)return;

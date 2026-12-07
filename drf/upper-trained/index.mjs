@@ -1,0 +1,64 @@
+import {receiverWire} from '../slam-measurements.mjs';
+
+const point = p => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+const reading = value => value && Number.isFinite(value.dHat) &&
+  (value.sigmaD === undefined || (Number.isFinite(value.sigmaD) && value.sigmaD >= 0));
+
+function validatePairs(rows, vehicles, direct) {
+  if (!Array.isArray(rows)) throw new RangeError('Expected measured vehicle pairs.');
+  const pairs = new Set();
+  for (const row of rows) {
+    const {i, j} = row ?? {}, a = Math.min(i, j), b = Math.max(i, j), key = a * vehicles + b;
+    if (!Number.isInteger(i) || !Number.isInteger(j) || a < 1 || b > vehicles || a === b || pairs.has(key)) {
+      throw new RangeError('Invalid or repeated vehicle pair.');
+    }
+    if (direct ? !reading(row) : !Array.isArray(row.paths) || !Array.from(row.paths).every(reading)) {
+      throw new RangeError('Invalid range measurement.');
+    }
+    pairs.add(key);
+  }
+}
+
+// Surveyed starts and current bistatic ranges (m) -> all world poses and upper-wall
+// polylines. Both frozen models were trained on random upper-wall routes of 100 frames.
+export async function createUpperTrained({vehicles, direct, sigmaD = .4, finalT = 100}) {
+  if (vehicles !== 3 && vehicles !== 10) throw new RangeError('Upper-wall training supports 3 or 10 vehicles.');
+  if (!Number.isInteger(finalT) || finalT < 1 || finalT > 100) throw new RangeError('Upper-wall training supports 1–100 snapshots.');
+  if (!Number.isFinite(sigmaD) || sigmaD < 0) throw new RangeError('Invalid range standard deviation.');
+  const module = direct ? await import('./direct/upper-direct.mjs') : await import('./nodirect/receiver.mjs');
+  // A micrometre floor keeps the direct-range projection well-defined for an exact range.
+  const estimator = await module.createRecovery({vehicles, sigmaD: Math.max(1e-6, sigmaD), finalT});
+  const curveMethod = direct ? 'spline-slam-range' : 'spline-slam';
+  let lastT = 0, anchor, starts, lastCurves;
+  return {step(input) {
+    const t = input.t;
+    if (t !== lastT + 1 || t > finalT) throw new RangeError('Expected a consecutive snapshot in the configured horizon.');
+    if (t === 1) {
+      if (direct) {
+        if (!point(input.slamAnchorStart) || !Number.isFinite(input.slamAnchorHeadingRad) || Math.abs(input.slamAnchorHeadingRad) > Math.PI) {
+          throw new RangeError('Direct requires the V1 initial position and heading in radians.');
+        }
+      } else if (!Array.isArray(input.slamKnownStarts) || input.slamKnownStarts.length !== vehicles ||
+          !Array.from(input.slamKnownStarts).every(point)) {
+        throw new RangeError('Expected one surveyed initial position for every vehicle.');
+      }
+    } else if (Object.hasOwn(input, direct ? 'slamAnchorStart' : 'slamKnownStarts') ||
+        (direct && Object.hasOwn(input, 'slamAnchorHeadingRad'))) {
+      throw new RangeError('Initial survey is accepted only at snapshot 1.');
+    }
+    validatePairs(input.configs, vehicles, false);
+    if (direct) validatePairs(input.slamDirectRanges ?? [], vehicles, true);
+    const wire = receiverWire(input, curveMethod, {slamInitialHeading: direct});
+    if (direct) wire.slamDirectRanges ??= [];
+    if (t === 1) {
+      starts = wire.slamKnownStarts;
+      anchor = direct ? wire.slamAnchorStart : starts[0];
+    }
+    const raw = estimator.step(wire);
+    const mapUpdated = raw.curves !== lastCurves && (t > 1 || raw.curves.length > 0);
+    lastCurves = raw.curves;
+    lastT = t;
+    return {t, curveMethod, candidates: [], posePopulation: 'all', ...raw, mapUpdated,
+      anchorWorld: anchor.slice(), ...(direct ? {ambiguous: true} : {knownStartsWorld: starts.map(p => p.slice())})};
+  }};
+}
