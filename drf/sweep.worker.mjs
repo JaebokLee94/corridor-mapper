@@ -1,5 +1,5 @@
-import { preparePublicScenario } from './public-measure.mjs?v=20261207-entrance100';
-import { runExperiment } from './sweep.mjs?v=20261207-short-gaps';
+import { preparePublicScenario } from './public-measure.mjs?v=20261207-spaced-fit';
+import { runExperiment } from './sweep.mjs?v=20261207-spaced-fit';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'run') return;
   try {

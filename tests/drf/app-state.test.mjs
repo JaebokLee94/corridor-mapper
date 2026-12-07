@@ -1,3 +1,4 @@
+import {upperEstimatorRevision,upperRouteRevision} from '../../drf/upper-route-revision.mjs';
 import { slamMapFrame, slamMapBounds } from '../../drf/slam-map.mjs';
 import {spatialInitializer} from '../../drf/echospline-spatial.mjs';
 import { echoProtocol } from '../../drf/echo-comparison.mjs';
@@ -84,7 +85,7 @@ test('bare visits select every bank seed uniformly while explicit seeds and relo
 
 test('new SLAM runs require the matching solver revision and the selected sensors',()=>{
   const state={server:{independentMethods:true,rightMethods:['spline-slam','spline-slam-range','wmp']}};
-  const context=vm.createContext({state,generalForwardRevision,slamAlgorithmRevision,usesUpperTrainedSlam,upperSlamRevision,upperForwardRevision,upperTrainedRevision});
+  const context=vm.createContext({state,upperEstimatorRevision,upperRouteRevision,generalForwardRevision,slamAlgorithmRevision,usesUpperTrainedSlam,upperSlamRevision,upperForwardRevision,upperTrainedRevision});
   vm.runInContext(section('function supportsServerRun','function renderExportControls'),context);
   const can=rightMethod=>context.supportsServerRun({rightMethod});
   assert.equal(can('wmp'),true);
@@ -96,6 +97,15 @@ test('new SLAM runs require the matching solver revision and the selected sensor
     assert.equal(can('wmp'),true);
   }
   state.server.slamAlgorithmRevision=slamAlgorithmRevision;
+  const v3={scene:'layered',wallSide:'upper',vehicles:3,routeRevision:upperRouteRevision,rightMethod:'spline-slam'};
+  state.server.routeRevision=upperRouteRevision;
+  assert.equal(context.supportsServerRun(v3),false);
+  state.server.upperEstimatorRevision=upperEstimatorRevision;
+  assert.equal(context.supportsServerRun(v3),true);
+  const spaced={...v3,fleetMotionRevision:'spaced-curves-v1'};
+  assert.equal(context.supportsServerRun(spaced),false);
+  state.server.fleetMotionRevision=spaced.fleetMotionRevision;
+  assert.equal(context.supportsServerRun(spaced),true);
   assert.equal(can('spline-slam'),true);
   assert.equal(can('spline-slam-range'),true);
   const upper={rightMethod:'spline-slam',scene:'paper-upper',trajectory:'slam-upper-varied',vehicles:3,snapshots:100};
@@ -130,7 +140,7 @@ test('saved SLAM and pair-GBDT URLs keep their mode while retired wall-GBDT URLs
       fillSettings:input=>filled.push(input),history:{replaceState:(_,__,hash)=>{location.hash=hash;}}});
     boot();boot();
     const {rightMethod,...scene}=raw;
-    const expected={...(id==='gbdt'?scene:isSplineSlam(id)?{...raw,trajectory:'slam-layered-random',slamForwardOnly:true}:raw),scene:'layered',route:'random',routeRevision:'independent-paths-v1',wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true};
+    const expected={...(id==='gbdt'?scene:isSplineSlam(id)?{...raw,trajectory:'slam-layered-random',slamForwardOnly:true}:raw),scene:'layered',route:'random',routeRevision:'vehicle-paths-v3',fleetMotionRevision:'spaced-curves-v1',wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true};
     assert.deepEqual(filled.map(value=>({...value})),[expected,expected]);
     assert.deepEqual(JSON.parse(decodeURIComponent(location.hash.slice(4))),expected);
     assert.equal(notices.length,id==='gbdt'?1:0);
@@ -281,7 +291,7 @@ test('old CNN URLs migrate once to the current model without changing physical o
     window.crypto.getRandomValues=()=>assert.fail('A shared seed must not be replaced');
     window.eval(section('function fillSettings(','function createLocalWorker(')+section('const pageDefaults =','(globalThis.__drfOffline ?'));
     const restored=JSON.parse(decodeURIComponent(window.location.hash.slice(4)));
-    assert.deepEqual(restored,{...previous,scene:'layered',route:'random',routeRevision:'independent-paths-v1',wallLengthM:100,rightMethod:'spline-cnn-fast',driveToWallEnd:true,driveFromEntrance:true});
+    assert.deepEqual(restored,{...previous,scene:'layered',route:'random',routeRevision:'vehicle-paths-v3',fleetMotionRevision:'spaced-curves-v1',wallLengthM:100,rightMethod:'spline-cnn-fast',driveToWallEnd:true,driveFromEntrance:true});
     assert.deepEqual({...window.settings()},restored);
     assert.equal($('rightMethod').selectedOptions[0].textContent,'EchoSpline-CNN (Rugged Wall Recovery)');
     assert.equal(protocols.at(-1).guarded.id,'spline-cnn-fast');
@@ -452,7 +462,7 @@ test('New map & run draws a different seed and four valid wall settings, preserv
       connectComputeServer:async()=>({job:activeJob,rightMethods:activeRightMethods}),usesUpperTrainedSlam,upperSlamRevision,upperForwardRevision,upperTrainedRevision,slamAlgorithmRevision,notice:text=>notices.push(text),controls(){},cancel(){},currentHeatmapBounds:()=>[-10,125,-30,40],
       createWorker:()=>({postMessage:msg=>starts.push(msg)}),fail:err=>{throw err;}});
     window.crypto.getRandomValues=array=>{array[0]=0xffffffff;return array;};
-    window.eval(section('function settings()', 'function createLocalWorker(')+section('function serverSupportsMethod(', 'function renderExportControls')+section('async function requestedServerJob(', 'function fail(')
+    window.eval(section('function sceneFormInput()', 'function createLocalWorker(')+section('function serverSupportsMethod(', 'function renderExportControls')+section('async function requestedServerJob(', 'function fail(')
       +section("$('runButton').onclick", "$('pauseButton').onclick"));
     const original=window.settings();
     window.Math.random=()=>0;
@@ -601,11 +611,11 @@ test('actual preview geometry stays cached when the truth overlay is hidden',()=
   const truth={checked:true},input={scene:'layered',seed:1,sigmaM:6,deltaM:20,sigmaDGeometry:.33,deltaD:4};
   const walls=[[[0,6],[60,7]],[[0,24],[60,23]]],domain=[0,60,-20,50];
   let generated=0;const notices=[];
-  const context=vm.createContext({state:{},$:()=>truth,form:{},
+  const context=vm.createContext({state:{unshownSettings:{}},$:()=>truth,form:{elements:{namedItem:()=>({checked:true})}},
     FormData:class { *[Symbol.iterator]() { yield* Object.entries(input); } },
-    previewKey:'',preview:[],previewBounds:undefined,previewDomain:undefined,normalizeInput:value=>value,notice:message=>notices.push(message),
+    normalizeInput:value=>value,notice:message=>notices.push(message),
     createSceneGeometry:value=>{generated++;if (!value.deltaD) throw new Error('Invalid spacing');return {walls,domain};}});
-  vm.runInContext(section('function previewWalls()','function renderSelected('),context);
+  vm.runInContext(section('function sceneFormInput()','function settings()')+section('function sceneViewKey(','function renderSelected('),context);
   const initial=context.previewWalls();
   truth.checked=false;assert.equal(context.previewWalls(),initial,'Hiding the preview must keep the scene extent');
   truth.checked=true;assert.equal(context.previewWalls(),initial);
@@ -637,7 +647,7 @@ test('view reset preserves simulation, selection and replay, and clearing a run 
     runWorker:{},evalWorker:{},hoverWorker:{},DEFAULT_INPUT:{snapshots:60},pageDefaults:{snapshots:60,vehicles:3},PAPER_DOMAIN,URL,location:new URL('http://localhost/drf.html?interpolation=extended#old'),
     history:{replaceState(_state,_title,url){context.location=url;}},
     document,createDiagnosticView,wallXRange,interpolationResult,renderInterpolationPanel(){},setMathText:(node,parts)=>{node.textContent=parts.map(part=>typeof part==='string'?part:part.tex).join('');},
-    map:{set(){},fit(){fitCalls++;}},baselineMap:{set(){},fit(){fitCalls++;}},densityMap:{set(){},fit(){fitCalls++;}},contrastMap:{set(){},fit(){fitCalls++;}},previewWalls:()=>[],previewBounds:undefined,previewDomain:undefined,
+    map:{set(){},fit(){fitCalls++;}},baselineMap:{set(){},fit(){fitCalls++;}},densityMap:{set(){},fit(){fitCalls++;}},contrastMap:{set(){},fit(){fitCalls++;}},previewWalls:()=>[],previewKey:'',previewBounds:undefined,previewDomain:undefined,
     fmt:v=>Number.isFinite(v) ? String(v) : '—',percentile,
     requestAnimationFrame:fn=>{const id=++nextFrame;pending.set(id,fn);return id;},cancelAnimationFrame:id=>pending.delete(id),clearTimeout(){},
     drawComparisonHistory:(canvas,data)=>charts.set(canvas.id,data),drawHistogram:(canvas,data)=>charts.set(canvas.id,data),
@@ -648,7 +658,7 @@ test('view reset preserves simulation, selection and replay, and clearing a run 
   const viewReset=source.match(/^\$\('firstSnapshot'\)\.onclick = .*;$/m)?.[0];assert.ok(viewReset,'Actual view reset handler exists');
   vm.runInContext([
     section('function stopReplay()','async function prepare('),
-    section('function renderSelected(','// Sweep diagnostics'),
+    section('function sceneViewKey(','let previewKey')+section('function renderSelected(','// Sweep diagnostics'),
     section('// Sweep diagnostics','function replayTick('),
     section('async function receiveRunMessage(','async function hashField('),
     section('function replayTick(','$(\'runButton\').onclick'),viewReset,
@@ -975,7 +985,7 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
     const context=vm.createContext({$,document,form:$('settings'),state,rightMethods,recordedMethodName,activeRightMethods,isSplineSlam,slamMapFrame,slamMapBounds,setMethodLabel,
       ...maps,hoverGeneration:0,PAPER_DOMAIN,wallXRange,interpolationResult,fmt:String,performance,
       percentile,renderInterpolationPanel(){},drawComparisonHistory(){},renderDiagnostics(){}});
-    vm.runInContext(section('function renderSelected(','// Sweep diagnostics'),context);
+    vm.runInContext(section('function sceneViewKey(','let previewKey')+section('function renderSelected(','// Sweep diagnostics'),context);
     for(const rightMethod of ['wmp','spline-cnn-fast']){
       $('rightMethod').value=rightMethod;context.renderSelected();
       for(const map of [maps.map,maps.baselineMap])assert.deepEqual(map.state.wallRange,[0,80]);

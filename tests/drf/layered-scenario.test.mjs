@@ -295,7 +295,9 @@ test('all selectable wall configurations span 0–100 m with their original rout
     if(scene==='layered')assert.notEqual(truthCacheKey(input),truthCacheKey(normalizeInput(raw)));
     assert.equal(input.route,route);
     const p1=truePoses(1,3,g.wallModel),p2=truePoses(2,3,g.wallModel);
-    assert.ok(p1.every(([x])=>x>=0 && x<7));
+    // The five staggered columns can add four 0.95 m entrance offsets in the narrow passage.
+    const entranceLimit=wallSide==='both' && input.fleetMotionRevision==='spaced-curves-v1' ? 7+4*.95 : 7;
+    assert.ok(p1.every(([x])=>x>=0 && x<entranceLimit));
     assert.ok(p2.every(([x],i)=>x>p1[i][0]));
     if(route==='straight')close(p1[0][1],p2[0][1]);
     const estimator=new EchoComparison({...input,rightMethod:'wmp'},g.domain,'guarded');

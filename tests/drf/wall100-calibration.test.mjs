@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {TangentEvidence,mapFeatures,adjustCurves} from '../../drf/map-calibration.mjs';
+import {TangentEvidence,mapFeatures,adjustCurves,calibrationFor,wall100Revision} from '../../drf/map-calibration.mjs';
 
 // For foci (-3,0),(3,0) reflected in the horizontal wall y=4, the path
 // is 10 m and its upper/lower horizontal contacts are exactly (0,±4).
@@ -26,5 +26,21 @@ test('the map correction keeps separate supports and uses no absolute location',
   assert.deepEqual(raw,copy);assert.equal(corrected.length,2);
   for(let j=0;j<raw.length;j++)for(let i=0;i<raw[j].length;i++){
     const [x,y]=raw[j][i];assert.deepEqual(corrected[j][i],[x,y+2]);
+  }
+});
+
+
+test('v3 upper routes share their fitted pair readout across fleets and preserve older curved replays',()=>{
+  const base={mapCalibration:wall100Revision,scene:'layered',wallSide:'upper',vehicles:3};
+  for(const id of ['pair-gbdt','pair-extra-trees']){
+    const v3=calibrationFor({...base,routeRevision:'vehicle-paths-v3'},id);
+    assert.ok(v3.upperRouteFit);
+    for(const vehicles of [3,10])for(const route of [undefined,'random','straight']){
+      const policy=calibrationFor({...base,vehicles,route,routeRevision:route==='straight'?undefined:'vehicle-paths-v3'},id);
+      assert.equal(policy.reach,4);
+      assert.deepEqual(policy.routeWeights,v3.routeWeights);
+    }
+    assert.equal(calibrationFor({...base,route:'random',routeRevision:'vehicle-paths-v2'},id).routeWeights,undefined);
+    assert.equal(calibrationFor({...base,routeRevision:'vehicle-paths-v3',echoSupportM:3},id).reach,3);
   }
 });

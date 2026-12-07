@@ -22,11 +22,15 @@ function validatePairs(rows, vehicles, direct) {
 
 // Surveyed starts and current bistatic ranges (m) -> world poses [vehicles,2]
 // and supported wall polylines. No post-start world poses enter this receiver.
-export async function createUpperTrained({vehicles, direct, forward = false, general = false, independent = false, wallMode = null, sigmaD = .4, finalT = 100}) {
+export async function createUpperTrained({vehicles, direct, forward = false, general = false, independent = false, refitted = false, spaced = false, wallMode = null, sigmaD = .4, finalT = 100}) {
   if (vehicles !== 3 && vehicles !== 10) throw new RangeError('Upper-wall training supports 3 or 10 vehicles.');
   if (!Number.isInteger(finalT) || finalT < 1 || finalT > 100) throw new RangeError('Upper-wall training supports 1–100 snapshots.');
   if (!Number.isFinite(sigmaD) || sigmaD < 0) throw new RangeError('Invalid range standard deviation.');
-  const module = independent && (wallMode==='upper' || wallMode==='random') ? await import('./general/independent/receiver.mjs') : wallMode ? await import('./general/layered/receiver.mjs') : general
+  const module = spaced
+    ? (direct ? await import('./general/spaced-direct/receiver.mjs') : await import('./general/spaced-echo/receiver.mjs'))
+    : refitted && (wallMode==='upper' || wallMode==='random')
+    ? (direct ? await import('./general/upper-v3-direct/receiver.mjs') : await import('./general/upper-v3-echo/receiver.mjs'))
+    : independent && (wallMode==='upper' || wallMode==='random') ? await import('./general/independent/receiver.mjs') : wallMode ? await import('./general/layered/receiver.mjs') : general
     ? await import('./general/ensemble/receiver.mjs')
     : forward
     ? (direct ? await import('./forward/direct/upper-direct.mjs') : await import('./forward/nodirect/receiver.mjs'))

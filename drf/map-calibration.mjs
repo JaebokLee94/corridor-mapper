@@ -1,5 +1,7 @@
+import {usesUpperRouteModel} from './upper-route-revision.mjs?v=20261207-spaced-fit';
 import model from './models/wall100-calibration.mjs';
 import upperRouteModels from './models/wall100-revised-upper.mjs';
+import upperRouteFit from './models/upper-route-fit-v3.mjs';
 // A bistatic ellipse with foci a,b and path length d has covariance-form
 // Q=((d²-|b-a|²)I+(b-a)(b-a)ᵀ)/4. Its two tangent points for a normal n
 // are m ± Qn/sqrt(nᵀQn). Accumulate their measured positions by tangent slope.
@@ -84,7 +86,10 @@ export function wallConfiguration(input) {
 export function calibrationFor(input,id){
   if(input.mapCalibration!==wall100Revision || ![3,10].includes(input.vehicles))return null;
   const env=wallConfiguration(input),choices=model.selection[id];
-  const routeModel=input.routeRevision==='independent-paths-v1'?upperRouteModels[id]?.[env]:undefined;
+  // The straight route has one physical revision; recorded curved routes carry their revision.
+  const currentUpper=env==='upper-straight' || ((env==='upper' || env==='upper-random') && input.routeRevision==='vehicle-paths-v3');
+  const sharedFit=currentUpper?upperRouteFit.methods[id]:undefined;
+  const routeModel=usesUpperRouteModel(input.routeRevision)?upperRouteModels[id]?.[env]:undefined;
   const checkpointConfig=routeModel?'upper':env;
   const choice=choices?.[routeModel?.source==='common'?'common':checkpointConfig];
   if(!choice || choice==='raw')return null;
@@ -92,8 +97,8 @@ export function calibrationFor(input,id){
   const offset=(choice.startsWith('threshold')?Number(choice.slice(9)):0)+(routeModel?.thresholdDelta??0);
   const key=choice.startsWith('pooled')?'pooled':/^special[01]/.test(choice)?checkpointConfig:null;
   const gain=choice.endsWith('0.5')?.5:1;
-  return {choice,env,checkpointConfig,common:choices.common,routeWeights:routeModel?.weights,
-    reach:input.echoSupportM??(match?Number(match[1]):undefined),
+  return {choice,env,checkpointConfig,common:choices.common,upperRouteFit:!!sharedFit,routeWeights:sharedFit?.weights??routeModel?.weights,
+    reach:input.echoSupportM??sharedFit?.reach??(match?Number(match[1]):undefined),
     side:mode.includes('declared')?(env==='both'?'both':env==='lower'?'lower':'upper'):undefined,
     cnnHead:mode.includes('cnnhead')?model.cnnHead:undefined,
     pairRefit:choice.startsWith('pairRefit'),offset,weights:key?model.weights[id][key].map(w=>w*gain):null};

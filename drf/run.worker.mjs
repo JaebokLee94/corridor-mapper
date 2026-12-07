@@ -1,8 +1,8 @@
-import { workerDisplayField, workerMethod } from './method-client.mjs?v=20261207-short-gaps';
-import { preparePublicScenario } from './public-measure.mjs?v=20261207-entrance100';
-import { createRunEngine } from './run-engine.mjs?v=20261207-short-gaps';
-import { warmTruthCache } from './prepare-scenario.mjs?v=20261207-entrance100';
-import { normalizeInput } from './scenario.mjs?v=20261207-entrance100';
+import { workerDisplayField, workerMethod } from './method-client.mjs?v=20261207-spaced-fit';
+import { preparePublicScenario } from './public-measure.mjs?v=20261207-spaced-fit';
+import { createRunEngine } from './run-engine.mjs?v=20261207-spaced-fit';
+import { warmTruthCache } from './prepare-scenario.mjs?v=20261207-spaced-fit';
+import { normalizeInput } from './scenario.mjs?v=20261207-spaced-fit';
 import { truthCacheKey } from './truth-cache.mjs?v=20261207-entrance100';
 
 const identity = raw => {
@@ -19,7 +19,7 @@ const engine = createRunEngine({ prepare:preparePublicScenario,
   },
   createMethod(side,input,domain){
     const worker=globalThis.__echoMethodUrl?new Worker(globalThis.__echoMethodUrl):
-      new Worker(new URL('./compare.worker.mjs?v=20261207-short-gaps',import.meta.url),{type:'module'});
+      new Worker(new URL('./compare.worker.mjs?v=20261207-spaced-fit',import.meta.url),{type:'module'});
     return workerMethod(worker,side,input,domain);
   },
   emit(message) {

@@ -1,5 +1,7 @@
+import {fleetMotionRevision} from './paper-preset.mjs?v=20261207-spaced-fit';
 import {createRng} from './rng.mjs';
-import {evaluateCentre,evaluateWall,twoLayerWallBounds} from './wall.mjs';
+import {evaluateCentre,evaluateUniformCubic,evaluateWall,twoLayerWallBounds} from './wall.mjs';
+import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
 
 const plans=new WeakMap(), tau=2*Math.PI, horizon=99;
 const draw=(rng,lo,hi)=>lo+(hi-lo)*rng.uniform();
@@ -70,7 +72,13 @@ function entrancePose(model,t,car,straight){
  const extra=Math.max(0,t-100),u=(Math.min(t,100)-1+extra/(1+4*extra))/horizon,a=p.cars[car];
  let x=p.start+(p.end-p.start)*p.distance(u)/p.speedNorm+a.dx*Math.sin(a.wx*u+a.px);
  for(let k=0;k<a.col;k++){const [space,amp,w,ph]=p.spacing[k];x+=space+amp*Math.sin(w*u+ph);}
- const lane=1.255*a.lane+a.bias;
+ // A narrow two-wall passage needs longitudinal room at the entrance.
+ // The offset vanishes smoothly by the exit without changing the wall.
+ if(model.fleetMotionRevision===fleetMotionRevision && model.wallSide==='both')
+  x+=.95*a.col*(1-Math.min(1,u))**2;
+ // The open side of a single wall has room for wider lateral lanes.
+ const extraLaneOffset=model.fleetMotionRevision===fleetMotionRevision ? (straight?a.lane-1.5:model.wallSide==='lower'?a.lane+1.5:0)*2.5 : 0;
+ const lane=1.255*a.lane+a.bias+extraLaneOffset;
  if(straight){
   if(model.wallSide!=='upper')throw new RangeError('The straight layered route requires an upper wall.');
   p.top??=twoLayerWallBounds(model).wallRanges[1][0];
@@ -80,6 +88,100 @@ function entrancePose(model,t,car,straight){
  return [x,y];
 }
 const entrancePlans=new WeakMap();
+
+// Ground truth only. The current corridor route takes 60% of the smoothed
+// upper-wall variation. The control polygon gives a global slope bound for
+// the existing inter-vehicle spacing and wall-clearance calculations.
+function vehicleGuide(model,random){
+ if(random)return {trend:()=>0,slope:0};
+ if(model.routeRevision===upperRouteRevision){
+  const intervals=Math.ceil(model.L/7),spacing=model.L/intervals;
+  const wall=x=>evaluateWall(model,Math.max(0,Math.min(model.L,x)),1).value;
+  const coefficients=Array.from({length:intervals+4},(_,i)=>{
+   const x=(i-1)*spacing;
+   // Smooth before taking the coarse spline samples so fine wall ripples
+   // cannot alias into long turns. These triangular weights sum to 64.
+   let total=0;
+   for(let j=-7;j<=7;j++)total+=(8-Math.abs(j))*wall(x+j*.5);
+   return .6*total/64;
+  });
+  const curve={origin:0,start:-1,spacing,coefficients};
+  return {trend:x=>evaluateUniformCubic(curve,x).value,slope:maxSlope(curve)};
+ }
+ // Recorded v2 corridor runs used four clipped centreline heights.
+ const span=model.L/3,base=evaluateCentre(model,0).value;
+ const heights=Array.from({length:4},(_,i)=>Math.max(-4,Math.min(4,
+  .55*(evaluateCentre(model,i*span).value-base))));
+ const slope=1.875*Math.max(...heights.slice(1).map((h,i)=>Math.abs(h-heights[i])))/span;
+ const trend=x=>{
+  const i=Math.min(2,Math.floor(x/span)),v=x/span-i;
+  return heights[i]+(heights[i+1]-heights[i])*v**3*(10-15*v+6*v*v);
+ };
+ return {trend,slope};
+}
+const vehiclePlans=[new WeakMap(),new WeakMap()];
+function vehicleUpperPlan(model,random){
+ const fleet=createRng(model.seed,'upper-fleet-v2',random);
+ const slots=Array.from({length:20},(_,i)=>i);
+ for(let i=slots.length-1;i>0;i--){
+  const j=Math.floor(fleet.uniform()*(i+1));
+  [slots[i],slots[j]]=[slots[j],slots[i]];
+ }
+ const {trend,slope}=vehicleGuide(model,random);
+ const wave=(rng,lo,hi,minCycles,maxCycles)=>({
+  amplitude:draw(rng,lo,hi),frequency:tau*draw(rng,minCycles,maxCycles),phase:draw(rng,0,tau)
+ });
+ const start=draw(fleet,.25,.65),finish=model.L-draw(fleet,6.6,6.85);
+ const mixedBends=random && model.fleetMotionRevision===fleetMotionRevision;
+ const windingSlots=new Set();
+ if(mixedBends){
+  const mix=createRng(model.seed,'random-bend-mixture-v1');
+  for(const parity of [0,1]){
+   const group=slots.filter(slot=>(Math.floor(slot/4)+slot%4)%2===parity);
+   const count=3+Math.floor(5*mix.uniform()),offset=Math.floor(group.length*mix.uniform());
+   for(let k=0;k<count;k++)windingSlots.add(group[(offset+k)%group.length]);
+  }
+ }
+ const cars=slots.map((slot,id)=>{
+  const rng=createRng(model.seed,'upper-car-v2',random,id);
+  const col=Math.floor(slot/4),offset=1.47*col;
+  const winding=mixedBends?windingSlots.has(slot):undefined;
+  return {lane:slot%4,col,start:start+offset+draw(rng,-.1,.1),end:finish+offset+draw(rng,-.1,.1),winding,
+   bends:winding ? [wave(rng,3.4,4.4,1.25,1.8),wave(rng,.8,1.25,2.1,3)] :
+    [wave(rng,random?1.15:.75,random?1.65:1.25,.65,1.6),wave(rng,.35,.7,1.75,2.9)],
+   pace:[wave(rng,.9,1.45,.6,1.5),wave(rng,.25,.45,1.5,2.4)]};
+ });
+ const bendBound=Math.max(...cars.map(car=>car.bends.reduce((sum,w)=>sum+w.amplitude,0)));
+ // Allow opposite bends and the maximum guide slope at different x positions.
+ const clearance=model.fleetMotionRevision===fleetMotionRevision?2.1:1.21;
+ const laneSpacing=2*bendBound+clearance*Math.hypot(1,slope);
+ const step=model.L/200;
+ let ceiling=Infinity;
+ for(let i=0;i<=200;i++){
+  const x=i*step;
+  ceiling=Math.min(ceiling,evaluateWall(model,x,1).value-trend(x));
+ }
+ const wallSlope=maxSlope(model.mu)+maxSlope(model.d[1]);
+ ceiling-=.5*step*(wallSlope+slope)+bendBound+1.2;
+ return {cars,trend,laneSpacing,ceiling};
+}
+function waveSum(waves,u){
+ return waves.reduce((sum,w)=>sum+w.amplitude*Math.sin(w.frequency*u+w.phase),0);
+}
+function vehicleUpperPose(model,t,id,random){
+ const cache=vehiclePlans[Number(random)];
+ if(!cache.has(model))cache.set(model,vehicleUpperPlan(model,random));
+ const plan=cache.get(model),car=plan.cars[id],tail=Math.max(0,t-100);
+ const u=(Math.min(t,100)-1+tail/Math.hypot(1,4*tail))/horizon;
+ // Independent speed fluctuations vanish at the surveyed entrance and exit.
+ // Mid-drive columns spread by 3.9 m per rank, more than twice max pace
+ // amplitude. Even the largest derivative of the warp is <53 m per unit u,
+ // below the >92 m forward travel, so no vehicle reverses.
+ const warp=(car.col-2)*3.9+waveSum(car.pace,u);
+ const x=car.start+(car.end-car.start)*u+Math.sin(Math.PI*u)**2*warp;
+ const y=plan.ceiling+plan.trend(x)-car.lane*plan.laneSpacing+waveSum(car.bends,x/model.L);
+ return [x,y];
+}
 
 const independentPlans=[new WeakMap(),new WeakMap()];
 function independentUpperPlan(model,random){
@@ -131,11 +233,63 @@ function independentUpperPose(model,t,car,random){
  return [x,y];
 }
 
+// Split the 5 x 4 entrance slots like a checkerboard. Each ten-car subset
+// skips adjacent slots in every row and column. Choose the subset with the
+// largest measured minimum start distance, then spread its smaller prefixes.
+function spreadStartOrder(cars,starts){
+ const distance=starts.map(([x,y])=>starts.map(([qx,qy])=>Math.hypot(x-qx,y-qy)));
+ const groups=[[],[]];
+ cars.forEach(({col,lane},i)=>groups[(col+Math.floor(lane+2))%2].push(i));
+ const clearance=group=>Math.min(...group.flatMap((i,k)=>group.slice(k+1).map(j=>distance[i][j])));
+ if(clearance(groups[1])>clearance(groups[0]))groups.reverse();
+ // Prefer a compact initial triangle once every pair is at least 6 m apart.
+ // In a narrow passage choose the largest achievable minimum instead.
+ const first=groups[0];
+ let order=[],bestGap=-1,bestSpan=Infinity;
+ for(const [a,i] of first.entries())for(const j of first.slice(a+1)){
+  if(cars[i].lane===cars[j].lane || (cars[i].winding!==undefined && cars[i].winding===cars[j].winding))continue;
+  for(const k of first){
+   if(cars[k].lane===cars[i].lane || cars[k].lane===cars[j].lane)continue;
+   const edges=[distance[i][j],distance[j][k],distance[k][i]];
+   const gap=Math.min(6,...edges),span=Math.max(...edges);
+   if(gap>bestGap || (gap===bestGap && span<bestSpan)){
+    order=[i,j,k];bestGap=gap;bestSpan=span;
+   }
+  }
+ }
+ for(const group of groups){
+  const remaining=group.filter(i=>!order.includes(i));
+  while(remaining.length){
+   let best=0,bestDistance=-1;
+   for(const [k,i] of remaining.entries()){
+    const gap=Math.min(...order.map(j=>distance[i][j]));
+    if(gap>bestDistance){bestDistance=gap;best=k;}
+   }
+   order.push(remaining.splice(best,1)[0]);
+  }
+ }
+ return order;
+}
+
+const startOrders=[new WeakMap(),new WeakMap(),new WeakMap()];
+
 /** Ground-truth only. t is a one-based (possibly fractional) frame; car is
  * zero-based, independent of requested fleet size. Returns world [x,y] in m.
  * Time/space after the one-time seed draw are O(1) for each pose. */
 export function layeredForwardPose(model,t,car,straight=false){
  if(!Number.isFinite(t)||t<1||!Number.isInteger(car)||car<0||car>=20)throw new RangeError('Invalid layered route time or vehicle');
+ const upperCurves=(model.routeRevision===upperRouteRevision || model.routeRevision==='vehicle-paths-v2') && model.wallSide==='upper' && straight!==true;
+ if(model.fleetMotionRevision===fleetMotionRevision){
+  const random=straight==='random',cache=startOrders[random?2:Number(straight)];
+  if(!cache.has(model)){
+   const starts=Array.from({length:20},(_,i)=>upperCurves?vehicleUpperPose(model,1,i,random):entrancePose(model,1,i,straight));
+   const plan=(upperCurves?vehiclePlans[Number(random)]:entrancePlans).get(model);
+   cache.set(model,spreadStartOrder(plan.cars,starts));
+  }
+  car=cache.get(model)[car];
+ }
+ if(upperCurves)
+  return vehicleUpperPose(model,t,car,straight==='random');
  if(straight==='random'){
   if(model.wallSide!=='upper')throw new RangeError('Random travel requires a single upper wall.');
   return independentUpperPose(model,t,car,true);

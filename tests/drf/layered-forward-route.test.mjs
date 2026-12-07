@@ -4,6 +4,8 @@ import {layeredForwardPose} from '../../drf/layered-forward-route.mjs';
 import {createTwoLayerWallModel,evaluateCentre,evaluateWall} from '../../drf/wall.mjs';
 import {createSceneGeometry,normalizeInput,truePoses} from '../../drf/scenario.mjs';
 import {simulatorSettings} from '../../drf/experiment-settings.mjs';
+import {matchesPhysicalSettings} from '../../drf/paper-preset.mjs';
+import {truthCacheKey} from '../../drf/truth-cache.mjs';
 
 test('layered SLAM routes vary per seed, preserve fleet prefixes and clear both walls over 120 frames',()=>{
  for(const kind of ['upper','lower','both','straight']){
@@ -45,7 +47,7 @@ test('entrance option keeps every individual in entrance and exit bands with saf
    const {wallModel:m}=createSceneGeometry(input),model={...m,driveFromEntrance:true};
    const fleet=t=>Array.from({length:20},(_,i)=>layeredForwardPose(model,t,i,straight));
    const first=fleet(1),last=fleet(100);let old=first;
-   for(const p of first)assert.ok(p[0]>=0&&p[0]<=7);
+   for(const p of first)assert.ok(p[0]>=0&&p[0]<=(kind==='both'?10:7));
    for(const p of last)assert.ok(p[0]>=93&&p[0]<=100);
    for(let t=1.5;t<=120;t+=.5){
     const now=fleet(t);
@@ -62,9 +64,9 @@ test('entrance option keeps every individual in entrance and exit bands with saf
  }
 });
 
-test('upper corridor tracks only the three centre samples and the random course keeps its shape across walls',()=>{
+for(const routeRevision of ['independent-paths-v1','vehicle-paths-v2'])test(`upper corridor uses broad centre bends and random shapes survive wall changes (${routeRevision})`,()=>{
  const makeWall=wallSeed=>({...createTwoLayerWallModel({seed:wallSeed,L:100,wallSide:'upper',sigmaM:7,deltaM:16}),
-  driveFromEntrance:true,routeRevision:'independent-paths-v1',seed:121});
+  driveFromEntrance:true,routeRevision,seed:121});
  const reference=makeWall(121),changed=makeWall(190434);
  const sameCentre={...reference,d:changed.d};
  function relativeShapeError(route,wall){
@@ -82,4 +84,104 @@ test('upper corridor tracks only the three centre samples and the random course 
  assert.ok(relativeShapeError(false,sameCentre)<1e-10);
  assert.ok(relativeShapeError(false,changed)>.1);
  assert.ok(relativeShapeError('random',changed)<1e-10);
+});
+
+test('upper menu gives each car its own spatial bends and speed history, or a distinct straight start',()=>{
+ for(const route of [undefined,'random','straight']){
+  const priorSeeds=[];
+  for(const seed of [11,203]){
+   const settings={scene:'layered',wallSide:'upper',route,vehicles:10,snapshots:100,seed};
+   const input=simulatorSettings(settings),m=createSceneGeometry(input).wallModel;
+   const slam=simulatorSettings({...settings,rightMethod:'spline-slam'}),other=createSceneGeometry(slam).wallModel;
+   const first=truePoses(1,10,m),last=truePoses(100,10,m);
+   priorSeeds.push(first);
+   for(const t of [1,25,63,100])assert.deepEqual(truePoses(t,10,m),truePoses(t,10,other,slam.trajectory));
+   for(const [i,p] of first.entries()){
+    assert.ok(p[0]>=0 && p[0]<=7 && last[i][0]>=93 && last[i][0]<=100);
+    for(const q of first.slice(0,i))assert.ok(Math.hypot(p[0]-q[0],p[1]-q[1])>=1.2);
+   }
+   const frames=Array.from({length:100},(_,t)=>truePoses(t+1,10,m));
+   for(const [t,poses] of frames.entries())for(const [i,[x,y]] of poses.entries()){
+    if(t)assert.ok(x>frames[t-1][i][0]);
+    assert.ok(evaluateWall(m,x,1).value-y>=1);
+    for(const [qx,qy] of poses.slice(0,i))assert.ok(Math.hypot(x-qx,y-qy)>=1.2);
+    if(route==='straight')assert.equal(y,first[i][1]);
+   }
+   if(route==='straight')continue;
+   assert.notEqual(truthCacheKey(input),truthCacheKey({...input,routeRevision:'independent-paths-v1'}));
+   // Compare heights at the same world x, removing constant offsets so that
+   // displaced copies of one curve cannot pass just by traveling at different speeds.
+   const shapes=first.map((_,i)=>Array.from({length:17},(_,k)=>{
+    const x=10+5*k,j=frames.findIndex(f=>f[i][0]>=x);
+    const [a,b]=frames[j-1][i],[c,d]=frames[j][i];
+    return b+(d-b)*(x-a)/(c-a);
+   }));
+   for(const [i,shape] of shapes.entries())for(let j=0;j<i;j++){
+    const differences=shape.map((y,k)=>y-shapes[j][k]);
+    assert.ok(Math.max(...differences)-Math.min(...differences)>.5);
+    // A constant speed offset also fails. Resolve speed histories to 1 cm/frame.
+    const speedDifferences=frames.slice(1).map((f,t)=>(f[i][0]-frames[t][i][0])-(f[j][0]-frames[t][j][0]));
+    assert.ok(Math.max(...speedDifferences)-Math.min(...speedDifferences)>.01);
+   }
+  }
+  assert.notDeepEqual(priorSeeds[0],priorSeeds[1]);
+ }
+});
+
+test('corridor follows part of a broad upper-wall rise and smooths metre-scale ripples',()=>{
+ const input=simulatorSettings({scene:'layered',wallSide:'upper',seed:11});
+ const flat={...createTwoLayerWallModel({L:100,wallSide:'upper',seed:11,sigmaM:0,sigmaDGeometry:0,deltaD:1}),
+  driveFromEntrance:true,routeRevision:input.routeRevision};
+ const changeUpper=offset=>{
+  const d=flat.d[1],coefficients=d.coefficients.map((_,i)=>offset(d.origin+(d.start+i)*d.spacing,i));
+  return {...flat,d:[null,{...d,coefficients}]};
+ };
+ // Uniform cubic splines reproduce a linear wall exactly away from the
+ // clamped guide ends. Subtraction cancels the identical vehicle-specific bends.
+ const ramp=changeUpper(x=>.2*x),ripple=changeUpper((_,i)=>i%2?2:-2);
+ for(const car of [0,2,9]){
+  const at=(wall,t,route)=>layeredForwardPose(wall,t,car,route);
+  for(const route of [false,'random']){
+   const a=at(flat,32,route),b=at(flat,70,route);
+   const change=(wall,t)=>at(wall,t,route)[1]-at(flat,t,route)[1];
+   const gain=(change(ramp,70)-change(ramp,32))/(.2*(b[0]-a[0]));
+   assert.ok(Math.abs(gain-(route==='random'?0:.6))<1e-9);
+   const rippleChanges=Array.from({length:40},(_,i)=>change(ripple,31+i));
+   assert.ok(Math.max(...rippleChanges)-Math.min(...rippleChanges)<.08);
+  }
+ }
+});
+
+test('menu fleets spread their starts and mix mild and winding random tracks across seeds',()=>{
+ const firstCarKinds=new Set();
+ for(const seed of [2053990066,1,11,33,81,203])for(const config of ['upper','random','straight','lower','both']){
+  const route=['random','straight'].includes(config)?config:undefined;
+  const wallSide=route?'upper':config;
+  const input=simulatorSettings({scene:'layered',wallSide,route,seed,vehicles:10,snapshots:100,rightMethod:'spline-slam-range',
+   sigmaM:5.7,deltaM:16,sigmaDGeometry:1.95,deltaD:15});
+  const geometry=createSceneGeometry(input),m=geometry.wallModel;
+  const frames=Array.from({length:100},(_,t)=>truePoses(t+1,10,m,input.trajectory));
+  const first=frames[0];
+  for(const [i,[x,y]] of first.entries())for(const [qx,qy] of first.slice(0,i))
+   assert.ok(Math.hypot(x-qx,y-qy)>=(i<3?3:2),config+' start spacing for seed '+seed);
+  const old={...input};delete old.fleetMotionRevision;
+  assert.notEqual(truthCacheKey(input),truthCacheKey(old));
+  assert.ok(matchesPhysicalSettings(input,geometry));
+  assert.equal(matchesPhysicalSettings(input,{...geometry,wallModel:{...m,fleetMotionRevision:undefined}}),false);
+  if(route!=='random')continue;
+  for(const [t,frame] of frames.entries()){
+   assert.deepEqual(frame,truePoses(t+1,10,m));
+   for(const [i,[x,y]] of frame.entries()){
+    assert.ok(!t||x>frames[t-1][i][0]);
+    assert.ok(evaluateWall(m,x,1).value-y>=1);
+   }
+  }
+  // Use the physical peak-to-peak y excursion, independent of any class label.
+  const swings=first.map((_,i)=>{
+   const ys=frames.map(frame=>frame[i][1]);return Math.max(...ys)-Math.min(...ys);
+  });
+  assert.ok(Math.min(...swings.slice(0,2))<5 && Math.max(...swings.slice(0,2))>5);
+  firstCarKinds.add(swings[0]>5);
+ }
+ assert.equal(firstCarKinds.size,2);
 });

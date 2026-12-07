@@ -5,7 +5,7 @@
  * must additionally contain the complete requested vehicle/time prefix.
  * Validation is O(stored paths); an already validated in-memory hit is O(1).
  */
-import { matchesPhysicalSettings } from './paper-preset.mjs?v=20261207-entrance100';
+import { matchesPhysicalSettings } from './paper-preset.mjs?v=20261207-spaced-fit';
 
 export const TRUTH_CACHE_SCHEMA = 'echomap-truth/1';
 export const TRUTH_CACHE_GENERATOR = 'raw-paths-20261104-v1';
@@ -39,6 +39,7 @@ export function truthCacheKey(input) {
   if (input.driveToWallEnd) value.driveToWallEnd=true;
   if (input.driveFromEntrance) value.driveFromEntrance=true;
   if (input.routeRevision) value.routeRevision=input.routeRevision;
+  if (input.fleetMotionRevision) value.fleetMotionRevision=input.fleetMotionRevision;
   if (input.requireInitialV1Heading===true) value.initialKinematics='v1-world-heading-v1';
   return JSON.stringify(value);
 }
