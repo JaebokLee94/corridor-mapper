@@ -19,7 +19,7 @@ export const runtimeFiles = [
   'drf/layered-forward-route.mjs','drf/echo-pair-selection/models-wall100.mjs','drf/gat-100m.mjs','drf/gat-wall-consensus.mjs','drf/general-forward-route.mjs','drf/map-calibration.mjs','drf/models/wall100-calibration.mjs','drf/models/wall100-revised-upper.mjs',
   'drf/range-recovery/forward-motion.mjs',...inferenceModules('drf/upper-trained/general'),
   ...inferenceModules('drf/models').filter(p=>p.startsWith('drf/models/gat100-')),
-  'drf/upper-forward-route.mjs','drf/upper-varied-route.mjs','drf/upper-trained/index.mjs',
+  'drf/upper-forward-route.mjs','drf/upper-varied-route.mjs','drf/upper-trained/index.mjs','drf/slam-wall-continuity.mjs',
   ...['direct-config','features','motion-512-18','motion-512-29','region-512-31','receiver','runtime','selected','upper-direct','upper-wall','wall-weights'].map(f=>'drf/upper-trained/direct/'+f+'.mjs'),
   ...['base_mixture','base_regional','mixture-decode','motion-512-18','rates-512-41','rates','region-512-83','upper-direct'].map(f=>'drf/upper-trained/forward/direct/'+f+'.mjs'),
   ...['hough-decode','hough','motion','plane','receiver','regional','wall'].map(f=>'drf/upper-trained/nodirect/'+f+'.mjs'),

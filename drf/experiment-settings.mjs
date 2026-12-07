@@ -3,7 +3,7 @@ import {wall100Revision} from './map-calibration.mjs';
 import {isSpatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
 import { normalizeInput } from './scenario.mjs?v=20261207-entrance100';
 
-import { rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261207-entrance100';
+import { rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261207-short-gaps';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
 // Shared links and new UI runs use 100 m. Unversioned recorded inputs retain their original geometry.

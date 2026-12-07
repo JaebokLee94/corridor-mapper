@@ -91,7 +91,8 @@ test('Range Fit retains its physical inverse with either a contact head or a map
   table.selection[id]={common:'raw',lower:'special-gat-mirror',upper:'pooled0.5'};
   table.weights[id]={pooled:Array(12).fill(0)};
   for(const side of ['lower','upper']){
-    const input=simulatorSettings({scene:'layered',wallSide:side,vehicles:3,rightMethod:id,snapshots:4});
+    // Exercise the two base GAT paths using the controlled table above.
+    const {routeRevision,...input}=simulatorSettings({scene:'layered',wallSide:side,vehicles:3,rightMethod:id,snapshots:4});
     const engine=new EchoComparison(input,[0,100],'guarded');t.after(()=>engine.close());
     await engine.loadModel();assert.equal(engine.model.rangeFit,true);
     if(side==='lower'){

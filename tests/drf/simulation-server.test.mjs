@@ -71,7 +71,7 @@ test('local service rejects foreign origins, DNS rebinding, non-JSON and private
   assert.equal(health.schema, 'echomap-server/1');
   assert.equal(health.slamEchoOnly, true);
   assert.equal(health.slamRangeOnly, true);
-  assert.equal(health.slamAlgorithmRevision, 'cooperative-echo-20261205');
+  assert.equal(health.slamAlgorithmRevision, 'cooperative-echo-gaps-20261207');
   for(const id of ['wmp','spline-cnn-fast'])assert.ok(health.rightMethods.includes(id),`Advertised method: ${id}`);
   assert.equal(health.rightMethods.includes('spline-cnn'),false,'Retired CNN is not an active server method');
   const hostileHost = await new Promise((resolve, reject) => {

@@ -19,7 +19,7 @@ export const rightMethods={
   arc:{name:'EchoArc-CNN',curves:true,description:'Upper-arc ellipse votes and a frozen CNN. Peak probability threshold 0.70.'}
 };
 
-export const slamAlgorithmRevision='cooperative-echo-20261205';
+export const slamAlgorithmRevision='cooperative-echo-gaps-20261207';
 export const upperTrainedRevision='upper-varied-20261207';
 export const generalForwardRevision='entrance-forward-20261207';
 export const upperForwardRevision='upper-forward-20261207';

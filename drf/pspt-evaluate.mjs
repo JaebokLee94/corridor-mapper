@@ -199,7 +199,9 @@ export function createPSPTEvaluator(scenario, grid) {
       surfacePrecision,recall,f1,missing:uncovered.length,observedFraction:fraction(observed.length,gt.length),
       precision:null,offwall:null,p95:null,medianError:null,holdRate:null,firstSupportPrecision:null,
       firstSupportCount:null,firstSupportErrors:null,supportedCount:null,pendingCount:null,rejectedCount:null,
-      interpolation:{rawMap}, metricDefinition:'Fitted curve within the wall x-interval; 0.4 m map tolerance. No candidate decisions or gap interpolation.'};
+      interpolation:{rawMap}, metricDefinition:frame.interpolatedCurves?.length
+        ? 'Reported SLAM wall including short interpolated spans within the wall x-interval, with 0.4 m map tolerance.'
+        : 'Fitted curve within the wall x-interval; 0.4 m map tolerance. No candidate decisions or gap interpolation.'};
     return { t: frame.t, diagnostics, method: frame.method ?? 'guarded45', proxy: centers.map(p => [p.x, p.y]), observed: observed.map(p => [p.x, p.y]),
       medianError: percentile(distances, .5), p95: percentile(distances, .95), offwall: precision == null ? null : 1 - precision,
       precision, surfacePrecision, recall, f1, interpolation,

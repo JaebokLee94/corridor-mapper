@@ -1,11 +1,11 @@
 import {receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
 import {ReportRefinement} from './range-recovery/report-refinement.mjs?v=20261205-v1-heading';
-import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261207-general-wall100';
+import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261207-short-gaps';
 import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?v=20261204-survey-remap';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261204-derived';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
-import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-entrance100';
-import { createUpperTrained } from './upper-trained/index.mjs?v=20261207-entrance100';
+import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-short-gaps';
+import { createUpperTrained } from './upper-trained/index.mjs?v=20261207-short-gaps';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261207-general-wall100';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -138,7 +138,8 @@ export function echoProtocol(input={}) {
         ...(!wallMode && (input.driveFromEntrance || input.exitPriorFrame===100)?{exitPriorFrame:100}:{}),
         poseUpdate:wallMode?'trained causal range estimator with positive forward increments':'causal range proposal with fitted forward speed and a constrained relative displacement',
         wallReadout:independent?(direct?'physical EchoSpline fitted to measured reflections on estimated poses':'shared learned wall profile fitted to measured range evidence'):wallMode?'development-selected wall readout on estimated poses':'local tangent and EchoSpline on the reported world positions',
-        ...(wallMode?{wallMode,trainedFleets:[3,10],trainingSnapshots:100}:{}),
+        ...(wallMode?{wallMode,trainedFleets:[3,10],trainingSnapshots:100,
+          wallInterpolation:'short linear spans within a single wall, gated by support and endpoint tangents',maxWallGapM:5}:{}),
         ...(direct?{knownStartVehicle:1,incompleteInitialRanges:'unregistered vehicles remain in a relative frame'}:{})
       }};
   }

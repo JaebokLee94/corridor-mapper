@@ -1,3 +1,4 @@
+import {slamWallReadout} from '../slam-wall-continuity.mjs';
 import {receiverWire} from '../slam-measurements.mjs';
 
 const point = p => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
@@ -33,6 +34,8 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
   // A micrometre floor keeps the direct-range projection well-defined for an exact range.
   const curveMethod = direct ? 'spline-slam-range' : 'spline-slam';
   const estimator = await module.createRecovery({vehicles, mode:curveMethod, wallMode, sigmaD:Math.max(1e-6,sigmaD), finalT});
+  // Archived and mixed-hypothesis readouts do not declare a single source per side.
+  const readWall = wallMode ? slamWallReadout(wallMode) : null;
   let lastT = 0, anchor, starts, lastCurves;
   return {step(input) {
     const t = input.t;
@@ -59,7 +62,8 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
       starts = wire.slamKnownStarts;
       anchor = direct ? wire.slamAnchorStart : starts[0];
     }
-    const raw = estimator.step(wire);
+    const estimate = estimator.step(wire);
+    const raw = readWall?.(estimate) ?? estimate;
     const mapUpdated = raw.curves !== lastCurves && (t > 1 || raw.curves.length > 0);
     lastCurves = raw.curves;
     lastT = t;
