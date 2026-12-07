@@ -20,16 +20,11 @@ test('DRF DOM contract and readable stylesheet', () => {
   assert.ok(!historySelect.includes('value="all"'),'The compact dashboard renders one metric at a time');
   for (const name of 'scene vehicles snapshots sigmaP sigmaD roughness lambda0 cellStep resolution specular grid band perimeter seed'.split(' ')) assert.ok(html.includes(`name="${name}"`),name);
   assert.ok(!html.includes('장면'));
-  const geometryNote=html.match(/<p[^>]*class="note geometry-note"[^>]*>[\s\S]*?<\/p>/)?.[0] ?? '';
-  assert.match(geometryNote,/Independent walls · <span data-tex=\"\\Delta y\\ge 6\\,\\mathrm\{m\}\">Δy ≥6 m<\/span>/,'The compact note retains wall independence and the LaTeX minimum gap');
-  assert.match(geometryNote,/title="Both walls have independent shapes and a minimum vertical gap of 6 m\."/,'The tooltip defines the vertical gap in full');
+  assert.match(html,/100 m upper wall/);
+  assert.match(html,/Vehicles follow gentle curves from left to right/);
   assert.match(html,/input name="scene" type="hidden" value="paper-upper"/);
-  assert.doesNotMatch(html,/<select[^>]*name="scene"/);
-  const selector=html.match(/<select id="wallConfiguration"[^>]*>([\s\S]*?)<\/select>/)[1];
-  assert.deepEqual([...selector.matchAll(/<option value="([^"]+)"[^>]*>([^<]+)/g)].map(m=>[m[1],m[2]]),[
-    ['upper','Upper wall · corridor-following route'],['upper-straight','Upper wall · straight route'],
-    ['paper-upper','Upper wall · 100 m reference'],['both','Both walls'],['lower','Lower only']]);
-  assert.match(selector,/<option value="paper-upper" selected>/);
+  assert.match(html,/input name="wallSide" type="hidden" value="upper"/);
+  assert.doesNotMatch(html,/<select[^>]*(?:wallConfiguration|name="(?:scene|trajectory)")/);
   assert.match(html,/name="snapshots"[^>]*max="120"[^>]*value="100"/);
   for (const path of ['../../drf/style.css','../../surf/style.css']) {
     const css=readFileSync(new URL(path,import.meta.url),'utf8');

@@ -1,6 +1,6 @@
 import {measureSlamWire,receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
-import { experimentSettings } from './experiment-settings.mjs?v=20261207-forward-only';
-import { preparePublicScenario } from './public-measure.mjs?v=20261207-upper-forward';
+import { experimentSettings } from './experiment-settings.mjs?v=20261207-upper100';
+import { preparePublicScenario } from './public-measure.mjs?v=20261207-upper100';
 import { workerMethod } from './method-client.mjs?v=20261207-upper-forward';
 import { createGrid } from './field.mjs?v=20261119-cnn-stride4';
 import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261204-echo-only-joint';

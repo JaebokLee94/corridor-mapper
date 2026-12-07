@@ -1,14 +1,20 @@
 import {isSpatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { normalizeInput } from './scenario.mjs?v=20261207-upper-forward';
+import { normalizeInput } from './scenario.mjs?v=20261207-upper100';
 
 import { rightMethods, canonicalRightMethod, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-upper-forward';
 import { computationDevice } from './compute-device.mjs?v=20261204-echo-only-joint';
 
-// A SLAM comparison changes the physical trajectory used by both estimators.
+// All new interactive comparisons use the same wall and physical route, including old shared links.
+export function simulatorSettings(raw={}) {
+  const trajectory=Number(raw.snapshots)>100 ? 'slam-upper-forward-120' : 'slam-upper-forward';
+  return experimentSettings({...raw,scene:'paper-upper',wallSide:'upper',route:undefined,trajectory});
+}
+
 export function experimentSettings(raw={}) {
   const method=canonicalRightMethod(raw.rightMethod);
   // New runs use forward motion, including links to the retired bidirectional experiment.
-  const input=normalizeInput({...raw,rightMethod:method,trajectory:undefined});
+  const forward=raw.trajectory==='slam-upper-forward' || raw.trajectory==='slam-upper-forward-120';
+  const input=normalizeInput({...raw,rightMethod:method,trajectory:forward ? raw.trajectory : undefined});
   const trajectory=raw.trajectory==='slam-upper-varied' ? 'slam-upper-forward' : (raw.trajectory??'slam-upper-forward');
   if(usesUpperTrainedSlam({...input,rightMethod:method,trajectory})) input.trajectory=trajectory;
   const spacing=Number(raw.echoKnotM??2), support=raw.echoSupportM==null || raw.echoSupportM===''?null:Number(raw.echoSupportM);
