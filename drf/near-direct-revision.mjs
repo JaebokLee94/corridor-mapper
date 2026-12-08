@@ -1,2 +1,2 @@
 // Inference changes do not invalidate precomputed physical measurements.
-export const nearDirectRevision = 'upper-direct-lanes-20261208';
+export const nearDirectRevision = 'upper-direct-temporal-20261208';

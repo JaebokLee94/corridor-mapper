@@ -22,7 +22,7 @@ import prior from './entrance-prior.mjs';
 import {DirectPoseCorrection} from './direct-correction.mjs';
 import {StraightLanes} from './straight-lanes.mjs';
 
-export function createRecovery({vehicles,mode,wallMode,finalT=100,directRefit=false}){
+export function createRecovery({vehicles,mode,wallMode,finalT=100,directRefit=false,randomTenCorrection=null}){
  if(mode!=='spline-slam-range'||![3,10].includes(vehicles)||!['upper','random','straight'].includes(wallMode)){
   throw new RangeError('Spaced Direct requires a supported upper-wall fleet.');
  }
@@ -73,7 +73,8 @@ export function createRecovery({vehicles,mode,wallMode,finalT=100,directRefit=fa
   if(t===1)estimatedPoses[0]=anchor.slice();
   previous=estimatedPoses;
   heard||=wire.configs.some(row=>row.paths.some(z=>z.dHat>0));
-  const reported=correction?correction.step(wire,estimatedPoses):estimatedPoses;
+  const refitted=correction?correction.step(wire,estimatedPoses):estimatedPoses;
+  const reported=randomTenCorrection?randomTenCorrection.step(wire,refitted):refitted;
   const lanePoses=lanes?lanes.step(wire,reported):reported;
   const wallPoses=vehicles===10?lanePoses:reported;
   // Three ranges give a sparse wall projection. Keep the native mapping foci

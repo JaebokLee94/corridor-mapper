@@ -83,3 +83,23 @@ test('straight-lane range fit preserves a known translating formation and ignore
  }
  assert.equal(lanes.step({t:9,slamDirectRanges:[]},ref),ref);
 });
+
+test('random ten-vehicle Direct uses one survey and stays forward through a lost link', async()=>{
+ const {createUpperTrained}=await import('../../drf/upper-trained/index.mjs');
+ const setup={vehicles:10,wallMode:'random',direct:true,directRefit:true,general:true,spaced:true,finalT:12};
+ const normal=await createUpperTrained(setup),extra=await createUpperTrained(setup);
+ let previous;
+ for(let t=1;t<=setup.finalT;t++){
+  const wire=packet(t,10,(i,j)=>t!==7 || i!==0 || j!==1);
+  for(const pair of wire.configs)pair.paths=[{dHat:30+.3*t+pair.i+pair.j}];
+  const actual=normal.step(wire);
+  const unrelated={...wire,slamKnownStarts:Array.from({length:10},()=>[-1000,800]),speed:900,
+   configs:wire.configs.map(row=>({...row,pHat_i:[999,999],pHat_j:[-999,-999]}))};
+  if(t===1)unrelated.slamAnchorHeadingRad=2;
+  assert.deepEqual(actual,extra.step(unrelated));
+  assert(actual.estimatedPoses.every(p=>p?.every(Number.isFinite)));
+  if(previous)assert(actual.estimatedPoses.every((p,i)=>p[0]>=previous[i][0]));
+  else assert.deepEqual(actual.estimatedPoses[0],anchor);
+  previous=actual.estimatedPoses;
+ }
+});
