@@ -3,22 +3,23 @@ import assert from 'node:assert/strict';
 import {EchoComparison,echoProtocol} from '../../drf/echo-comparison.mjs';
 import {simulatorSettings,experimentSettings} from '../../drf/experiment-settings.mjs';
 import {fleetMotionRevision,closeFleetMotionRevision} from '../../drf/paper-preset.mjs';
-import {upperEstimatorRevision,previousUpperEstimatorRevision,upperRouteRevision} from '../../drf/upper-route-revision.mjs';
+import {nearDirectRevision,upperEstimatorRevision,previousUpperEstimatorRevision,upperRouteRevision} from '../../drf/upper-route-revision.mjs';
 
 test('new upper curved runs and their isolated worker use the same refitted model; older recordings retain their receiver',()=>{
   for(const rightMethod of ['spline-slam','spline-slam-range']) {
     const options={scene:'layered',wallSide:'upper',route:'random',vehicles:3,snapshots:100,rightMethod};
     const live=simulatorSettings(options);
+    const current=rightMethod==='spline-slam-range'?nearDirectRevision:upperEstimatorRevision;
     const model=input=>echoProtocol(input).guarded;
     const worker={rightMethod,vehicles:3,snapshots:100,slamForwardOnly:true,
       layeredSlamMode:'random',slamRouteModel:upperRouteRevision,fleetMotionRevision};
     assert.equal(live.fleetMotionRevision,closeFleetMotionRevision);
-    assert.equal(model(live).revision,upperEstimatorRevision);
-    assert.equal(model({...worker,fleetMotionRevision:closeFleetMotionRevision}).revision,upperEstimatorRevision);
+    assert.equal(model(live).revision,current);
+    assert.equal(model({...worker,fleetMotionRevision:closeFleetMotionRevision}).revision,current);
     assert.equal(model(worker).revision,upperEstimatorRevision);
     assert.equal(model({...live,fleetMotionRevision:undefined}).revision,previousUpperEstimatorRevision);
     const straight=simulatorSettings({...options,route:'straight'});
-    assert.equal(model(straight).revision,upperEstimatorRevision);
+    assert.equal(model(straight).revision,current);
     assert.equal(model({...worker,layeredSlamMode:'straight',slamRouteModel:undefined}).revision,upperEstimatorRevision);
     assert.notEqual(model({...straight,fleetMotionRevision:undefined}).revision,upperEstimatorRevision);
     assert.equal(model(live).parameters.knownInitialHeading,false);
@@ -37,7 +38,7 @@ test('all spaced simulator configurations can load their full inference module g
         const input=simulatorSettings({scene:'layered',wallSide:'upper',route,vehicles,snapshots:2,rightMethod});
         const engine=new EchoComparison(input,[0,100],'guarded');
         try {
-          assert.equal(engine.protocol.guarded.revision,upperEstimatorRevision);
+          assert.equal(engine.protocol.guarded.revision,rightMethod==='spline-slam-range'?nearDirectRevision:upperEstimatorRevision);
           await engine.loadModel({useGpu:false});
           assert.equal(typeof engine.slam.step,'function');
         } finally {engine.close();}

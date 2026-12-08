@@ -1,5 +1,5 @@
 // Upper-wall Direct estimator for the spaced 100 m fleet. All three routes
-// use the same weights and equations. Only the V1 initial position is surveyed.
+// use only the V1 initial position. Near-wall runs also refine the measured graph.
 // Per-frame inputs are pair-indexed direct/echo ranges in metres. Output is
 // N x 2 positions and prefix-only wall polylines; vehicle x increases strictly.
 import {canRegister,fillMissingLinks} from '../layered/link-geometry.mjs';
@@ -19,12 +19,15 @@ import rankWeights from './joint-weights.mjs';
 import rayWeights from './ray-weights.mjs';
 import gateWeights from './gate-weights.mjs';
 import prior from './entrance-prior.mjs';
+import {DirectPoseCorrection} from './direct-correction.mjs';
 
-export function createRecovery({vehicles,mode,wallMode,finalT=100}){
+export function createRecovery({vehicles,mode,wallMode,finalT=100,directRefit=false}){
  if(mode!=='spline-slam-range'||![3,10].includes(vehicles)||!['upper','random','straight'].includes(wallMode)){
   throw new RangeError('Spaced Direct requires a supported upper-wall fleet.');
  }
- const physics=new PhysicalMap(EchoSpline,'upper'),rays=new RayReadout(rayWeights,vehicles);
+ const correction=directRefit?new DirectPoseCorrection(vehicles,wallMode):null;
+ const physicalOnly=directRefit&&wallMode==='straight';
+ const physics=new PhysicalMap(EchoSpline,'upper'),rays=physicalOnly?null:new RayReadout(rayWeights,vehicles);
  const gate=new MotionGate(gateWeights),profile=new GraphProfile();
  let base,linked,orientation,rank,anchor,measured,previous,curves=[],heard=false,t=0;
  return {step(wire){
@@ -68,10 +71,11 @@ export function createRecovery({vehicles,mode,wallMode,finalT=100}){
   if(t===1)estimatedPoses[0]=anchor.slice();
   previous=estimatedPoses;
   heard||=wire.configs.some(row=>row.paths.some(z=>z.dHat>0));
-  physics.observe(estimatedPoses,wire);rays.observe(estimatedPoses,features);
+  const reported=correction?correction.step(wire,estimatedPoses):estimatedPoses;
+  physics.observe(reported,wire);rays?.observe(reported,features);
   if(heard&&(t===1||t===5||t===finalT||(t>5&&(t-5)%8===0))){
-   curves=fuseWall(physics.curves(),rays.curves(),probability<.5?1:.5);
+   curves=physicalOnly?physics.curves():fuseWall(physics.curves(),rays.curves(),probability<.5?1:.5);
   }
-  return {estimatedPoses,curves};
+  return {estimatedPoses:reported,curves};
  }};
 }

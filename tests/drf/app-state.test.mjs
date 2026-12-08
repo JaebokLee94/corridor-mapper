@@ -1,4 +1,5 @@
-import {upperEstimatorRevision,upperRouteRevision} from '../../drf/upper-route-revision.mjs';
+import {closeFleetMotionRevision} from '../../drf/paper-preset.mjs';
+import {nearDirectRevision,upperEstimatorRevision,upperRouteRevision} from '../../drf/upper-route-revision.mjs';
 import { slamMapFrame, slamMapBounds } from '../../drf/slam-map.mjs';
 import {spatialInitializer} from '../../drf/echospline-spatial.mjs';
 import { echoProtocol } from '../../drf/echo-comparison.mjs';
@@ -85,7 +86,7 @@ test('bare visits select every bank seed uniformly while explicit seeds and relo
 
 test('new SLAM runs require the matching solver revision and the selected sensors',()=>{
   const state={server:{independentMethods:true,rightMethods:['spline-slam','spline-slam-range','wmp']}};
-  const context=vm.createContext({state,upperEstimatorRevision,upperRouteRevision,generalForwardRevision,slamAlgorithmRevision,usesUpperTrainedSlam,upperSlamRevision,upperForwardRevision,upperTrainedRevision});
+  const context=vm.createContext({state,nearDirectRevision,closeFleetMotionRevision,upperEstimatorRevision,upperRouteRevision,generalForwardRevision,slamAlgorithmRevision,usesUpperTrainedSlam,upperSlamRevision,upperForwardRevision,upperTrainedRevision});
   vm.runInContext(section('function supportsServerRun','function renderExportControls'),context);
   const can=rightMethod=>context.supportsServerRun({rightMethod});
   assert.equal(can('wmp'),true);
@@ -110,6 +111,10 @@ test('new SLAM runs require the matching solver revision and the selected sensor
   assert.equal(context.supportsServerRun(near),false);
   state.server.fleetMotionRevisions=[spaced.fleetMotionRevision,near.fleetMotionRevision];
   assert.equal(context.supportsServerRun(near),true);
+  const nearDirect={...near,rightMethod:'spline-slam-range'};
+  assert.equal(context.supportsServerRun(nearDirect),false);
+  state.server.nearDirectRevision=nearDirectRevision;
+  assert.equal(context.supportsServerRun(nearDirect),true);
   assert.equal(can('spline-slam'),true);
   assert.equal(can('spline-slam-range'),true);
   const upper={rightMethod:'spline-slam',scene:'paper-upper',trajectory:'slam-upper-varied',vehicles:3,snapshots:100};

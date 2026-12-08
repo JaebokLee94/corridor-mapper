@@ -12,7 +12,7 @@ function packet(t,n,present=()=>true){
  }
  return {t,configs,slamDirectRanges,...(t===1?{slamAnchorStart:anchor.slice()}:{})};
 }
-const receiver=(wallMode,n)=>createRecovery({mode:'spline-slam-range',wallMode,vehicles:n,finalT:5});
+const receiver=(wallMode,n,directRefit=false)=>createRecovery({directRefit,mode:'spline-slam-range',wallMode,vehicles:n,finalT:5});
 
 test('registration waits for a constrained direct-range graph and preserves forward motion after link loss',()=>{
  for(const route of ['upper','random','straight']){
@@ -38,11 +38,34 @@ test('partial ten-vehicle registration uses only ranges and the surveyed V1 star
  const next=packet(2,10);assert.deepEqual(a.step(next),b.step(next));
 });
 
-test('identical observations have identical estimates in all upper route selectors',()=>{
+test('archived spaced fleet uses the same receiver in all upper route selectors',()=>{
  const estimators=['upper','random','straight'].map(route=>receiver(route,3));
  for(let t=1;t<=5;t++){
   const w=packet(t,3);
   for(const pair of w.configs)pair.paths=[{dHat:23+t/2+pair.i+pair.j}];
   const a=estimators.map(m=>m.step(w));assert.deepEqual(a[0],a[1]);assert.deepEqual(a[0],a[2]);
+ }
+});
+
+
+test('near-wall Direct constrains V1 and falls back to the native measured graph when a link is missing',()=>{
+ for(const route of ['upper','random','straight']){
+  const m=receiver(route,3,true), masked=receiver(route,3,true);
+  let last;
+  for(let t=1;t<=5;t++){
+   const w=packet(t,3,(i,j)=>t!==3 || j!==2);
+   if(t===4)delete w.slamDirectRanges;
+   const poses=m.step(w).estimatedPoses;
+   const poison={...w,slamKnownStarts:Array(3).fill([-999,999]),slamAnchorHeadingRad:3};
+   assert.deepEqual(poses,masked.step(poison).estimatedPoses);
+   if(route==='straight' && t<=2)assert.equal(poses[0][1],anchor[1]);
+   if(t===1)assert.deepEqual(poses[0],anchor);
+   else assert(poses.every((p,i)=>p[0]>last[i][0]));
+   assert(poses.every(p=>p.every(Number.isFinite)));
+   last=poses;
+  }
+  const late=receiver(route,3,true);
+  assert.deepEqual(late.step(packet(1,3,()=>false)).estimatedPoses,[anchor,null,null]);
+  assert(late.step(packet(2,3)).estimatedPoses.every(p=>p.every(Number.isFinite)));
  }
 });
