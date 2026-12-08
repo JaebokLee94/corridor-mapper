@@ -42,6 +42,8 @@ test('all spaced simulator configurations can load their full inference module g
           assert.equal(engine.protocol.guarded.revision,rightMethod==='spline-slam-range'?nearDirectRevision:upperEstimatorRevision);
           await engine.loadModel({useGpu:false});
           assert.equal(typeof engine.slam.step,'function');
+          const temporal=engine.protocol.guarded.parameters.poseUpdate.includes('temporal convolution');
+          assert.equal(temporal,rightMethod==='spline-slam-range' && route==='random' && vehicles===10);
         } finally {engine.close();}
       }
     }

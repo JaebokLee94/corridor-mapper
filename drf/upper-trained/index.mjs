@@ -22,12 +22,12 @@ function validatePairs(rows, vehicles, direct) {
 
 // Surveyed starts and current bistatic ranges (m) -> world poses [vehicles,2]
 // and supported wall polylines. No post-start world poses enter this receiver.
-export async function createUpperTrained({vehicles, direct, forward = false, general = false, independent = false, refitted = false, spaced = false, directRefit = false, wallMode = null, sigmaD = .4, finalT = 100}) {
+export async function createUpperTrained({vehicles, direct, forward = false, general = false, independent = false, refitted = false, spaced = false, directRefit = false, randomTenRefit = true, wallMode = null, sigmaD = .4, finalT = 100}) {
   if (vehicles !== 3 && vehicles !== 10) throw new RangeError('Upper-wall training supports 3 or 10 vehicles.');
   if (!Number.isInteger(finalT) || finalT < 1 || finalT > 100) throw new RangeError('Upper-wall training supports 1–100 snapshots.');
   if (!Number.isFinite(sigmaD) || sigmaD < 0) throw new RangeError('Invalid range standard deviation.');
   const module = spaced
-    ? (direct ? await import('./general/spaced-direct/receiver.mjs?v=20261208-lane-fit') : await import('./general/spaced-echo/receiver.mjs'))
+    ? (direct ? await import('./general/spaced-direct/receiver.mjs?v=20261208-random-ten-direct') : await import('./general/spaced-echo/receiver.mjs'))
     : refitted && (wallMode==='upper' || wallMode==='random')
     ? (direct ? await import('./general/upper-v3-direct/receiver.mjs') : await import('./general/upper-v3-echo/receiver.mjs'))
     : independent && (wallMode==='upper' || wallMode==='random') ? await import('./general/independent/receiver.mjs') : wallMode ? await import('./general/layered/receiver.mjs') : general
@@ -37,7 +37,12 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
     : (direct ? await import('./direct/upper-direct.mjs') : await import('./nodirect/receiver.mjs'));
   // A micrometre floor keeps the direct-range projection well-defined for an exact range.
   const curveMethod = direct ? 'spline-slam-range' : 'spline-slam';
-  const estimator = await module.createRecovery({vehicles, mode:curveMethod, wallMode, directRefit, sigmaD:Math.max(1e-6,sigmaD), finalT});
+  // Only this calibrated route consumes the distilled weights. Other receivers
+  // keep their original loading cost and synchronous createRecovery factory.
+  const randomTenCorrection = spaced && direct && directRefit && randomTenRefit && wallMode === 'random' && vehicles === 10
+    ? (await import('./general/spaced-direct/student-receiver.mjs')).createRandomTenCorrection()
+    : null;
+  const estimator = await module.createRecovery({vehicles, mode:curveMethod, wallMode, directRefit, randomTenCorrection, sigmaD:Math.max(1e-6,sigmaD), finalT});
   // Archived and mixed-hypothesis readouts do not declare a single source per side.
   const readWall = wallMode ? slamWallReadout(wallMode) : null;
   let lastT = 0, anchor, starts, lastCurves;
