@@ -1,0 +1,2 @@
+export const selection={"direct:upper:3":"native","direct:upper:10":"bundleMulti-1","direct:straight:3":"offset-0.6","direct:straight:10":"bundleMulti-1","direct:random:3":"fieldPeak-0.6","direct:random:10":"native","echo:upper:3":"native","echo:upper:10":"native","echo:straight:3":"transport-0.25","echo:straight:10":"native","echo:random:3":"native","echo:random:10":"offset-0.6"};
+export const shifts={};

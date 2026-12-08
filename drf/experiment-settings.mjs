@@ -1,9 +1,10 @@
-import {nearEchoRevision, supportsNearEcho, independentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261208-independent-motion';
+import {upperMapRevision} from './upper-map-revision.mjs?v=20261208-upper-map-speed';
+import {nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261208-upper-map-speed';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
-import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision} from './paper-preset.mjs?v=20261208-independent-motion';
+import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision} from './paper-preset.mjs?v=20261208-upper-map-speed';
 import {wall100Revision} from './map-calibration.mjs?v=20261207-spaced-fit';
 import {isSpatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { normalizeInput } from './scenario.mjs?v=20261208-independent-motion';
+import { normalizeInput } from './scenario.mjs?v=20261208-upper-map-speed';
 
 import { rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261207-short-gaps';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
@@ -16,7 +17,7 @@ export function simulatorSettings(raw={}) {
   const layered=(raw.scene??'layered')==='layered';
   const independent=layered && raw.wallSide==='upper' && raw.route!=='straight';
   const fleetRevision=raw.wallSide==='upper'?closeFleetMotionRevision:fleetMotionRevision;
-  return experimentSettings({...raw,independentPoseRevision,echoPoseRevision:nearEchoRevision,fleetMotionRevision:layered?fleetRevision:undefined,routeRevision:independent?upperRouteRevision:undefined,wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true,mapCalibration:wall100Revision,
+  return experimentSettings({...raw,upperMapRevision,independentPoseRevision,echoPoseRevision:nearEchoRevision,fleetMotionRevision:layered?fleetRevision:undefined,routeRevision:independent?upperRouteRevision:undefined,wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true,mapCalibration:wall100Revision,
     ...(isSplineSlam(canonicalRightMethod(raw.rightMethod))?{slamForwardOnly:true,slamInitialHeading:false,requireInitialV1Heading:false}:{})});
 }
 
@@ -71,7 +72,8 @@ export function experimentSettings(raw={}) {
   if(!Object.hasOwn(rightMethods,method))throw new RangeError('Unknown right-hand comparison method');
   if(!forward && method==='spline-slam-range' && (upper || raw.slamInitialHeading===true))input.slamInitialHeading=true;
   if(method!=='wmp')input.rightMethod=method;
-  if(raw.independentPoseRevision===independentPoseRevision && supportsIndependentPose(input,layeredSlamMode(input)))input.independentPoseRevision=independentPoseRevision;
+  if(raw.upperMapRevision===upperMapRevision && input.mapCalibration===wall100Revision && input.scene==='layered' && input.wallSide==='upper' && input.sigmaP===0 && input.sigmaD===.4 && input.specular && (input.lambda0===0 || input.roughness===0) && input.fleetMotionRevision===closeFleetMotionRevision && (input.route==='straight' || input.routeRevision===upperRouteRevision))input.upperMapRevision=upperMapRevision;
+  if(usesIndependentPoseRevision(raw.independentPoseRevision) && supportsIndependentPose(input,layeredSlamMode(input)))input.independentPoseRevision=raw.independentPoseRevision;
   if(raw.echoPoseRevision===nearEchoRevision && supportsNearEcho(input,layeredSlamMode(input)))input.echoPoseRevision=nearEchoRevision;
   return input;
 }

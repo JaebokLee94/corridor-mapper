@@ -4,7 +4,7 @@ import {canRegister} from './link-geometry.mjs';
 import {LayeredVehicle,observations} from './vehicle.mjs';
 import {NormalMap} from './normal-map.mjs';
 import {PhysicalMap} from './physical.mjs';
-import {EchoSpline} from '../../../echospline.mjs';
+import {EchoSpline} from '../../../echospline.mjs?v=20261208-upper-map-speed';
 import {LayeredMap} from './map.mjs';
 import {HoughWall} from '../nodirect/wall.mjs';
 import {RoadBank,MetricSpeed} from './roadbank.mjs';

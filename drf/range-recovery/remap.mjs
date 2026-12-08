@@ -1,5 +1,5 @@
-import {EchoSpline} from '../echospline.mjs?v=20261204-derived';
-import {localReflectors} from '../slam-echo-only.mjs?v=20261204-survey-remap';
+import {EchoSpline} from '../echospline.mjs?v=20261208-upper-map-speed';
+import {localReflectors} from '../slam-echo-only.mjs?v=20261208-upper-map-speed';
 import {EchoTangentMap,completeTangentMap} from '../echo-tangent-map.mjs';
 import {PairedAssociationMap} from '../paired-association-map.mjs';
 

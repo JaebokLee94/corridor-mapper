@@ -22,15 +22,15 @@ function validatePairs(rows, vehicles, direct) {
 
 // Surveyed starts and current bistatic ranges (m) -> world poses [vehicles,2]
 // and supported wall polylines. No post-start world poses enter this receiver.
-export async function createUpperTrained({vehicles, direct, forward = false, general = false, independent = false, refitted = false, spaced = false, directRefit = false, randomTenRefit = true, closeFleet = false, independentMotionFit = false, wallMode = null, sigmaD = .4, finalT = 100}) {
+export async function createUpperTrained({vehicles, direct, forward = false, general = false, independent = false, refitted = false, spaced = false, directRefit = false, randomTenRefit = true, closeFleet = false, independentMotionFit = false, temporalRangeFit = false, wallMode = null, sigmaD = .4, finalT = 100}) {
   if (vehicles !== 3 && vehicles !== 10) throw new RangeError('Upper-wall training supports 3 or 10 vehicles.');
   if (!Number.isInteger(finalT) || finalT < 1 || finalT > 100) throw new RangeError('Upper-wall training supports 1–100 snapshots.');
   if (!Number.isFinite(sigmaD) || sigmaD < 0) throw new RangeError('Invalid range standard deviation.');
   const module = spaced
-    ? (direct ? await import('./general/spaced-direct/receiver.mjs?v=20261208-independent-motion') : await import('./general/spaced-echo/receiver.mjs?v=20261208-lateral-ten'))
+    ? (direct ? await import('./general/spaced-direct/receiver.mjs?v=20261208-upper-map-speed') : await import('./general/spaced-echo/receiver.mjs?v=20261208-upper-map-speed'))
     : refitted && (wallMode==='upper' || wallMode==='random')
-    ? (direct ? await import('./general/upper-v3-direct/receiver.mjs') : await import('./general/upper-v3-echo/receiver.mjs'))
-    : independent && (wallMode==='upper' || wallMode==='random') ? await import('./general/independent/receiver.mjs') : wallMode ? await import('./general/layered/receiver.mjs') : general
+    ? (direct ? await import('./general/upper-v3-direct/receiver.mjs?v=20261208-upper-map-speed') : await import('./general/upper-v3-echo/receiver.mjs?v=20261208-upper-map-speed'))
+    : independent && (wallMode==='upper' || wallMode==='random') ? await import('./general/independent/receiver.mjs?v=20261208-upper-map-speed') : wallMode ? await import('./general/layered/receiver.mjs?v=20261208-upper-map-speed') : general
     ? await import('./general/ensemble/receiver.mjs')
     : forward
     ? (direct ? await import('./forward/direct/upper-direct.mjs') : await import('./forward/nodirect/receiver.mjs'))
@@ -49,16 +49,34 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
         mode:curveMethod, wallMode, vehicles, closeFleetMotionRevision:closeFleet
       })
     : null;
-  const independentObserver = independentMotionFit && direct
-    ? await (await import('./general/spaced-direct/independent/index.mjs?v=20261208-independent-motion')).createIndependentDirect(vehicles, wallMode)
+  let independentObserver = independentMotionFit && direct
+    ? await (await import('./general/spaced-direct/independent/index.mjs?v=20261208-upper-map-speed')).createIndependentDirect(vehicles, wallMode)
     : null;
-  let estimator = await module.createRecovery({vehicles, mode:curveMethod, wallMode, directRefit, randomTenCorrection, lateralCorrection, independentObserver, sigmaD:Math.max(1e-6,sigmaD), finalT});
+  if (temporalRangeFit && independentObserver) {
+    const {createDirectRefinement} = await import('./general/temporal-direct/index.mjs?v=20261208-upper-map-speed');
+    const survey = independentObserver, pose = createDirectRefinement({vehicles,route:wallMode});
+    independentObserver = {
+      step(wire,base) {
+        const registered = survey.step(wire,base);
+        return registered && pose ? pose.step(wire,registered) : registered;
+      },
+      map: survey.map
+    };
+  }
+  let estimator = await module.createRecovery({buildWall:!temporalRangeFit || direct, vehicles, mode:curveMethod, wallMode, directRefit, randomTenCorrection, lateralCorrection, independentObserver, sigmaD:Math.max(1e-6,sigmaD), finalT});
   if (independentMotionFit && !direct) {
-    const {refineIndependentEcho} = await import('./general/independent-echo/receiver.mjs?v=20261208-independent-motion');
-    estimator = refineIndependentEcho(estimator, {vehicles, wallMode, finalT});
+    const {refineIndependentEcho} = await import('./general/independent-echo/receiver.mjs?v=20261208-upper-map-speed');
+    estimator = refineIndependentEcho(estimator, {vehicles, wallMode, finalT, buildWall:!temporalRangeFit});
+    if (temporalRangeFit) {
+      const {refinePairEcho} = await import('./general/pair-echo/receiver.mjs?v=20261208-upper-map-speed');
+      estimator = await refinePairEcho(estimator, {vehicles, wallMode, finalT});
+    }
   }
   // Archived and mixed-hypothesis readouts do not declare a single source per side.
   const readWall = wallMode ? slamWallReadout(wallMode) : null;
+  const temporalWall = temporalRangeFit
+    ? await (await import('./general/temporal-wall/index.mjs?v=20261208-upper-map-speed')).createTemporalWall({vehicles,wallMode,direct})
+    : null;
   let lastT = 0, anchor, starts, lastCurves;
   return {step(input) {
     const t = input.t;
@@ -86,7 +104,8 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
       anchor = direct ? wire.slamAnchorStart : starts[0];
     }
     const estimate = estimator.step(wire);
-    const raw = readWall?.(estimate) ?? estimate;
+    const continuous = readWall?.(estimate) ?? estimate;
+    const raw = temporalWall?.step(wire,continuous) ?? continuous;
     const mapUpdated = raw.curves !== lastCurves && (t > 1 || raw.curves.length > 0);
     lastCurves = raw.curves;
     lastT = t;

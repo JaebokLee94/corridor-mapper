@@ -5,7 +5,7 @@ import {PhysicalMap} from '../layered/physical.mjs';
 import {observations} from '../layered/vehicle.mjs';
 import {UpperEnvelope} from '../spaced-echo/envelope-wall.mjs';
 import envelopeWeights from '../spaced-echo/wall-weights.mjs';
-import {EchoSpline} from '../../../echospline.mjs';
+import {EchoSpline} from '../../../echospline.mjs?v=20261208-upper-map-speed';
 import {CausalEchoObserver} from './observer.mjs';
 import {PoseWall, readReflections, mixPoses} from './fusion.mjs';
 import * as gru from './gru-weights.mjs';
@@ -19,9 +19,9 @@ export function supportsIndependentEcho(vehicles, wallMode) {
 
 // Wrap the native measurement receiver before the shared SLAM continuity readout.
 // The fallback must have the same survey and range-only sensor contract.
-export function refineIndependentEcho(native, {vehicles, wallMode, finalT=100}) {
+export function refineIndependentEcho(native, {vehicles, wallMode, finalT=100, buildWall=true}) {
   if (!supportsIndependentEcho(vehicles, wallMode)) return native;
-  const wall = new PoseWall(wallMode, finalT, {PhysicalMap, EchoSpline, UpperEnvelope, envelopeWeights});
+  const wall = buildWall ? new PoseWall(wallMode, finalT, {PhysicalMap, EchoSpline, UpperEnvelope, envelopeWeights}) : null;
   let extract, observers;
   return {step(wire) {
     const prior = native.step(wire);
@@ -33,6 +33,7 @@ export function refineIndependentEcho(native, {vehicles, wallMode, finalT=100}) 
     const estimates = observers.map(observer => observer.step(features));
     const learned = mixPoses(estimates[0], estimates[1], .5, .5);
     const estimatedPoses = mixPoses(prior.estimatedPoses, learned, 1, 0.5);
+    if (!wall) return {...prior, estimatedPoses};
     const edges = observations(wire, vehicles, false);
     return {...prior, estimatedPoses, curves:wall.step(wire, estimatedPoses, edges)};
   }};

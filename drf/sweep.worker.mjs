@@ -1,5 +1,5 @@
-import { preparePublicScenario } from './public-measure.mjs?v=20261208-independent-motion';
-import { runExperiment } from './sweep.mjs?v=20261208-independent-motion';
+import { preparePublicScenario } from './public-measure.mjs?v=20261208-upper-map-speed';
+import { runExperiment } from './sweep.mjs?v=20261208-upper-map-speed';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'run') return;
   try {

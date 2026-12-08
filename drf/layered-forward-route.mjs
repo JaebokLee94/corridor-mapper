@@ -1,4 +1,4 @@
-import {fleetMotionRevision,closeFleetMotionRevision,previousCloseFleetRevision,usesSpacedFleet} from './paper-preset.mjs?v=20261208-independent-motion';
+import {fleetMotionRevision,closeFleetMotionRevision,previousCloseFleetRevision,usesSpacedFleet} from './paper-preset.mjs?v=20261208-upper-map-speed';
 import {createRng} from './rng.mjs';
 import {evaluateCentre,evaluateUniformCubic,evaluateWall,twoLayerWallBounds} from './wall.mjs';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';

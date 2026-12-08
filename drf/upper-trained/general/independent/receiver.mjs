@@ -5,7 +5,7 @@ import {LayeredVehicle,observations} from '../layered/vehicle.mjs';
 import {MetricLanes} from '../layered/straight-metric.mjs';
 import {PhysicalMap} from '../layered/physical.mjs';
 import {LayeredMap} from '../layered/map.mjs';
-import {EchoSpline} from '../../../echospline.mjs';
+import {EchoSpline} from '../../../echospline.mjs?v=20261208-upper-map-speed';
 import {HoughWall} from '../nodirect/wall.mjs';
 import motion from './motion-weights.mjs';
 import lane from './lane-weights.mjs';

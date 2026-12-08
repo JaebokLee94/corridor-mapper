@@ -9,7 +9,7 @@ import laneWeights from './lane-weights.mjs';
 import speedWeights from './speed-weights.mjs';
 import {localGeometry} from './features.mjs';
 import {PhysicalMap} from '../layered/physical.mjs';
-import {EchoSpline} from '../../../echospline.mjs';
+import {EchoSpline} from '../../../echospline.mjs?v=20261208-upper-map-speed';
 import {DirectVehicle} from './vehicle.mjs';
 import {Registration} from './registration.mjs';
 import {PoseRefinement} from './refinement.mjs';

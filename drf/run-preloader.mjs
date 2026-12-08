@@ -1,4 +1,4 @@
-import { truthCacheKey } from './truth-cache.mjs?v=20261208-independent-motion';
+import { truthCacheKey } from './truth-cache.mjs?v=20261208-upper-map-speed';
 
 function identity(input) {
   if (!input || !Number.isInteger(input.seed) || input.seed < 1 || input.seed > 10

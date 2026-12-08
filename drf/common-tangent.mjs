@@ -30,6 +30,7 @@ function roots(coeff) {
     const t=-coeff[0]/coeff[1];return t>=-1 && t<=1?[t]:[];
   }
   const div=roots(coeff.slice(1).map((v,i)=>v*(i+1)));
+  const [c0,c1,c2,c3=0,c4=0]=coeff;
   const out=[];
   let left=-1, fleft=poly(coeff,left);
   if (Math.abs(fleft)<=tol) out.push(left);
@@ -41,7 +42,8 @@ function roots(coeff) {
       let lo=left, hi=right;
       for (let k=0;k<47;k++) {
         const mid=(lo+hi)/2;
-        if ((poly(coeff,mid)<0)===(fleft<0)) lo=mid;else hi=mid;
+        const value=(((c4*mid+c3)*mid+c2)*mid+c1)*mid+c0;
+        if ((value<0)===(fleft<0)) lo=mid;else hi=mid;
       }
       out.push((lo+hi)/2);
     }
