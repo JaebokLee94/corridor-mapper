@@ -27,7 +27,7 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
   if (!Number.isInteger(finalT) || finalT < 1 || finalT > 100) throw new RangeError('Upper-wall training supports 1–100 snapshots.');
   if (!Number.isFinite(sigmaD) || sigmaD < 0) throw new RangeError('Invalid range standard deviation.');
   const module = spaced
-    ? (direct ? await import('./general/spaced-direct/receiver.mjs?v=20261208-upper-map-speed') : await import('./general/spaced-echo/receiver.mjs?v=20261208-upper-map-speed'))
+    ? (direct ? await import('./general/spaced-direct/receiver.mjs?v=20261209-shared-compute') : await import('./general/spaced-echo/receiver.mjs?v=20261208-upper-map-speed'))
     : refitted && (wallMode==='upper' || wallMode==='random')
     ? (direct ? await import('./general/upper-v3-direct/receiver.mjs?v=20261208-upper-map-speed') : await import('./general/upper-v3-echo/receiver.mjs?v=20261208-upper-map-speed'))
     : independent && (wallMode==='upper' || wallMode==='random') ? await import('./general/independent/receiver.mjs?v=20261208-upper-map-speed') : wallMode ? await import('./general/layered/receiver.mjs?v=20261208-upper-map-speed') : general
@@ -44,16 +44,19 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
     : null;
   // The lateral model was evaluated for ten vehicles on the two near-wall curved routes.
   // Keep its weights out of other routes and historical motion revisions.
+  const echoFrame = independentMotionFit && !direct
+    ? (await import('./general/independent-echo/fusion.mjs?v=20261209-shared-compute')).createEchoFrameReader(vehicles)
+    : undefined;
   const lateralCorrection = spaced && !direct && closeFleet === true && vehicles === 10 && (wallMode === 'upper' || wallMode === 'random')
-    ? (await import('./general/spaced-echo/formation/index.mjs')).createFormationRefiner({
-        mode:curveMethod, wallMode, vehicles, closeFleetMotionRevision:closeFleet
+    ? (await import('./general/spaced-echo/formation/index.mjs?v=20261209-shared-compute')).createFormationRefiner({
+        mode:curveMethod, wallMode, vehicles, closeFleetMotionRevision:closeFleet, echoFrame
       })
     : null;
   let independentObserver = independentMotionFit && direct
-    ? await (await import('./general/spaced-direct/independent/index.mjs?v=20261208-upper-map-speed')).createIndependentDirect(vehicles, wallMode)
+    ? await (await import('./general/spaced-direct/independent/index.mjs?v=20261209-shared-compute')).createIndependentDirect(vehicles, wallMode)
     : null;
   if (temporalRangeFit && independentObserver) {
-    const {createDirectRefinement} = await import('./general/temporal-direct/index.mjs?v=20261208-upper-map-speed');
+    const {createDirectRefinement} = await import('./general/temporal-direct/index.mjs?v=20261209-shared-compute');
     const survey = independentObserver, pose = createDirectRefinement({vehicles,route:wallMode});
     independentObserver = {
       step(wire,base) {
@@ -65,11 +68,11 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
   }
   let estimator = await module.createRecovery({buildWall:!temporalRangeFit || direct, vehicles, mode:curveMethod, wallMode, directRefit, randomTenCorrection, lateralCorrection, independentObserver, sigmaD:Math.max(1e-6,sigmaD), finalT});
   if (independentMotionFit && !direct) {
-    const {refineIndependentEcho} = await import('./general/independent-echo/receiver.mjs?v=20261208-upper-map-speed');
-    estimator = refineIndependentEcho(estimator, {vehicles, wallMode, finalT, buildWall:!temporalRangeFit});
+    const {refineIndependentEcho} = await import('./general/independent-echo/receiver.mjs?v=20261209-shared-compute');
+    estimator = refineIndependentEcho(estimator, {vehicles, wallMode, finalT, buildWall:!temporalRangeFit, echoFrame});
     if (temporalRangeFit) {
-      const {refinePairEcho} = await import('./general/pair-echo/receiver.mjs?v=20261208-upper-map-speed');
-      estimator = await refinePairEcho(estimator, {vehicles, wallMode, finalT});
+      const {refinePairEcho} = await import('./general/pair-echo/receiver.mjs?v=20261209-shared-compute');
+      estimator = await refinePairEcho(estimator, {vehicles, wallMode, finalT, echoFrame});
     }
   }
   // Archived and mixed-hypothesis readouts do not declare a single source per side.

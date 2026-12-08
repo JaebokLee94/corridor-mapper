@@ -86,9 +86,14 @@ test('Auto uses the fleet policy while explicit CPU, GPU and spline overrides re
   assert.equal(computationDevice({vehicles:20},'gat').neural,true);
 });
 
-test('current and migrated CNN requests initialize only the selected CPU, fleet Auto and mixed GPU stages',async()=>{
+// The device fixtures inject mock GPU stages into a classic VM script.
+function comparisonScript(){
   const source=readFileSync(new URL('../../drf/echo-comparison.mjs',import.meta.url),'utf8');
-  const classSource=source.slice(source.indexOf('function usesUpperWmp('),source.indexOf('// Final-only runs')).replace('export class','class');
+  return source.slice(source.indexOf('function usesUpperWmp('),source.indexOf('// Final-only runs')).replace(/^export (?=class |function )/gm,'');
+}
+
+test('current and migrated CNN requests initialize only the selected CPU, fleet Auto and mixed GPU stages',async()=>{
+  const classSource=comparisonScript();
   for(const rightMethod of ['spline-cnn-fast','spline-cnn'])for(const [choice,spline,neural] of [
     [{vehicles:3},false,true], [{vehicles:10},true,true],
     [{vehicles:10,computeDevice:'cpu',echoBackend:'gpu'},false,false],
@@ -129,8 +134,7 @@ test('pair estimators inherit their parent spline choice instead of reselecting 
 });
 
 test('combined comparisons allocate each spline stage independently and share only matching device choices',async()=>{
-  const source=readFileSync(new URL('../../drf/echo-comparison.mjs',import.meta.url),'utf8');
-  const classSource=source.slice(source.indexOf('function usesUpperWmp('),source.indexOf('// Final-only runs')).replace('export class','class');
+  const classSource=comparisonScript();
   for(const [leftGpu,rightGpu] of [[false,true],[true,false],[true,true],[false,false]]){
     const allocations=[];
     const context=vm.createContext({knownSplineRecipe,configureKnownSpline,wallConfiguration,calibrationFor,createMapCorrection,

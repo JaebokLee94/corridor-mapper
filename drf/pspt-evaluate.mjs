@@ -55,13 +55,18 @@ function wallSamples(scenario) {
   return pieces.flatMap(resamplePolyline).map(([x, y]) => ({ x, y }));
 }
 
-function neighborhood(points) {
+function cellIndex(points, size) {
   const cells = new Map();
   for (const p of points) {
-    const key = `${Math.floor(p.x / tolerance)},${Math.floor(p.y / tolerance)}`;
+    const key = `${Math.floor(p.x / size)},${Math.floor(p.y / size)}`;
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(p);
   }
+  return cells;
+}
+
+function neighborhood(points) {
+  const cells = cellIndex(points, tolerance);
   return p => {
     const ix = Math.floor(p.x / tolerance), iy = Math.floor(p.y / tolerance);
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++)
@@ -117,7 +122,7 @@ function assessBridges(bridges, shape, onWall, uncovered, observed, full) {
 
 // Length-weight the actual map geometry. Centre links replace inward half-patches,
 // so coverage must be recomputed over all observed samples, including previous hits.
-function assessCentres(supported,onWall,observed,raw,gt,mask,range,bridges,extensions) {
+function assessCentres(supported,onWall,observed,raw,gt,t,range,bridges,extensions) {
   const {links,ends}=centreSpline(supported,bridges,extensions);
   if(!links.length)return {...raw};
   const samples=[];
@@ -132,22 +137,41 @@ function assessCentres(supported,onWall,observed,raw,gt,mask,range,bridges,exten
   for(const link of links)add(link.points,true);
   const near=neighborhood(samples);
   let hits=0,allHits=0;
-  for(let i=0;i<gt.length;i++) if(near(gt[i])){allHits++;if(mask[i])hits++;}
+  for(let i=0;i<gt.length;i++) if(near(gt[i])){allHits++;if(gt[i].firstSeen<=t)hits++;}
   return {...mapMetrics(lengthM,offWallM,allHits,gt.length),count,lengthM,offWallM,falseBridges,missing:observed.length-hits,recall:fraction(hits,observed.length)};
 }
 
-export function createPSPTEvaluator(scenario, grid) {
-  const diagnostic = createReflectionDiagnostics(scenario),
-    gt = wallSamples(scenario), range = wallXRange(scenario),
-    mask = metrics.createObservedMask(gt), onWall = neighborhood(gt), firstSupport = new Map();
+// Common to all post-hoc evaluators of this run. Each wall sample retains its
+// earliest observation tick, so a lagging worker sees exactly its own prefix.
+// Memory O(wall samples), independent of the number of snapshots.
+export function createWallEvaluationReference(scenario) {
+  const gt=wallSamples(scenario), hitCells=cellIndex(gt,1);
+  for(const p of gt)p.firstSeen=Infinity;
+  let through=0;
+  return {gt,range:wallXRange(scenario),onWall:neighborhood(gt),advance(t) {
+    while(through<t){
+      const {configs}=scenario.truth[through++];
+      for(const c of configs)for(const paths of [c.specular,c.diffuse])for(const {s:[x,y]} of paths){
+        if(!Number.isFinite(x) || !Number.isFinite(y))continue;
+        const ix=Math.floor(x),iy=Math.floor(y);
+        for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+          for(const p of hitCells.get(`${ix+dx},${iy+dy}`)??[]){
+            if(p.firstSeen===Infinity && (p.x-x)**2+(p.y-y)**2<=1)p.firstSeen=through;
+          }
+        }
+      }
+    }
+  }};
+}
+
+export function createPSPTEvaluator(scenario, grid, reference=createWallEvaluationReference(scenario)) {
+  const diagnostic=createReflectionDiagnostics(scenario),{gt,range,onWall}=reference,firstSupport=new Map();
   let cursor = 0;
   return { step(frame, sharedDiagnostics = null, bridges = [], extendedBridges, checkedChains=[]) {
     if (!Array.isArray(frame.candidates)) throw new Error('PSPT evaluation requires estimator candidates');
     if (!Number.isInteger(frame.t) || frame.t < cursor || frame.t > scenario.truth.length) throw new Error('Evaluation requires a causal snapshot');
-    while (cursor < frame.t) {
-      const hits = scenario.truth[cursor++].configs.flatMap(c => [...c.specular, ...c.diffuse].map(q => ({ x: q.s[0], y: q.s[1] })));
-      metrics.markObservedGT(gt, mask, hits, 1);
-    }
+    cursor=frame.t;
+    reference.advance(cursor);
     const supported = frame.candidates.filter(c => c.status === 'supported'),
       centers = supported.map(c => ({ x: c.center[0], y: c.center[1] })),
       distances = centers.map(p => metrics.nearestDistance(p, gt)), patches = [];
@@ -161,27 +185,16 @@ export function createPSPTEvaluator(scenario, grid) {
       addRawPath(patchPoints(c));
     }
     for (const curve of frame.curves ?? []) addRawPath(curve);
-    const observed = gt.filter((_, k) => mask[k]), nearPatch = neighborhood(patches),
+    const observed = gt.filter(p => p.firstSeen<=cursor), nearPatch = neighborhood(patches),
       precision = fraction(distances.filter(d => d <= tolerance).length, centers.length),
       surfacePrecision = fraction(patches.filter(onWall).length, patches.length),
       uncovered = observed.filter(p => !nearPatch(p)),
       recall = fraction(observed.length - uncovered.length, observed.length),
       f1 = recall == null ? null : !surfacePrecision ? 0 : 2 * surfacePrecision * recall / (surfacePrecision + recall),
       pending = frame.candidates.filter(c => c.status === 'pending').length;
-    const unseenMisses=gt.filter((p,i)=>!mask[i] && !nearPatch(p));
+    const unseenMisses=gt.filter(p=>p.firstSeen>cursor && !nearPatch(p));
     const full={range,length:rawLengthM,outside:rawOffWallM,hits:gt.length-uncovered.length-unseenMisses.length,total:gt.length,unseenMisses};
-    const interpolation = assessBridges(bridges, 'points', onWall, uncovered, observed.length, full);
-    if (extendedBridges) interpolation.extended = extendedBridges.length
-      ? assessBridges([...bridges, ...extendedBridges], 'points', onWall, uncovered, observed.length, full)
-      : {...interpolation};
-    interpolation.hermite = assessBridges(bridges, 'curve', onWall, uncovered, observed.length, full);
     const rawMap={...mapMetrics(rawLengthM,rawOffWallM,full.hits,full.total),count:0,lengthM:rawLengthM,offWallM:rawOffWallM,falseBridges:0,missing:uncovered.length,recall};
-    interpolation.centre=assessCentres(supported,onWall,observed,rawMap,gt,mask,range,bridges);
-    if(extendedBridges) {
-      const links=confirmedExtensions(bridges,extendedBridges).concat(checkedChains);
-      interpolation.checked=links.length?assessCentres(supported,onWall,observed,rawMap,gt,mask,range,bridges,links):interpolation.centre;
-    }
-    interpolation.rawMap=rawMap;
     const diagnostics = sharedDiagnostics?.diagnostics ?? diagnostic.step(frame.t);
     // Mean squared Euclidean position error at this snapshot (m² per vehicle).
     // The producing frame records its evaluation population. V1-only odometry archives scored V2 onward.
@@ -202,6 +215,17 @@ export function createPSPTEvaluator(scenario, grid) {
       interpolation:{rawMap}, metricDefinition:frame.interpolatedCurves?.length
         ? 'Reported SLAM wall including short interpolated spans within the wall x-interval, with 0.4 m map tolerance.'
         : 'Fitted curve within the wall x-interval; 0.4 m map tolerance. No candidate decisions or gap interpolation.'};
+    const interpolation = assessBridges(bridges, 'points', onWall, uncovered, observed.length, full);
+    if (extendedBridges) interpolation.extended = extendedBridges.length
+      ? assessBridges([...bridges, ...extendedBridges], 'points', onWall, uncovered, observed.length, full)
+      : {...interpolation};
+    interpolation.hermite = assessBridges(bridges, 'curve', onWall, uncovered, observed.length, full);
+    interpolation.centre=assessCentres(supported,onWall,observed,rawMap,gt,cursor,range,bridges);
+    if(extendedBridges) {
+      const links=confirmedExtensions(bridges,extendedBridges).concat(checkedChains);
+      interpolation.checked=links.length?assessCentres(supported,onWall,observed,rawMap,gt,cursor,range,bridges,links):interpolation.centre;
+    }
+    interpolation.rawMap=rawMap;
     return { t: frame.t, diagnostics, method: frame.method ?? 'guarded45', proxy: centers.map(p => [p.x, p.y]), observed: observed.map(p => [p.x, p.y]),
       medianError: percentile(distances, .5), p95: percentile(distances, .95), offwall: precision == null ? null : 1 - precision,
       precision, surfacePrecision, recall, f1, interpolation,

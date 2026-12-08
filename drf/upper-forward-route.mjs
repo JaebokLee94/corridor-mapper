@@ -1,4 +1,4 @@
-import {wallEndProgress} from './paper-preset.mjs?v=20261208-upper-map-speed';
+import {wallEndProgress} from './paper-preset.mjs?v=20261209-shared-compute';
 import {createRng} from './rng.mjs';
 import {twoLayerWallBounds} from './wall.mjs';
 

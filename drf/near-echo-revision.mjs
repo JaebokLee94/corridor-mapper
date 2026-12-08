@@ -1,4 +1,4 @@
-import {usesCloseFleet,closeFleetMotionRevision} from './paper-preset.mjs?v=20261208-upper-map-speed';
+import {usesCloseFleet,closeFleetMotionRevision} from './paper-preset.mjs?v=20261209-shared-compute';
 import {upperRouteRevision} from './upper-route-revision.mjs';
 
 // Solver selection is independent of the physical data revision. Recordings

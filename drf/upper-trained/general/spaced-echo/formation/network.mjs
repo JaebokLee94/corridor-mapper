@@ -145,7 +145,6 @@ class Formation extends Head {
 }
 export class LateralEstimate {
   constructor(weights, starts, route) {
-    this.features = new EchoFeatures(starts);
     this.starts = starts.map((p) => p.slice());
     this.startX = avg(starts.map((p) => p[0]));
     this.geometry = [
@@ -161,8 +160,11 @@ export class LateralEstimate {
     this.t = 0;
   }
   step(reflections, nativePoses) {
-    const f = this.features.step(reflections),
-      g = [...f.geom, ...this.geometry],
+    this.features ??= new EchoFeatures(this.starts);
+    return this.stepFeatures(this.features.step(reflections), nativePoses);
+  }
+  stepFeatures(f, nativePoses) {
+    const g = [...f.geom, ...this.geometry],
       t = this.t++;
     // Both summaries are estimated from available reflections, initial positions and elapsed updates.
     const travel = avg(this.travel.map((m) => m.step(f.edge, g, t)));
