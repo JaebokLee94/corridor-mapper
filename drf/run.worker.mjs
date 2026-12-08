@@ -1,6 +1,6 @@
 import { workerDisplayField, workerMethod } from './method-client.mjs?v=20261207-spaced-fit';
 import { preparePublicScenario } from './public-measure.mjs?v=20261207-near-wall';
-import { createRunEngine } from './run-engine.mjs?v=20261207-near-wall';
+import { createRunEngine } from './run-engine.mjs?v=20261208-direct-refit';
 import { warmTruthCache } from './prepare-scenario.mjs?v=20261207-near-wall';
 import { normalizeInput } from './scenario.mjs?v=20261207-near-wall';
 import { truthCacheKey } from './truth-cache.mjs?v=20261207-near-wall';
@@ -19,7 +19,7 @@ const engine = createRunEngine({ prepare:preparePublicScenario,
   },
   createMethod(side,input,domain){
     const worker=globalThis.__echoMethodUrl?new Worker(globalThis.__echoMethodUrl):
-      new Worker(new URL('./compare.worker.mjs?v=20261207-near-wall',import.meta.url),{type:'module'});
+      new Worker(new URL('./compare.worker.mjs?v=20261208-direct-refit',import.meta.url),{type:'module'});
     return workerMethod(worker,side,input,domain);
   },
   emit(message) {

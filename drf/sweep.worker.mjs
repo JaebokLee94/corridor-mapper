@@ -1,5 +1,5 @@
 import { preparePublicScenario } from './public-measure.mjs?v=20261207-near-wall';
-import { runExperiment } from './sweep.mjs?v=20261207-near-wall';
+import { runExperiment } from './sweep.mjs?v=20261208-direct-refit';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'run') return;
   try {
