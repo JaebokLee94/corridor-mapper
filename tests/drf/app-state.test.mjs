@@ -1,3 +1,4 @@
+import {nearEchoRevision} from '../../drf/near-echo-revision.mjs';
 import {closeFleetMotionRevision} from '../../drf/paper-preset.mjs';
 import {nearDirectRevision} from '../../drf/near-direct-revision.mjs';
 import {upperEstimatorRevision,upperRouteRevision} from '../../drf/upper-route-revision.mjs';
@@ -87,7 +88,7 @@ test('bare visits select every bank seed uniformly while explicit seeds and relo
 
 test('new SLAM runs require the matching solver revision and the selected sensors',()=>{
   const state={server:{independentMethods:true,rightMethods:['spline-slam','spline-slam-range','wmp']}};
-  const context=vm.createContext({state,nearDirectRevision,closeFleetMotionRevision,upperEstimatorRevision,upperRouteRevision,generalForwardRevision,slamAlgorithmRevision,usesUpperTrainedSlam,upperSlamRevision,upperForwardRevision,upperTrainedRevision});
+  const context=vm.createContext({state,nearEchoRevision,nearDirectRevision,closeFleetMotionRevision,upperEstimatorRevision,upperRouteRevision,generalForwardRevision,slamAlgorithmRevision,usesUpperTrainedSlam,upperSlamRevision,upperForwardRevision,upperTrainedRevision});
   vm.runInContext(section('function supportsServerRun','function renderExportControls'),context);
   const can=rightMethod=>context.supportsServerRun({rightMethod});
   assert.equal(can('wmp'),true);
@@ -112,6 +113,10 @@ test('new SLAM runs require the matching solver revision and the selected sensor
   assert.equal(context.supportsServerRun(near),false);
   state.server.fleetMotionRevisions=[spaced.fleetMotionRevision,near.fleetMotionRevision];
   assert.equal(context.supportsServerRun(near),true);
+  const ten={...near,vehicles:10,echoPoseRevision:nearEchoRevision};
+  assert.equal(context.supportsServerRun(ten),false);
+  state.server.nearEchoRevision=nearEchoRevision;
+  assert.equal(context.supportsServerRun(ten),true);
   const nearDirect={...near,rightMethod:'spline-slam-range'};
   assert.equal(context.supportsServerRun(nearDirect),false);
   state.server.nearDirectRevision=nearDirectRevision;

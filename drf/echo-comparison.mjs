@@ -1,6 +1,7 @@
+import {nearEchoRevision, supportsNearEcho} from './near-echo-revision.mjs';
 import {usesSpacedFleet,closeFleetMotionRevision} from './paper-preset.mjs?v=20261207-near-wall';
-import {upperRouteRevision,upperEstimatorRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261208-temporal-fit';
-import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-temporal-fit';
+import {upperRouteRevision,upperEstimatorRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261208-echo-lateral';
+import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
 import {receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
 import {ReportRefinement} from './range-recovery/report-refinement.mjs?v=20261205-v1-heading';
 import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261207-short-gaps';
@@ -8,7 +9,7 @@ import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261204-derived';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
 import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-short-gaps';
-import { createUpperTrained } from './upper-trained/index.mjs?v=20261208-temporal-fit';
+import { createUpperTrained } from './upper-trained/index.mjs?v=20261208-echo-lateral';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261207-general-wall100';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -137,14 +138,15 @@ export function echoProtocol(input={}) {
     const refitted=independent && routeRevision===upperRouteRevision;
     const spaced=usesSpacedFleet(input.fleetMotionRevision) && (refitted || wallMode==='straight');
     const directRefit=spaced && direct && input.fleetMotionRevision===closeFleetMotionRevision;
+    const echoRefit = input.echoPoseRevision === nearEchoRevision && supportsNearEcho(input, wallMode);
     const randomFleet = directRefit && wallMode === 'random' && input.vehicles === 10;
-    protocol.guarded={...protocol.guarded,revision:directRefit?nearDirectRevision:spaced?upperEstimatorRevision:refitted?previousUpperEstimatorRevision:independent?'independent-upper-20261207':generalForwardRevision,
-      training:randomFleet?'Causal temporal convolution trained on 480 paired upper-wall fleet geometries on the H200. The random ten-vehicle configuration was selected on separate development data.':directRefit?'Direct pose correction fitted on 48 near-wall seeds on the H200. The curved and straight readouts were selected on 16 separate development seeds, shared across fleet sizes.':spaced?'Model selected for the spaced upper-wall routes with 3 and 10 vehicles on the H200. Training and development used separate scenes.':refitted?'H200 training on 192 seeds per upper-wall route, selected on 24 separate seeds per route with 3 and 10 vehicles.':independent?'Shared range model trained on 256 independent seeds per upper route on the H200. Model selection used 32 other seeds.':wallMode?'Range models trained on diverse 100 m routes on the H200.':'Shared forward increment fit on four 100 m corridor configurations.',
+    protocol.guarded={...protocol.guarded,revision:echoRefit?nearEchoRevision:directRefit?nearDirectRevision:spaced?upperEstimatorRevision:refitted?previousUpperEstimatorRevision:independent?'independent-upper-20261207':generalForwardRevision,
+      training:echoRefit?'A graph recurrent model fitted on 480 paired speed geometries on H200 estimates lateral motion from surveyed starts and wall reflections. The same weights serve both upper-wall curved routes.':randomFleet?'Causal temporal convolution trained on 480 paired upper-wall fleet geometries on the H200. The random ten-vehicle configuration was selected on separate development data.':directRefit?'Direct pose correction fitted on 48 near-wall seeds on the H200. The curved and straight readouts were selected on 16 separate development seeds, shared across fleet sizes.':spaced?'Model selected for the spaced upper-wall routes with 3 and 10 vehicles on the H200. Training and development used separate scenes.':refitted?'H200 training on 192 seeds per upper-wall route, selected on 24 separate seeds per route with 3 and 10 vehicles.':independent?'Shared range model trained on 256 independent seeds per upper route on the H200. Model selection used 32 other seeds.':wallMode?'Range models trained on diverse 100 m routes on the H200.':'Shared forward increment fit on four 100 m corridor configurations.',
       description:rightMethods[input.rightMethod].description,parameters:{
         useOdometry:false,useDirectRanges:direct,referenceVehicle:1,knownStartVehicles:direct?'reference-only':'all',
         knownInitialHeading:false,forwardOnly:true,poseInputs:p.poseInputs,
         ...(!wallMode && (input.driveFromEntrance || input.exitPriorFrame===100)?{exitPriorFrame:100}:{}),
-        poseUpdate:randomFleet?'causal temporal convolution on the measured ranges and native pose history, followed by direct-range projection':directRefit?(wallMode==='straight'?'measured-edge projection with bounded straight-lane height correction':'causal graph GRU correction and measured-edge projection'):wallMode?'trained causal range estimator with positive forward increments':'causal range proposal with fitted forward speed and a constrained relative displacement',
+        poseUpdate:echoRefit?'native forward coordinate and recurrent lateral displacement from identified wall reflections':randomFleet?'causal temporal convolution on the measured ranges and native pose history, followed by direct-range projection':directRefit?(wallMode==='straight'?'measured-edge projection with bounded straight-lane height correction':'causal graph GRU correction and measured-edge projection'):wallMode?'trained causal range estimator with positive forward increments':'causal range proposal with fitted forward speed and a constrained relative displacement',
         wallReadout:directRefit&&wallMode==='straight'?(input.vehicles===10?'physical EchoSpline with fixed lane heights estimated from accumulated direct ranges':'physical EchoSpline on native three-vehicle mapping poses'):(spaced || refitted)?'Upper wall estimated from the measured echoes and the causal vehicle estimates':independent?(direct?'physical EchoSpline fitted to measured reflections on estimated poses':'shared learned wall profile fitted to measured range evidence'):wallMode?'development-selected wall readout on estimated poses':'local tangent and EchoSpline on the reported world positions',
         ...(wallMode?{wallMode,trainedFleets:[3,10],trainingSnapshots:100,
           wallInterpolation:'short linear spans within a single wall, gated by support and endpoint tangents',maxWallGapM:5}:{}),
@@ -199,7 +201,8 @@ export class EchoComparison {
       const general=!!wallMode || upperSlamRevision(input)===generalForwardRevision;
       this.slamInitialHeading=direct && !general;
       const directRefit=this.protocol.guarded.revision===nearDirectRevision;
-      this.upperTrained={direct,general,wallMode,directRefit,spaced:directRefit||this.protocol.guarded.revision===upperEstimatorRevision,refitted:this.protocol.guarded.revision===previousUpperEstimatorRevision,independent:usesUpperRouteModel(input.routeRevision??input.slamRouteModel),forward:upperSlamRevision(input)===upperForwardRevision,vehicles:this.vehicles,sigmaD:input.sigmaD,finalT:this.finalT};
+      const closeFleet=this.protocol.guarded.revision===nearEchoRevision;
+      this.upperTrained={direct,general,wallMode,directRefit,closeFleet,spaced:closeFleet||directRefit||this.protocol.guarded.revision===upperEstimatorRevision,refitted:this.protocol.guarded.revision===previousUpperEstimatorRevision,independent:usesUpperRouteModel(input.routeRevision??input.slamRouteModel),forward:upperSlamRevision(input)===upperForwardRevision,vehicles:this.vehicles,sigmaD:input.sigmaD,finalT:this.finalT};
     }else if(isSplineSlam(this.id)){
       const direct=this.id==='spline-slam-range';
       this.slam=new JointRangeRecovery({...recoveryMapPolicy({direct}),direct,forwardOnly:input.slamForwardOnly===true,exitFrame:(input.driveFromEntrance || input.exitPriorFrame===100)?100:undefined,vehicles:input.vehicles,slamInitialHeading:this.slamInitialHeading,

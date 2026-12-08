@@ -13,7 +13,7 @@ import temporalWeights from './temporal-weights.mjs';
 import {UpperEnvelope} from './envelope-wall.mjs';
 import wallWeights from './wall-weights.mjs';
 
-export function createRecovery({vehicles,mode,wallMode,finalT=100}) {
+export function createRecovery({vehicles,mode,wallMode,finalT=100,lateralCorrection=null}) {
  if (mode!=='spline-slam' || ![3,10].includes(vehicles) || !['upper','random','straight'].includes(wallMode)) {
   throw new RangeError('Expected an upper-wall survey with three or ten vehicles.');
  }
@@ -32,7 +32,8 @@ export function createRecovery({vehicles,mode,wallMode,finalT=100}) {
    const edges=observations(wire,vehicles,false);
    const a=temporal.step(graph.step(wire,edges),edges);
    const b=secondTemporal.step(secondGraph.step(wire,edges),edges);
-   const estimatedPoses=a.map(([x,y],i)=>[(x+b[i][0])/2,(y+b[i][1])/2]);
+   const nativePoses=a.map(([x,y],i)=>[(x+b[i][0])/2,(y+b[i][1])/2]);
+   const estimatedPoses=lateralCorrection?lateralCorrection.step(wire,nativePoses):nativePoses;
    heard ||=edges.some(row=>row.some(edge=>edge[4]>0));
    wall.observe(estimatedPoses,wire);
    correction?.observe(estimatedPoses,edges);
