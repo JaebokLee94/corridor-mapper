@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import {upperRouteRevision,upperEstimatorRevision,nearDirectRevision} from '../drf/upper-route-revision.mjs';
+import {upperRouteRevision,upperEstimatorRevision} from '../drf/upper-route-revision.mjs';
+import {nearDirectRevision} from '../drf/near-direct-revision.mjs';
 import {wall100Revision} from '../drf/map-calibration.mjs';
 import { activeRightMethods, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperTrainedRevision } from '../drf/right-methods.mjs';
 import { experimentSettings as normalizeInput } from '../drf/experiment-settings.mjs';

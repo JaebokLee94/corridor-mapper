@@ -1,5 +1,6 @@
 import {usesSpacedFleet,closeFleetMotionRevision} from './paper-preset.mjs?v=20261207-near-wall';
-import {upperRouteRevision,upperEstimatorRevision,nearDirectRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261208-direct-refit';
+import {upperRouteRevision,upperEstimatorRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261208-direct-refit';
+import {nearDirectRevision} from './near-direct-revision.mjs';
 import {receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
 import {ReportRefinement} from './range-recovery/report-refinement.mjs?v=20261205-v1-heading';
 import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261207-short-gaps';
