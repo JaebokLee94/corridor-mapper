@@ -4,7 +4,7 @@ import {layeredForwardPose} from '../../drf/layered-forward-route.mjs';
 import {createTwoLayerWallModel,evaluateCentre,evaluateWall} from '../../drf/wall.mjs';
 import {createSceneGeometry,normalizeInput,truePoses} from '../../drf/scenario.mjs';
 import {simulatorSettings} from '../../drf/experiment-settings.mjs';
-import {closeFleetMotionRevision,fleetMotionRevision,matchesPhysicalSettings} from '../../drf/paper-preset.mjs';
+import {closeFleetMotionRevision,previousCloseFleetRevision,fleetMotionRevision,matchesPhysicalSettings} from '../../drf/paper-preset.mjs';
 import {truthCacheKey} from '../../drf/truth-cache.mjs';
 
 test('layered SLAM routes vary per seed, preserve fleet prefixes and clear both walls over 120 frames',()=>{
@@ -48,7 +48,7 @@ test('entrance option keeps every individual in entrance and exit bands with saf
    const fleet=t=>Array.from({length:20},(_,i)=>layeredForwardPose(model,t,i,straight));
    const first=fleet(1),last=fleet(100);let old=first;
    for(const p of first)assert.ok(p[0]>=0&&p[0]<=(kind==='both'?10:7));
-   for(const p of last)assert.ok(p[0]>=93&&p[0]<=100);
+   for(const p of last)assert.ok(p[0]>=(kind==='upper'||straight?90:93)&&p[0]<=100);
    for(let t=1.5;t<=120;t+=.5){
     const now=fleet(t);
     for(const [i,[x,y]] of now.entries()){
@@ -97,7 +97,7 @@ test('upper menu gives each car its own spatial bends and speed history, or a di
    priorSeeds.push(first);
    for(const t of [1,25,63,100])assert.deepEqual(truePoses(t,10,m),truePoses(t,10,other,slam.trajectory));
    for(const [i,p] of first.entries()){
-    assert.ok(p[0]>=0 && p[0]<=7 && last[i][0]>=93 && last[i][0]<=100);
+    assert.ok(p[0]>=0 && p[0]<=7 && last[i][0]>=90 && last[i][0]<=100);
     for(const q of first.slice(0,i))assert.ok(Math.hypot(p[0]-q[0],p[1]-q[1])>=1.2);
    }
    const frames=Array.from({length:100},(_,t)=>truePoses(t+1,10,m));
@@ -186,10 +186,10 @@ test('menu fleets spread their starts and mix mild and winding random tracks acr
  assert.equal(firstCarKinds.size,2);
 });
 
-test('a different upper wall translates the near-wall random fleet without changing its bends or formation',()=>{
+test('archived near-wall random fleets translate with the wall without changing its bends or formation',()=>{
  const make=(wallSeed,revision)=>({...createTwoLayerWallModel({seed:wallSeed,L:100,wallSide:'upper',sigmaM:8,deltaM:12}),
   seed:203,driveFromEntrance:true,routeRevision:'vehicle-paths-v3',fleetMotionRevision:revision});
- const old=make(71,fleetMotionRevision),near=make(71,closeFleetMotionRevision),changed=make(654,closeFleetMotionRevision);
+ const old=make(71,fleetMotionRevision),near=make(71,previousCloseFleetRevision),changed=make(654,previousCloseFleetRevision);
  const pose=(m,t,i)=>layeredForwardPose(m,t,i,'random');
  const shift=pose(changed,1,0)[1]-pose(near,1,0)[1];
  let oldGap=0,newGap=0;
@@ -206,4 +206,49 @@ test('a different upper wall translates the near-wall random fleet without chang
   newGap+=gap;oldGap+=evaluateWall(old,ox,1).value-oy;
  }
  assert.ok((oldGap-newGap)/(7*20)>5,'the mean physical wall distance decreases by more than 5 m on this fixture');
+});
+
+test('new straight and random surveys never read wall geometry or the wall acceptance draw',()=>{
+ const forbidden=new Set(['mu','m','d','baseline','W','attempt','routeOffset','straightLaneTop']);
+ const input={seed:19,L:100,wallSide:'upper',driveFromEntrance:true,fleetMotionRevision:closeFleetMotionRevision};
+ const blind=new Proxy(input,{get(target,key){
+  assert.ok(!forbidden.has(key),'independent route accessed '+String(key));
+  return target[key];
+ }});
+ for(const route of [true,'random'])for(const t of [1,24.5,53,100])for(const i of [0,2,9,19])
+  assert.deepEqual(layeredForwardPose(blind,t,i,route),layeredForwardPose({...input,baseline:200},t,i,route));
+});
+
+test('corridor starts and all earlier positions survive a change to the unvisited wall',()=>{
+ const model={...createTwoLayerWallModel({L:100,seed:18,wallSide:'upper',sigmaM:0,sigmaDGeometry:0,deltaD:2}),
+  driveFromEntrance:true,fleetMotionRevision:closeFleetMotionRevision};
+ const d=model.d[1],changed={...model,d:[null,{...d,coefficients:d.coefficients.map((c,i)=>
+  d.origin+(d.start+i)*d.spacing >= 54?14:c)}]};
+ let lateChange=false;
+ for(const t of [1,16,31,45,78,100])for(const i of [0,1,2,9,19]){
+  const [x,y]=layeredForwardPose(model,t,i),[qx,qy]=layeredForwardPose(changed,t,i);
+  assert.equal(qx,x);
+  // Cubic basis support extends two knots left. Before 50 m the walls coincide.
+  if(x<=50)assert.equal(qy,y);
+  if(x>80 && Math.abs(qy-y)>1)lateChange=true;
+ }
+ assert.ok(lateChange);
+});
+
+test('public and replayed surveys keep each speed profile and use independent lane progress',()=>{
+ const raw={scene:'layered',wallSide:'upper',route:'random',vehicles:10,seed:11,rightMethod:'spline-slam'};
+ const input=simulatorSettings(raw),stress=simulatorSettings({...raw,speedProfile:'variable'});
+ const native=createSceneGeometry(input),variable=createSceneGeometry(stress);
+ assert.deepEqual(native.walls,variable.walls);
+ const prefix=(geometry,input,t)=>truePoses(t,10,geometry.wallModel,input.trajectory);
+ const a=prefix(native,input,1),b=prefix(native,input,100),x=prefix(native,input,46);
+ assert.deepEqual(a,prefix(variable,stress,1));
+ assert.deepEqual(b,prefix(variable,stress,100));
+ assert.notDeepEqual(x,prefix(variable,stress,46));
+ const progress=x.map(([v],i)=>(v-a[i][0])/(b[i][0]-a[i][0]));
+ assert.ok(Math.max(...progress)-Math.min(...progress)>.12);
+ const archived=normalizeInput({...input,fleetMotionRevision:previousCloseFleetRevision});
+ assert.equal(archived.fleetMotionRevision,previousCloseFleetRevision);
+ assert.notEqual(truthCacheKey(archived),truthCacheKey(input));
+ assert.notDeepEqual(truePoses(1,10,createSceneGeometry(archived).wallModel,archived.trajectory),a);
 });

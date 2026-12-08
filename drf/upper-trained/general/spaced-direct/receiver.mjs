@@ -22,7 +22,7 @@ import prior from './entrance-prior.mjs';
 import {DirectPoseCorrection} from './direct-correction.mjs';
 import {StraightLanes} from './straight-lanes.mjs';
 
-export function createRecovery({vehicles,mode,wallMode,finalT=100,directRefit=false,randomTenCorrection=null}){
+export function createRecovery({vehicles,mode,wallMode,finalT=100,directRefit=false,randomTenCorrection=null,independentObserver=null}){
  if(mode!=='spline-slam-range'||![3,10].includes(vehicles)||!['upper','random','straight'].includes(wallMode)){
   throw new RangeError('Spaced Direct requires a supported upper-wall fleet.');
  }
@@ -83,10 +83,12 @@ export function createRecovery({vehicles,mode,wallMode,finalT=100,directRefit=fa
    const dy=lanePoses[i][1]-y;
    return [x,y+dy/(1+(dy/1.2)**2)];
   });
-  physics.observe(wallPoses,wire);rays?.observe(reported,features);
+  const fitted=independentObserver?.step(wire,livePoses);
+  physics.observe(fitted??wallPoses,wire);rays?.observe(fitted??reported,features);
   if(heard&&(t===1||t===5||t===finalT||(t>5&&(t-5)%8===0))){
    curves=physicalOnly?physics.curves():fuseWall(physics.curves(),rays.curves(),probability<.5?1:.5);
+   if(fitted)curves=independentObserver.map(curves);
   }
-  return {estimatedPoses:livePoses,curves};
+  return {estimatedPoses:fitted??livePoses,curves};
  }};
 }

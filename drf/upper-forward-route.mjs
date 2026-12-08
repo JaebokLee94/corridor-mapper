@@ -1,4 +1,4 @@
-import {wallEndProgress} from './paper-preset.mjs?v=20261207-near-wall';
+import {wallEndProgress} from './paper-preset.mjs?v=20261208-independent-motion';
 import {createRng} from './rng.mjs';
 import {twoLayerWallBounds} from './wall.mjs';
 

@@ -2,29 +2,29 @@ import {upperRouteRevision,upperEstimatorRevision} from './upper-route-revision.
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
 import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261204-echo-only-joint';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { simulatorSettings as normalizeInput } from './experiment-settings.mjs?v=20261208-echo-lateral';
+import { simulatorSettings as normalizeInput } from './experiment-settings.mjs?v=20261208-independent-motion';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
-import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261207-near-wall';
+import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261208-independent-motion';
 import { wallXRange } from './wall-extent.mjs';
 import { renderMath } from './latex.mjs';
 import { setMathText } from './dom-math.mjs';
 import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261207-upper-forward';
 import { sweepCsv } from './sweep-export.mjs';
-import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261207-near-wall';
+import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261208-independent-motion';
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261207-short-gaps';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
 import { rightMethods, recordedMethodName, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-short-gaps';
-import { echoProtocol } from './echo-comparison.mjs?v=20261208-echo-lateral';
+import { echoProtocol } from './echo-comparison.mjs?v=20261208-independent-motion';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261208-echo-lateral';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261208-independent-motion';
 import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261207-near-wall';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261208-echo-lateral';
-import { createRunPreloader } from './run-preloader.mjs?v=20261207-near-wall';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261208-independent-motion';
+import { createRunPreloader } from './run-preloader.mjs?v=20261208-independent-motion';
 
 renderMath();
 const $ = id => document.getElementById(id), form = $('settings');
@@ -129,7 +129,7 @@ function fillSettings(input) {
   const saved=state.scenario?.input===input && state.protocol?.echoSpline;
   if(input.scene===PAPER_SETTINGS.scene)input={...input,scene:'layered',wallSide:'upper',route:'random'};
   const initializer=input.splineInitializer??(saved?(saved.parameters?.initializer??'range-rate'):spatialInitializer);
-  for (const [key, value] of Object.entries({splineInitializer:initializer,echoKnotM:2,echoSupportM:'',echoBackend:'auto',computeDevice:'auto',rightMethod:'wmp',...input})) {
+  for (const [key, value] of Object.entries({speedProfile:'native',splineInitializer:initializer,echoKnotM:2,echoSupportM:'',echoBackend:'auto',computeDevice:'auto',rightMethod:'wmp',...input})) {
     const field = form.elements.namedItem(key);
     if(key==='rightMethod'){field.value=canonicalRightMethod(value);continue;}
     if(['trajectory','slamInitialHeading','slamForwardOnly'].includes(key))continue;
@@ -143,10 +143,13 @@ function fillSettings(input) {
 }
 function updateSceneRoute(curved) {
   const route=state.unshownSettings.route;
+  const upper=$('wallConfiguration').value.startsWith('upper');
+  $('speedProfileField').hidden=!upper;
+  form.elements.speedProfile.disabled=!upper;
   $('slamRouteNote').hidden=!curved;
   $('slamRouteNote').textContent=route==='straight'?'Vehicles start at different positions and travel straight to the right.':route==='random'?
     'Each vehicle has its own random curve and speed profile.':
-    $('wallConfiguration').value==='upper'?'Vehicles partly follow the smoothed upper wall, each with its own bends and speed.':
+    $('wallConfiguration').value==='upper'?'Vehicles adjust their paths using the upper wall they have passed, with individual bends and speeds.':
     'Vehicles advance from left to right through the corridor.';
   $('regularRouteHelp').hidden=curved;
   $('slamRouteHelp').hidden=!curved;
@@ -161,7 +164,7 @@ function settings() {
   return sceneFormInput();
 }
 function createLocalWorker(name) {
-  const revision = '20261208-echo-lateral';
+  const revision = '20261208-independent-motion';
   return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
@@ -269,6 +272,7 @@ function serverSupportsMethod(input) {
   if(method==='spline-slam-range' && input.scene==='layered' && input.wallSide==='upper' && [3,10].includes(input.vehicles) &&
       (input.route==='straight' || input.routeRevision===upperRouteRevision) && input.fleetMotionRevision===closeFleetMotionRevision &&
       state.server.nearDirectRevision!==nearDirectRevision)return false;
+  if(input.independentPoseRevision && state.server.independentPoseRevision!==input.independentPoseRevision)return false;
   if(input.echoPoseRevision && state.server.nearEchoRevision!==input.echoPoseRevision)return false;
   const revision=upperSlamRevision(input);
   if(input.slamForwardOnly && state.server.generalForwardRevision!==generalForwardRevision)return false;
@@ -655,7 +659,7 @@ function updateHeatmapViewport() {
 }
 densityMap.onViewBoundsChange=contrastMap.onViewBoundsChange=updateHeatmapViewport;
 function sceneViewKey(input) {
-  return JSON.stringify([input.scene, input.wallSide, input.wallLengthM, input.driveToWallEnd, input.driveFromEntrance, input.fleetMotionRevision, input.routeRevision, input.route, input.trajectory, input.vehicles, input.seed, input.sigmaM, input.deltaM, input.sigmaDGeometry, input.deltaD]);
+  return JSON.stringify([input.scene, input.wallSide, input.wallLengthM, input.driveToWallEnd, input.driveFromEntrance, input.fleetMotionRevision, input.routeRevision, input.route, input.speedProfile, input.trajectory, input.vehicles, input.seed, input.sigmaM, input.deltaM, input.sigmaDGeometry, input.deltaD]);
 }
 let previewKey='',preview=[],previewBounds,previewFleetBounds,previewDomain;
 function previewWalls() {

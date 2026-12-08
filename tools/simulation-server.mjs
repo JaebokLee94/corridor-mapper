@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import {nearEchoRevision} from '../drf/near-echo-revision.mjs';
+import {nearEchoRevision,independentPoseRevision} from '../drf/near-echo-revision.mjs';
 import {upperRouteRevision,upperEstimatorRevision} from '../drf/upper-route-revision.mjs';
 import {nearDirectRevision} from '../drf/near-direct-revision.mjs';
 import {wall100Revision} from '../drf/map-calibration.mjs';
@@ -7,7 +7,7 @@ import { activeRightMethods, slamAlgorithmRevision, generalForwardRevision, uppe
 import { experimentSettings as normalizeInput } from '../drf/experiment-settings.mjs';
 import { viewGridLayout } from '../drf/display-field.mjs';
 import { createGrid } from '../drf/field.mjs';
-import { candidateDomain, fleetMotionRevision, closeFleetMotionRevision } from '../drf/paper-preset.mjs';
+import { candidateDomain, fleetMotionRevision, closeFleetMotionRevision, previousCloseFleetRevision } from '../drf/paper-preset.mjs';
 import { layeredDomain } from '../drf/scenario.mjs';
 /** Loopback-only computation service. Workers own jobs independently of clients.
  * SSE carries small availability notices; lossless binary packets are spooled to
@@ -238,7 +238,7 @@ export async function createSimulationServer({ root = defaultRoot, cacheDirector
         && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document';
       if (request.headers['sec-fetch-site'] === 'cross-site' && !enteringViewer) throw fail(403, 'Cross-site requests are not allowed');
       if (path === '/api/health' && request.method === 'GET') return json(response, 200,
-        { schema: 'echomap-server/1', service: 'echomap-local', mapCalibration:wall100Revision, independentMethods:true, fleetMotionRevision, fleetMotionRevisions:[fleetMotionRevision,closeFleetMotionRevision], routeRevision:upperRouteRevision, upperEstimatorRevision, nearDirectRevision, nearEchoRevision, driveFromEntrance:true, layeredWallLengthM:100, driveToWallEnd:true, slamEchoOnly:true, slamRangeOnly:true, slamInitialHeading:true, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperTrainedRevision, rightMethods:activeRightMethods, maxConcurrent: 1, sweepWorkers, retentionHours: completedTtlMs / 3600000 });
+        { schema: 'echomap-server/1', service: 'echomap-local', mapCalibration:wall100Revision, independentMethods:true, fleetMotionRevision, fleetMotionRevisions:[fleetMotionRevision,previousCloseFleetRevision,closeFleetMotionRevision], routeRevision:upperRouteRevision, upperEstimatorRevision, nearDirectRevision, nearEchoRevision, independentPoseRevision, driveFromEntrance:true, layeredWallLengthM:100, driveToWallEnd:true, slamEchoOnly:true, slamRangeOnly:true, slamInitialHeading:true, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperTrainedRevision, rightMethods:activeRightMethods, maxConcurrent: 1, sweepWorkers, retentionHours: completedTtlMs / 3600000 });
       if (path === '/api/jobs') {
         if (request.method === 'GET') { await cleanup(); return json(response, 200, { jobs: [...jobs.values()].map(view).reverse() }); }
         if (request.method === 'POST') {

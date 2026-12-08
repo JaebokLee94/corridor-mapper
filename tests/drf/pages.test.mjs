@@ -38,18 +38,24 @@ test('Pages ships the original simulator with all dependencies and no design pre
   }
 });
 
-test('published online and sweep workers request one version of each wall estimator GPU dependency', () => {
+test('published workers use consistent versions of the physical acquisition and wall estimators', () => {
   const root=new URL('../../',import.meta.url),read=path=>readFileSync(new URL(path,root),'utf8');
   const entries={
     'drf.html':['app.mjs','offline.bundle.js'],
-    'drf/app.mjs':['experiment-settings.mjs','echo-comparison.mjs','sweep.mjs'],
+    'drf/app.mjs':['experiment-settings.mjs','echo-comparison.mjs','sweep.mjs','scenario.mjs','paper-preset.mjs'],
+    'drf/experiment-settings.mjs':['scenario.mjs','paper-preset.mjs','near-echo-revision.mjs'],
+    'drf/scenario.mjs':['layered-forward-route.mjs','paper-preset.mjs'],
+    'drf/scenario.worker.mjs':['prepare-scenario.mjs'],
+    'drf/prepare-scenario.mjs':['scenario.mjs','truth-cache.mjs'],
+    'drf/layered-forward-route.mjs':['paper-preset.mjs'],
     'drf/run.worker.mjs':['method-client.mjs','run-engine.mjs','compare.worker.mjs','field.worker.mjs'],
     'drf/device-benchmark.mjs':['method-client.mjs','compare.worker.mjs'],
     'drf/run-engine.mjs':['experiment-settings.mjs','echo-comparison.mjs'],
     'drf/compare.worker.mjs':['echo-comparison.mjs'],
     'drf/sweep.mjs':['experiment-settings.mjs','echo-comparison.mjs','sweep.worker.mjs'],
     'drf/sweep.worker.mjs':['sweep.mjs'],
-    'drf/echo-comparison.mjs':['model-runtime.mjs','echospline-cnn.mjs','echospline.mjs','spline-gpu.mjs','echoarc-cnn.mjs','spline-cnn-gpu.mjs'],
+    'drf/echo-comparison.mjs':['upper-trained/index.mjs','paper-preset.mjs','model-runtime.mjs','echospline-cnn.mjs','echospline.mjs','spline-gpu.mjs','echoarc-cnn.mjs','spline-cnn-gpu.mjs'],
+    'drf/upper-trained/index.mjs':['general/spaced-direct/receiver.mjs','general/spaced-direct/independent/index.mjs','general/independent-echo/receiver.mjs'],
     'drf/spline-cnn-gpu.mjs':['arc-gpu.mjs'],
     'drf/echoarc-cnn.mjs':['arc-gpu.mjs'],
     'drf/arc-gpu.mjs':['arc-gpu-norm.mjs'],
@@ -71,6 +77,8 @@ test('published online and sweep workers request one version of each wall estima
     }
   }
   const app=read('drf/app.mjs');
-  assert.match(app,/const revision = '[\w-]+';/);
+  const release=versions.get('app.mjs');
+  for(const module of ['offline.bundle.js','scenario.mjs','paper-preset.mjs','layered-forward-route.mjs','truth-cache.mjs','experiment-settings.mjs','upper-trained/index.mjs','general/spaced-direct/receiver.mjs','general/spaced-direct/independent/index.mjs','general/independent-echo/receiver.mjs','compare.worker.mjs','sweep.worker.mjs'])assert.equal(versions.get(module),release,module);
+  assert.ok(app.includes("const revision = '"+release+"';"));
   assert.ok(app.includes('./${name}.worker.mjs?v=${revision}'), 'dynamic worker entry is versioned');
 });

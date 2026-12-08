@@ -1,5 +1,5 @@
-import { normalizeInput, createSceneGeometry, generateTruthSnapshot, measureTruthSnapshot, generateSnapshot } from './scenario.mjs?v=20261207-near-wall';
-import { getTruthBundle } from './truth-cache.mjs?v=20261207-near-wall';
+import { normalizeInput, createSceneGeometry, generateTruthSnapshot, measureTruthSnapshot, generateSnapshot } from './scenario.mjs?v=20261208-independent-motion';
+import { getTruthBundle } from './truth-cache.mjs?v=20261208-independent-motion';
 
 const eligible = input => input.seed >= 1 && input.seed <= 10 && input.vehicles <= 10;
 /** Read existing raw paths only. A miss must never generate paths, add noise or
