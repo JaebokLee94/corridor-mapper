@@ -20,6 +20,7 @@ import rayWeights from './ray-weights.mjs';
 import gateWeights from './gate-weights.mjs';
 import prior from './entrance-prior.mjs';
 import {DirectPoseCorrection} from './direct-correction.mjs';
+import {StraightLanes} from './straight-lanes.mjs';
 
 export function createRecovery({vehicles,mode,wallMode,finalT=100,directRefit=false}){
  if(mode!=='spline-slam-range'||![3,10].includes(vehicles)||!['upper','random','straight'].includes(wallMode)){
@@ -27,6 +28,7 @@ export function createRecovery({vehicles,mode,wallMode,finalT=100,directRefit=fa
  }
  const correction=directRefit?new DirectPoseCorrection(vehicles,wallMode):null;
  const physicalOnly=directRefit&&wallMode==='straight';
+ const lanes=physicalOnly?new StraightLanes(vehicles):null;
  const physics=new PhysicalMap(EchoSpline,'upper'),rays=physicalOnly?null:new RayReadout(rayWeights,vehicles);
  const gate=new MotionGate(gateWeights),profile=new GraphProfile();
  let base,linked,orientation,rank,anchor,measured,previous,curves=[],heard=false,t=0;
@@ -72,10 +74,18 @@ export function createRecovery({vehicles,mode,wallMode,finalT=100,directRefit=fa
   previous=estimatedPoses;
   heard||=wire.configs.some(row=>row.paths.some(z=>z.dHat>0));
   const reported=correction?correction.step(wire,estimatedPoses):estimatedPoses;
-  physics.observe(reported,wire);rays?.observe(reported,features);
+  const lanePoses=lanes?lanes.step(wire,reported):reported;
+  const wallPoses=vehicles===10?lanePoses:reported;
+  // Three ranges give a sparse wall projection. Keep the native mapping foci
+  // there. For the live trajectory, bound the influence of weak lane fixes.
+  const livePoses=lanePoses===reported?reported:reported.map(([x,y],i)=>{
+   const dy=lanePoses[i][1]-y;
+   return [x,y+dy/(1+(dy/1.2)**2)];
+  });
+  physics.observe(wallPoses,wire);rays?.observe(reported,features);
   if(heard&&(t===1||t===5||t===finalT||(t>5&&(t-5)%8===0))){
    curves=physicalOnly?physics.curves():fuseWall(physics.curves(),rays.curves(),probability<.5?1:.5);
   }
-  return {estimatedPoses:reported,curves};
+  return {estimatedPoses:livePoses,curves};
  }};
 }
