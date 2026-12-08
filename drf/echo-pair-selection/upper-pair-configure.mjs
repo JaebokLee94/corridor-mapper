@@ -3,7 +3,7 @@ import {createUpperPairSelector} from './upper-selector.mjs?v=20261208-upper-map
 import {options} from './upper-pair-options.mjs?v=20261208-upper-map-speed';
 import {distinctEchoes} from './upper-pair-thin.mjs?v=20261208-upper-map-speed';
 
-// Called after the historical selector has been constructed, before the first measurement.
+// The base arm keeps the historical selector; other arms construct their own.
 // Explicit user-specified knot spacing/support take precedence over the fitted defaults.
 export function configureReducedPair(estimator,policy,weights,{echoKnotM,echoSupportM}={}) {
   if(!policy)return;

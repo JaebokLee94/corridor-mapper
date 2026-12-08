@@ -1,6 +1,6 @@
 import policy from './known-spline-policy.mjs?v=20261208-upper-map-speed';
 import {wallConfiguration} from './map-calibration.mjs';
-export {compactWall} from './compact-wall.mjs?v=20261208-upper-map-speed';
+export {compactWall} from './compact-wall.mjs?v=20261209-shared-compute';
 export function knownSplineRecipe(input,id){
   if(input.upperMapRevision!=='upper-map-speed-fit-20261208' || !Object.hasOwn(policy,id) || input.mapCalibration!=='entrance-wall100-20261207' ||
       input.scene!=='layered' || ![3,10].includes(input.vehicles) ||

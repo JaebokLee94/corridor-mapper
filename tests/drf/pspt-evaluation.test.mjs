@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { wallXRange, clipWallPath } from '../../drf/wall-extent.mjs';
 import { createGrid } from '../../drf/field.mjs';
-import { createPSPTEvaluator, psptSnapshotCsv } from '../../drf/pspt-evaluate.mjs';
+import { createPSPTEvaluator, createWallEvaluationReference, psptSnapshotCsv } from '../../drf/pspt-evaluate.mjs';
 
 // A flat upper wall with only past x=30 echoes. No lower wall is supplied to
 // evaluation; candidate generation/classification is outside this fixture.
@@ -265,4 +265,21 @@ test('map F1 counts unseen wall, penalizes spurious map length, and never fills 
   const points=[[2,22],[4,22]],mapped=run([a,b],[{from:'a',to:'b',points,curve:points}]);
   assert.ok(mapped.offWallM>1 && mapped.mapF1<1 && mapped.mapF1>.85);
   assert.ok(mapped.centre.mapF1<1 && mapped.hermite.mapF1===mapped.mapF1);
+});
+
+
+test('shared truth samples reveal only the calling delayed evaluator observed prefix',()=>{
+  const hits=[[1,0],[-5,0],[6,0]], scenario={input:{roughness:0,sigmaP:0,sigmaD:.4},
+    walls:[[[-6,0],[8,0]]],truth:hits.map(s=>({configs:[{specular:[{s}],diffuse:[]}]}))};
+  const shared=createWallEvaluationReference(scenario),fast=createPSPTEvaluator(scenario,grid,shared),
+    delayed=createPSPTEvaluator(scenario,grid,shared);
+  const at=(e,t)=>e.step({t,candidates:[],curves:[]},{diagnostics:{}});
+  at(fast,3);
+  for(let t=1;t<=3;t++){
+    const v=at(delayed,t);
+    const expected=Array.from({length:281},(_,k)=>-6+14*(k/280))
+      .filter(x=>hits.slice(0,t).some(([h])=>(h-x)**2<=1));
+    assert.deepEqual(v.observed.map(([x])=>Number(x.toFixed(8))),expected.map(x=>Number(x.toFixed(8))));
+    assert.deepEqual(v,at(createPSPTEvaluator(scenario,grid),t));
+  }
 });

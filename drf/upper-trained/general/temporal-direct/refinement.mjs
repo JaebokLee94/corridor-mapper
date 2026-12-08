@@ -35,7 +35,13 @@ function read(wire, n, old) {
       obs[i][j] = obs[j][i] = 1;
     }
   }
-  return { d, r, obs };
+  // Symmetric pair height from measured lengths. Echoes carried from a previous
+  // frame are valid for the motion model; only fresh echoes enter the signature and registration.
+  const op = matrix(n);
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    op[i][j] = op[j][i] = 0.5 * Math.sqrt(Math.max(0, r[i][j] * r[i][j] - d[i][j] ** 2));
+  }
+  return { d, r, obs, op };
 }
 // Estimate per-car reflector height from each available measured triangle and align
 // the resulting height sequences against earlier values from other vehicles.
@@ -46,15 +52,14 @@ class EchoSignature {
   }
   step(packet, p) {
     const n = this.n,
-      { r, d, obs } = packet,
-      o = r.map((q, i) =>
-        q.map((x, j) => (obs[i][j] ? 0.5 * Math.sqrt(Math.max(0, x * x - d[i][j] ** 2)) : 0)),
-      );
+      { op, obs } = packet,
+      o = op.map((row, i) => row.map((h, j) => obs[i][j] ? h : 0));
     const h = o.map((a, i) => {
       const triangles = [];
       for (let j = 0; j < n; j++)
         if (a[j] > 0.12)
-          for (let k = 0; k < n; k++)
+          // Each unordered pair contributes two identical heights to the old lower median.
+          for (let k = j + 1; k < n; k++)
             if (a[k] > 0.12 && o[j][k] > 0.12)
               triangles.push(Math.min(80, (a[j] * a[k]) / o[j][k]));
       triangles.sort((x, y) => x - y);
@@ -108,12 +113,12 @@ class DirectedLinkObserver {
       t = wire.t - 1,
       w = this.weights,
       W = w.w,
-      { d, r, obs } = packet;
+      { d, r, obs, op } = packet;
     const H = this.width,
       signature = this.signatures.step(packet, p);
-    const off = center(p),
-      cx = mean(p.map((q) => q[0])),
-      cy = mean(p.map((q) => q[1]));
+    const cx = mean(p.map((q) => q[0])),
+      cy = mean(p.map((q) => q[1])),
+      off = p.map(([x, y]) => [x - cx, y - cy]);
     const s = { p, d, r, cx, cy };
     if (!t) this.start = s;
     const old = (k) => this.history.at(-Math.min(k, this.history.length)) ?? s,
@@ -121,7 +126,6 @@ class DirectedLinkObserver {
       l4 = old(4),
       l5 = old(5),
       l16 = old(16);
-    const op = r.map((v, i) => v.map((x, j) => 0.5 * Math.sqrt(Math.max(0, x * x - d[i][j] ** 2))));
     const height = op.map((a) => a.reduce((x, y) => x + y, 0) / (n - 1)),
       dm = d.map((a) => a.reduce((x, y) => x + y, 0) / (n - 1));
     const dh = p.map(([x, y], i) => [x - l1.p[i][0], y - l1.p[i][1]]),
@@ -295,21 +299,21 @@ function orthogonalRegistrations(u, to) {
 }
 function registerFrame(u, to, rel, pred, packet) {
   const n = u.length,
-    { r, d, obs } = packet,
-    op = r.map((row, i) => {
+    { op, obs } = packet,
+    heights = op.map((row, i) => {
       let h = 0,
         count = 0;
       for (let j = 0; j < n; j++)
         if (obs[i][j]) {
-          h += 0.5 * Math.sqrt(Math.max(0, row[j] ** 2 - d[i][j] ** 2));
+          h += row[j];
           count++;
         }
       return count ? h / count : null;
     });
-  const measured = op.filter((v) => v !== null),
+  const measured = heights.filter((v) => v !== null),
     ref = measured.length ? mean(measured) : 0;
   const yh = to.map(
-    (p, i) => p[1] + 0.18 * cut(op[i] === null ? 0 : 1.65 * (ref - op[i]) - p[1], -7, 7),
+    (p, i) => p[1] + 0.18 * cut(heights[i] === null ? 0 : 1.65 * (ref - heights[i]) - p[1], -7, 7),
   );
   const [a, b] = orthogonalRegistrations(
     u,

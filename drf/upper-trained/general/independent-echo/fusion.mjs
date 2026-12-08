@@ -1,3 +1,5 @@
+import {EchoFeatures} from '../spaced-echo/formation/features.mjs';
+
 // Delta blend preserves the surveyed initial positions and forward travel. Blending
 // coefficients are fixed on validation data, independent of the observed speed.
 export function mixPoses(old, candidate, xWeight, yWeight) {
@@ -12,10 +14,24 @@ export function readReflections(wire, vehicles) {
   const reflections = Array.from({length:vehicles * (vehicles - 1) / 2}, () => []);
   for (const {i, j, paths} of wire.configs) {
     const a = Math.min(i, j) - 1, b = Math.max(i, j) - 1;
+    if (a < 0 || b >= vehicles || a >= b) continue;
     const slot = a * (2 * vehicles - a - 1) / 2 + b - a - 1;
     reflections[slot] = paths.map(p => p.dHat);
   }
   return reflections;
+}
+
+// One reader per receiver run. Models share the current features, but keep their own hidden state.
+export function createEchoFrameReader(vehicles) {
+  let extractor, lastWire, frame;
+  return wire => {
+    if (wire !== lastWire) {
+      if (wire.t === 1) extractor = new EchoFeatures(wire.slamKnownStarts);
+      frame = extractor.step(readReflections(wire, vehicles));
+      lastWire = wire;
+    }
+    return frame;
+  };
 }
 
 // Physical echo map observes the corrected foci before producing any wall geometry.

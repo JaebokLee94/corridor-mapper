@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EchoComparison } from '../../drf/echo-comparison.mjs';
+import {simulatorSettings} from '../../drf/experiment-settings.mjs';
+import {Worker} from 'node:worker_threads';
+import {workerMethod} from '../../drf/method-client.mjs';
+import {createRunEngine} from '../../drf/run-engine.mjs';
+import { EchoComparison, estimateFinalMaps, sharesKnownSpline } from '../../drf/echo-comparison.mjs';
 
 function comparison(shared=true){
   const estimator=Object.create(EchoComparison.prototype);
@@ -40,4 +44,93 @@ test('nonshared combined and independent side results retain their original obje
   assert.equal(estimator.stepSide('echoSpline',{t:2}),left);
   assert.equal(estimator.stepSide('guarded',{t:2}),right);
   assert.equal(Object.hasOwn(right,'sharedPrefix'),false);assert.equal(right.ms,7);assert.equal(right.gpuCalls,0);
+});
+
+
+const current={scene:'layered',wallSide:'upper',vehicles:3,route:'random',snapshots:9,rightMethod:'spline-cnn-fast',
+  sigmaP:0,sigmaD:.4,specular:true,roughness:0,lambda0:0,computeDevice:'cpu'};
+
+function echoPacket(t){
+  const poses=[[t,1],[t+2,-1],[t+5,2]],configs=[];
+  for(let i=0;i<3;i++)for(let j=i+1;j<3;j++){
+    const a=poses[i],b=poses[j],dHat=Math.hypot(a[0]-b[0],16-a[1]-b[1]);
+    configs.push({i:i+1,j:j+1,pHat_i:a,pHat_j:b,Sigma_i:[0,0,0],Sigma_j:[0,0,0],paths:[{dHat,sigmaD:.4}]});
+  }
+  return {t,configs};
+}
+
+test('one fit feeds both current upper-wall readouts and preserves every standalone curve',async()=>{
+  for(const route of [undefined,'straight','random'])for(const vehicles of [3,10]){
+    const opts=simulatorSettings({...current,route,vehicles});
+    assert.equal(sharesKnownSpline(opts),true);
+    assert.equal(sharesKnownSpline({...opts,echoSupportM:5}),false);
+    assert.equal(sharesKnownSpline({...opts,rightMethod:'spline-slam'}),false);
+  }
+  const opts=simulatorSettings(current),domain=[0,30,-6,20];
+  const both=new EchoComparison(opts,domain),left=new EchoComparison(opts,domain,'echoSpline'),
+    right=new EchoComparison(opts,domain,'guarded');
+  assert.equal(both.sharedCompact,true);
+  assert.equal(both.fixedSpline,both.spline);
+  const seen=[],estimate=both.spline.estimate.bind(both.spline);
+  both.spline.estimate=details=>{seen.push(details);return estimate(details);};
+  let nonempty=0;
+  try{
+    for(let t=1;t<=9;t++){
+      const wire=echoPacket(t),pair=await both.step(wire);
+      assert.deepEqual(pair.echoSpline.curves,(await left.stepSide('echoSpline',wire)).curves);
+      assert.deepEqual(pair.guarded.curves,(await right.stepSide('guarded',wire)).curves);
+      assert.equal(pair.echoSpline.fit,undefined);
+      if(pair.guarded.curves.length)nonempty++;
+    }
+    assert.ok(nonempty);
+    assert.deepEqual(seen,['compact',false,false,false,'compact',false,false,false,'compact']);
+  }finally{both.close();left.close();right.close();}
+});
+
+test('shared live worker steps exactly once per prefix through single step, resume and close',async()=>{
+  const input=simulatorSettings({...current,snapshots:3}),messages=[],opened=[],steps=[],closed=[];
+  const wire=[1,2,3].map(echoPacket),domain=[0,25,-6,20];
+  const scene={input,wire,domain,walls:[[[0,8],[25,8]]],truth:wire.map(()=>({configs:[]}))};
+  const engine=createRunEngine({emit:m=>messages.push(m),prepare:async()=>scene,yieldTask:()=>Promise.resolve(),
+    createFieldClient:()=>({step:({t})=>({t}),close(){}}),
+    createMethod:side=>{
+      opened.push(side);
+      return {step:packet=>{
+        steps.push(packet.t);
+        return {echoSpline:{candidates:[],curves:[],ms:2},guarded:{candidates:[],curves:[],ms:1}};
+      },close:()=>closed.push(side)};
+    }});
+  await engine.command({type:'start',requestId:1,input,single:true});
+  assert.equal(messages.at(-1).mode,'paused');
+  await engine.command({type:'step',requestId:1});
+  assert.equal(messages.at(-1).next,2);
+  await engine.command({type:'resume',requestId:1});
+  assert.equal(messages.at(-1).mode,'done');
+  assert.deepEqual(opened,[undefined]);
+  assert.deepEqual(closed,opened);
+  assert.deepEqual(steps,[1,2,3]);
+  for(const side of ['echoSpline','guarded'])
+    assert.deepEqual(messages.filter(m=>m.type==='method-frame' && m.side===side).map(m=>m.t),steps);
+  assert.deepEqual(messages.filter(m=>m.type==='frame').map(m=>m.next),steps);
+});
+
+
+test('node comparison worker and final-only sweep preserve both distinct wall outputs',async()=>{
+  const opts=simulatorSettings(current),domain=[0,30,-6,20],wires=Array.from({length:9},(_,i)=>echoPacket(i+1));
+  const worker=new Worker(new URL('../../tools/simulation-worker.mjs',import.meta.url),{workerData:{mode:'estimator'}});
+  const client=workerMethod(worker,undefined,opts,domain),solo=new EchoComparison(opts,domain,'guarded');
+  try{
+    await client.ready;
+    let live,standalone;
+    for(const wire of wires){
+      live=await client.step(wire);
+      standalone=await solo.stepSide('guarded',wire);
+      assert.deepEqual(live.guarded.curves,standalone.curves);
+      assert.equal(live.guarded.sharedSplineOwner,'echoSpline');
+      assert.equal(live.guarded.device.requested,'cpu');
+    }
+    const final=await estimateFinalMaps(opts,domain,wires);
+    assert.deepEqual(final.echoSpline.curves,live.echoSpline.curves);
+    assert.deepEqual(final.guarded.curves,standalone.curves);
+  }finally{client.close();solo.close();}
 });

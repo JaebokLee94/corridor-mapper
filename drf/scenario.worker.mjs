@@ -1,4 +1,4 @@
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261208-upper-map-speed';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261209-shared-compute';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'generate') return;
   try {

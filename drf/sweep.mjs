@@ -1,9 +1,9 @@
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261208-upper-map-speed';
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261208-upper-map-speed';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261209-shared-compute';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261209-shared-compute';
 import { createGrid, createField } from './field.mjs?v=20261119-cnn-stride4';
 import { percentile } from './statistics.mjs';
-import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261207-short-gaps';
-import { EchoComparison } from './echo-comparison.mjs?v=20261208-upper-map-speed';
+import { createPSPTEvaluator, createWallEvaluationReference } from './pspt-evaluate.mjs?v=20261209-shared-compute';
+import { EchoComparison } from './echo-comparison.mjs?v=20261209-shared-compute';
 
 function summarize(frame, evaluation) {
   const keys = ['precision', 'surfacePrecision', 'recall', 'holdRate', 'firstSupportPrecision',
@@ -29,7 +29,8 @@ export async function runExperiment(raw, progress = () => {}, prepare = generate
   if (input.sigmaD === 0) throw new Error('Both methods require range SD σd > 0; exact zero range noise is unsupported.');
   const scenario = await prepare(input), grid = createGrid(input.grid, input.grid, scenario.domain),
     field = createField(grid, { band: input.band, perimeter: input.perimeter }),
-    evaluators = Object.fromEntries(['echoSpline', 'guarded'].map(key => [key, createPSPTEvaluator(scenario, grid)])),
+    evaluationReference = createWallEvaluationReference(scenario),
+    evaluators = Object.fromEntries(['echoSpline', 'guarded'].map(key => [key, createPSPTEvaluator(scenario, grid,evaluationReference)])),
     estimator = new EchoComparison(input,scenario.domain,undefined,stationaryCandidates), timings = [];
   try {
     await estimator.loadModel({useGpu:!!globalThis.navigator?.gpu});
@@ -38,7 +39,7 @@ export async function runExperiment(raw, progress = () => {}, prepare = generate
     for (const wire of scenario.wire) {
       frame = field.step({t:wire.t,configs:wire.configs}); fieldMs += frame.ms;
       const methods = await estimator.step(wire);
-      for (const key of Object.keys(methods)) estimatorMs[key] += methods[key].ms;
+      for (const key of Object.keys(estimatorMs)) estimatorMs[key] += methods[key].ms;
       timings.push(frame.ms + methods.guarded.ms + methods.echoSpline.ms);
       const start = performance.now();
       const guarded = evaluators.guarded.step({ ...frame, method: estimator.id, curveMethod:estimator.id, ...methods.guarded }, null, methods.guarded.bridges, methods.guarded.extendedBridges, methods.guarded.checkedChains);
@@ -106,7 +107,7 @@ export function startSweep(jobs, onProgress, workerCount = Math.min(4, Math.max(
   }
   const count = Math.min(jobs.length, workerCount);
   for (let k = 0; k < count; k++) {
-    const worker = new Worker(new URL('./sweep.worker.mjs?v=20261208-upper-map-speed', import.meta.url), { type: 'module' }); workers.push(worker);
+    const worker = new Worker(new URL('./sweep.worker.mjs?v=20261209-shared-compute', import.meta.url), { type: 'module' }); workers.push(worker);
     worker.onmessage = ({ data }) => {
       if (cancelled || settled) return;
       if (data.type === 'error') { settled = true; stop(); fail(new Error(data.message)); return; }

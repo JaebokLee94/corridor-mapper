@@ -1,4 +1,4 @@
-import { EchoComparison } from './echo-comparison.mjs?v=20261208-upper-map-speed';
+import { EchoComparison } from './echo-comparison.mjs?v=20261209-shared-compute';
 // Only declared sensor noise and measured snapshots cross the inference boundary.
 let estimator,side;
 globalThis.onmessage=async ({data})=>{
@@ -16,6 +16,11 @@ globalThis.onmessage=async ({data})=>{
       if (!estimator) throw new Error('Comparison worker must be initialized');
       const methods=await (side?estimator.stepSide(side,data.snapshot):estimator.step(data.snapshot));
       if(side)methods.device=estimator.deviceInfo();
+      else if(estimator.sharedCompact){
+        const device=estimator.deviceInfo();
+        methods.echoSpline.device=device;
+        methods.guarded.device=device;
+      }
       globalThis.postMessage({type:'candidates',requestId:data.requestId,t:data.snapshot.t,methods});
     } else throw new Error('Unknown comparison message');
   } catch(error) {globalThis.postMessage({type:'error',requestId:data.requestId,message:error.message});}

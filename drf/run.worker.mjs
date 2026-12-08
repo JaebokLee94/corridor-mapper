@@ -1,9 +1,9 @@
 import { workerDisplayField, workerMethod } from './method-client.mjs?v=20261208-upper-map-speed';
-import { preparePublicScenario } from './public-measure.mjs?v=20261208-upper-map-speed';
-import { createRunEngine } from './run-engine.mjs?v=20261208-upper-map-speed';
-import { warmTruthCache } from './prepare-scenario.mjs?v=20261208-upper-map-speed';
-import { normalizeInput } from './scenario.mjs?v=20261208-upper-map-speed';
-import { truthCacheKey } from './truth-cache.mjs?v=20261208-upper-map-speed';
+import { preparePublicScenario } from './public-measure.mjs?v=20261209-shared-compute';
+import { createRunEngine } from './run-engine.mjs?v=20261209-shared-compute';
+import { warmTruthCache } from './prepare-scenario.mjs?v=20261209-shared-compute';
+import { normalizeInput } from './scenario.mjs?v=20261209-shared-compute';
+import { truthCacheKey } from './truth-cache.mjs?v=20261209-shared-compute';
 
 const identity = raw => {
   const input = normalizeInput(raw);
@@ -19,7 +19,7 @@ const engine = createRunEngine({ prepare:preparePublicScenario,
   },
   createMethod(side,input,domain){
     const worker=globalThis.__echoMethodUrl?new Worker(globalThis.__echoMethodUrl):
-      new Worker(new URL('./compare.worker.mjs?v=20261208-upper-map-speed',import.meta.url),{type:'module'});
+      new Worker(new URL('./compare.worker.mjs?v=20261209-shared-compute',import.meta.url),{type:'module'});
     return workerMethod(worker,side,input,domain);
   },
   emit(message) {

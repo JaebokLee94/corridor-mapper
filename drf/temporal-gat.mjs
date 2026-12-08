@@ -167,9 +167,7 @@ function predictedContact(track, [a, s], rangeFit) {
   refineGatContacts(track.slice(0, 4), contacts, physical);
   return [...raw, s, contacts[0], contacts[1]];
 }
-function weightedMedian(values) {
-  let total = 0;
-  for (const p of values) total += p.w;
+function weightedMedian(values, total) {
   let accumulated = 0;
   for (const p of values.sort((a, b) => a.y - b.y)) {
     accumulated += p.w;
@@ -177,16 +175,10 @@ function weightedMedian(values) {
   }
   return values.at(-1).y;
 }
-// X bins supply at most one robust inducing value each. This bounds memory
-// for an RBF Gaussian process to O(k²), computation O(k³ + k · queries).
-// Solve (K+noise I)alpha=y-mean by Cholesky; do not extrapolate past support.
-function spatialGP(
-  contacts,
-  limits,
-  { bin = 1.3, length = 5, noise = 0.12, blend = 0, cut = 1, maxGap = 10, correctionScale = Infinity } = {}
-) {
-  if (!limits || contacts.length < 4) return [];
-  const groups = new Map();
+// Accumulate weighted x and total weight in original arrival order. Sorting y
+// for a median must not change that order for the next prefix.
+function updateBins(groups, contacts, { bin, blend, cut, correctionScale }) {
+  let changed = false;
   for (const [a, b, conf, c, d] of contacts) {
     if (conf > cut) continue;
     const weight = blend / (1 + ((c - a) ** 2 + (d - b) ** 2) / (correctionScale * correctionScale));
@@ -194,23 +186,31 @@ function spatialGP(
       y = b + (d - b) * weight,
       id = Math.floor(x / bin),
       w = 1 / (0.5 + conf) ** 2;
-    if (!groups.has(id)) groups.set(id, []);
-    groups.get(id).push({ x, y, w });
+    let g = groups.get(id);
+    if (!g) {
+      g = { total: 0, sumX: 0, values: [], center: null };
+      groups.set(id, g);
+    }
+    g.total += w;
+    g.sumX += w * x;
+    g.values.push({ y, w });
+    g.center = null;
+    if (g.values.length >= 2) changed = true;
   }
+  return changed;
+}
+// One robust inducing point per supported x bin. Solve (K+noise I)alpha=y-mean
+// with O(k²) memory and O(k³) work when the observed centers change.
+function fitSpatialGP(groups, { length, noise }) {
   const centers = [];
   for (const g of groups.values()) {
-    if (g.length < 2) continue;
-    let wt = 0,
-      x = 0;
-    for (const p of g) {
-      wt += p.w;
-      x += p.w * p.x;
-    }
-    centers.push([x / wt, weightedMedian(g), g.length]);
+    if (g.values.length < 2) continue;
+    g.center ??= [g.sumX / g.total, weightedMedian(g.values, g.total), g.values.length];
+    centers.push(g.center);
   }
   centers.sort((a, b) => a[0] - b[0]);
   const k = centers.length;
-  if (k < 2) return [];
+  if (k < 2) return null;
   const L = new Float64Array(k * k),
     a = new Float64Array(k),
     mu = centers.reduce((s, c) => s + c[1], 0) / k,
@@ -231,6 +231,11 @@ function spatialGP(
     for (let j = i + 1; j < k; j++) v -= L[j * k + i] * a[j];
     a[i] = v / L[i * k + i];
   }
+  return { centers, a, mu, inv };
+}
+function sampleSpatialGP(fit, limits, maxGap) {
+  if (!fit || !limits) return [];
+  const { centers, a, mu, inv } = fit, k = centers.length;
   const curves = [];
   let start = 0;
   for (let i = 1; i <= k; i++) {
@@ -256,7 +261,8 @@ class TemporalGatGpr {
     this.weights = w;
     this.predict = compileAttention(w);
     this.tracks = new MeasuredEchoHistory();
-    this.contacts = [];
+    this.pendingContacts = [];
+    this.bins = new Map();
     this.options = options;
     this.gatMs = 0;
     this.gprMs = 0;
@@ -269,7 +275,7 @@ class TemporalGatGpr {
     const start = performance.now();
     let rows = 0;
     this.tracks.each(wire, (track) => {
-      this.contacts.push(observedContact(track, this.predict, this.options.rangeFit));
+      this.pendingContacts.push(observedContact(track, this.predict, this.options.rangeFit));
       rows++;
     });
     this.maxGraphRows = Math.max(this.maxGraphRows, rows * 7);
@@ -277,7 +283,11 @@ class TemporalGatGpr {
   }
   estimate() {
     const start = performance.now();
-    this.curve = spatialGP(this.contacts, this.limits, this.options);
+    if (updateBins(this.bins, this.pendingContacts, this.options))
+      this.gp = fitSpatialGP(this.bins, this.options);
+    this.pendingContacts.length = 0;
+    // Vehicle positions can extend the reporting domain even on frames without an echo.
+    this.curve = sampleSpatialGP(this.gp, this.limits, this.options.maxGap);
     this.gprMs += performance.now() - start;
     return { curves: this.curve, candidates: [] };
   }
@@ -323,7 +333,7 @@ class TemporalGatGpr {
     }
     for (let i = 0; i < tracks.length; i++) {
       const p = values?.subarray(2 * i, 2 * i + 2) ?? this.predict(nodes.subarray(105 * i, 105 * i + 105));
-      this.contacts.push(predictedContact(tracks[i], p, this.options.rangeFit));
+      this.pendingContacts.push(predictedContact(tracks[i], p, this.options.rangeFit));
     }
     this.gatMs += performance.now() - start;
   }

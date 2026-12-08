@@ -1,7 +1,7 @@
-import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261207-short-gaps';
+import { createPSPTEvaluator, createWallEvaluationReference } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 import { diffuseProfile } from './diffuse.mjs';
-import { createSweepProfileSource } from './diagnostic-profile.mjs?v=20261208-upper-map-speed';
-let evaluator, secondEvaluator, scenario;
+import { createSweepProfileSource } from './diagnostic-profile.mjs?v=20261209-shared-compute';
+let evaluator, secondEvaluator, scenario, reference;
 let sweepSource, sweepKey;
 self.onmessage = ({ data }) => {
   try {
@@ -12,8 +12,11 @@ self.onmessage = ({ data }) => {
       self.postMessage({ type: 'sweep-diagnostic', requestId: data.requestId, domain, t, configs,
         ...(data.type === 'sweep-profile' ? { profile: sweepSource.profile(data.configIndex) } : {}) });
     }
-    if (data.type === 'init') { scenario = data.scenario; evaluator = createPSPTEvaluator(scenario, data.grid); secondEvaluator = createPSPTEvaluator(scenario, data.grid); self.postMessage({ type: 'initialized', requestId: data.requestId }); }
+    if (data.type === 'init') { scenario = data.scenario; evaluator = secondEvaluator = reference = undefined; self.postMessage({ type: 'initialized', requestId: data.requestId }); }
     if (data.type === 'evaluate') {
+      reference??=createWallEvaluationReference(scenario);
+      evaluator??=createPSPTEvaluator(scenario,undefined,reference);
+      if(data.frame.methods)secondEvaluator??=createPSPTEvaluator(scenario,undefined,reference);
       const guarded=evaluator.step(data.frame, null, data.frame.methods?.guarded?.bridges, data.frame.methods?.guarded?.extendedBridges);
       if(data.frame.methods?.echoSpline) {
         const echoSpline=secondEvaluator.step({...data.frame,...data.frame.methods.echoSpline},guarded);

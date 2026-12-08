@@ -1,4 +1,4 @@
-import { normalizeInput, createSceneGeometry, truePoses } from './scenario.mjs?v=20261208-upper-map-speed';
+import { normalizeInput, createSceneGeometry, truePoses } from './scenario.mjs?v=20261209-shared-compute';
 import { diffuseProfile } from './diffuse.mjs';
 
 /** Reconstruct one completed sweep experiment's final-snapshot truth profile.

@@ -2,9 +2,9 @@ import {upperPairRecipe} from './echo-pair-selection/upper-pair-info.mjs?v=20261
 import {UpperWMP} from './upper-wmp.mjs?v=20261208-upper-map-speed';
 import {UpperPatchEvidence,upperPatchRows} from './upper-wmp-evidence.mjs?v=20261208-upper-map-speed';
 import {wallConfiguration} from './map-calibration.mjs';
-import {knownSplineRecipe,configureKnownSpline,compactWall} from './known-spline.mjs?v=20261208-upper-map-speed';
-import {nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261208-upper-map-speed';
-import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261208-upper-map-speed';
+import {knownSplineRecipe,configureKnownSpline,compactWall} from './known-spline.mjs?v=20261209-shared-compute';
+import {nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261209-shared-compute';
+import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261209-shared-compute';
 import {upperRouteRevision,upperEstimatorRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261208-echo-lateral';
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
 import {receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
@@ -14,7 +14,7 @@ import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261204-derived';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
 import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-short-gaps';
-import { createUpperTrained } from './upper-trained/index.mjs?v=20261208-upper-map-speed';
+import { createUpperTrained } from './upper-trained/index.mjs?v=20261209-shared-compute';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261207-general-wall100';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -227,6 +227,16 @@ function usesTemporalGat(input) {
     (input.vehicles===3 || input.vehicles===10) && isGatMethod(input.rightMethod);
 }
 
+// Only co-locate known-position receivers with identical measured inputs and spline objectives.
+export function sharesKnownSpline(input) {
+  if(input.rightMethod!=='spline-cnn-fast')return false;
+  const left=knownSplineRecipe(input,'echoSpline'),right=knownSplineRecipe(input,input.rightMethod);
+  return Boolean(left && right &&
+    ['spacing','support','iterations','stride','bending'].every(key=>left[key]===right[key]) &&
+    calibrationFor(input,'echoSpline')?.side==='upper' && calibrationFor(input,input.rightMethod)?.side==='upper' &&
+    computationDevice(input,'echoSpline').spline===computationDevice(input,input.rightMethod).spline);
+}
+
 export class EchoComparison {
   constructor(input,domain,side,stationaryCandidates) {
     input={...input,rightMethod:canonicalRightMethod(input.rightMethod)};
@@ -277,9 +287,11 @@ export class EchoComparison {
       this.pairEstimator=new EchoComparison({...input,mapCalibration:undefined,echoSupportM:rightPolicy?.reach??input.echoSupportM,rightMethod:'wmp',echoBackend:this.echoBackend},domain,'echoSpline',stationaryCandidates);
       this.pairEstimator.spline.side=rightPolicy?.side;
     }
-    if(this.isSplineCnn)this.fixedSpline=this.spline && this.spline.initializer===learnedInitializer && this.leftDeviceChoice.spline===this.deviceChoice.spline && (input.echoKnotM??2)===2 && this.spline.fixedSupport===(learnedSupport??null) && this.spline.side===rightPolicy?.side && !rightPolicy?.reach
+    this.sharedCompact=!side && sharesKnownSpline(input);
+    if(this.sharedCompact)this.fixedSpline=this.spline;
+    else if(this.isSplineCnn)this.fixedSpline=this.spline && this.spline.initializer===learnedInitializer && this.leftDeviceChoice.spline===this.deviceChoice.spline && (input.echoKnotM??2)===2 && this.spline.fixedSupport===(learnedSupport??null) && this.spline.side===rightPolicy?.side && !rightPolicy?.reach
       ? this.spline : new EchoSpline({...splineOptions,side:rightPolicy?.side,fitAmbiguous:!!rightPolicy?.reach,initializer:learnedInitializer,spacing:2,support:learnedSupport});
-    if(this.fixedSpline)configureKnownSpline(this.fixedSpline,this.compactCnn);
+    if(this.fixedSpline && !this.sharedCompact)configureKnownSpline(this.fixedSpline,this.compactCnn);
     if(this.id==='wmp'){
       // PSPT validates its solver options. Audit fields in the reported protocol
       // belong to the outer selection step.
@@ -309,11 +321,14 @@ export class EchoComparison {
       return;
     }
     if(this.pairEstimator){
-      const {createPairSelector}=await import('./echo-pair-selection/selector.mjs?v=20261207-general-wall100');
-      if(this.closed)return;
-      this.pairSelector=createPairSelector(this.pairMethod,this.vehicles,this.rightPolicy?.pairRefit?'wall100':this.currentSpatial);
+      if(!this.upperPairSettings || this.upperPairSettings.arm==='base'){
+        const {createPairSelector}=await import('./echo-pair-selection/selector.mjs?v=20261207-general-wall100');
+        if(this.closed)return;
+        this.pairSelector=createPairSelector(this.pairMethod,this.vehicles,this.rightPolicy?.pairRefit?'wall100':this.currentSpatial);
+      }
       if(this.upperPairSettings){
-        const {configureUpperPair}=await import('./echo-pair-selection/upper-map-policy.mjs?v=20261208-upper-map-speed');
+        const {configureUpperPair}=await import('./echo-pair-selection/upper-map-policy.mjs?v=20261209-shared-compute');
+        if(this.closed)return;
         configureUpperPair(this,this.upperPairSettings);
       }
       await this.pairEstimator.loadModel({useGpu});
@@ -333,7 +348,7 @@ export class EchoComparison {
       if(this.closed)this.cnn.gpu?.close();
     }
     else if(this.temporalGat){
-      const {createTemporalGatGpr}=await import('./temporal-gat.mjs?v=20261208-upper-map-speed');
+      const {createTemporalGatGpr}=await import('./temporal-gat.mjs?v=20261209-shared-compute');
       if(this.closed)return;
       this.model=createTemporalGatGpr({rangeFit:this.id==='gat-range-fit'});
       this.rightCorrection=null;
@@ -447,9 +462,9 @@ export class EchoComparison {
         let f=sharedFit;
         if(!f && this.fixedSplineGpu){
           this.fixedSpline.observe(wire);
-          f=this.fitOnGpu(true,this.fixedSpline,this.fixedSplineGpu);
+          f=this.fitOnGpu(this.compactCnn?'compact':true,this.fixedSpline,this.fixedSplineGpu);
         }
-        f??=this.fixedSpline.step(wire,true);
+        f??=this.fixedSpline.step(wire,this.compactCnn?'compact':true);
         const hold=map=>{this.heldCurves=map.curves;this.mapSnapshot=wire.t;return map;};
         const materialize=fit=>{const map=this.correctedMap(fit,wire.configs.length);return map?.then?map.then(hold):hold(map);};
         result=f?.then?f.then(materialize):materialize(f);
@@ -471,6 +486,7 @@ export class EchoComparison {
     const finish=map=>{
       const calls=this.rightGpuCalls(),gpuCallsThisStep=calls-before;
       return {...(this.rightCorrection?.apply(map)??map),ms:performance.now()-start,
+        ...(this.sharedCompact && sharedFit?{sharedSplineOwner:'echoSpline'}:{}),
         ...(this.pairEstimator?{selectedPairCount:this.pairSelector.selectedCount,availablePairCount:wire.configs.length}:{}),
         ...(!this.pairEstimator && (['spline-cnn-fast','arc'].includes(this.id)||calls||this.deviceChoice.requested==='gpu')?{
           backend:gpuCallsThisStep?'WebGPU + CPU':(this.compactCnn||this.temporalGat)?'CPU':isGatMethod(this.id)||['spline-cnn-fast','arc'].includes(this.id)?'CPU WASM':'CPU',
@@ -484,7 +500,7 @@ export class EchoComparison {
       (this.fixedSplineGpu?.completedCalls??this.fixedGpuCallsBeforeLoss??0);
   }
   correctedMap(result,pairCount) {
-    if(this.compactCnn)return compactWall(result,this.compactCnn.head);
+    if(this.compactCnn)return compactWall(result,this.compactCnn.head,undefined,this.sharedCompact);
     if(result.sideFits){
       const maps=result.sideFits.map(f=>this.correctedMap(f,pairCount));
       const join=parts=>({curves:parts.flatMap(p=>p.curves),candidates:[]});
@@ -557,7 +573,8 @@ export class EchoComparison {
         includedInRightMs:false,includedInRightGpuCalls:false}}:{})});
       return guarded?.then?guarded.then(join):join(guarded);
     };
-    const left=this.stepLeft(wire,shared);
+    const details=this.sharedCompact?(this.mapDue(wire.t) && 'compact'):shared;
+    const left=this.stepLeft(wire,details);
     return left instanceof Promise?left.then(finish):finish(left);
   }
 }
@@ -588,7 +605,8 @@ export async function estimateFinalMaps(input,domain,wires,stationaryCandidates)
       }else if(isGatMethod(estimator.id)&&estimator.model.gpu)await estimator.model.observeAsync(wire);
       else estimator.model.observe(wire);
     }
-    const fit=estimator.splineGpu?await estimator.fitOnGpu(shared):estimator.spline.estimate(shared);
+    const details=estimator.sharedCompact?'compact':shared;
+    const fit=estimator.splineGpu?await estimator.fitOnGpu(details):estimator.spline.estimate(details);
     let guarded;
     if(estimator.wmp){
       const rows=estimator.patchRows(estimator.wmp.report());
@@ -605,7 +623,7 @@ export async function estimateFinalMaps(input,domain,wires,stationaryCandidates)
         await estimator.fitOnGpu(true,estimator.fixedSpline,estimator.fixedSplineGpu):estimator.fixedSpline.estimate(true);
       guarded=await estimator.correctedMap(fixedFit,wires.at(-1).configs.length);
     }else guarded=estimator.useGpu?await estimator.model.estimateAsync():estimator.model.estimate();
-    const {fit:details,sideFits,...echoSpline}=estimator.leftCorrection?.apply(fit)??fit;
+    const {fit:internalFit,sideFits,...echoSpline}=estimator.leftCorrection?.apply(fit)??fit;
     return {echoSpline:{...echoSpline,candidates:[]},guarded:estimator.rightCorrection?.apply(guarded)??guarded};
   }finally{estimator.close();}
 }
