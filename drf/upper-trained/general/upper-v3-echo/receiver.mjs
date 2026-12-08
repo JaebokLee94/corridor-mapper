@@ -3,7 +3,7 @@
 // The declared route selects a temporal input bit; no trajectory or wall enters.
 import {observations} from '../layered/vehicle.mjs';
 import {PhysicalMap} from '../layered/physical.mjs';
-import {EchoSpline} from '../../../echospline.mjs';
+import {EchoSpline} from '../../../echospline.mjs?v=20261208-upper-map-speed';
 import {EchoGraphMotion} from './observed-motion.mjs';
 import {TemporalResidual} from './temporal-motion.mjs';
 import graphWeights from './motion-weights.mjs';

@@ -1,6 +1,27 @@
 // O(nm) time and memory. Squared and pseudo-Huber costs on sorted 1-D
 // ranges satisfy the Monge inequality, so an optimal partial match is ordered.
 export function partialRanges(measured, predicted, residualCost, skipBudget) {
+  if(!measured.length || !predicted.length)return [];
+  // A singleton can improve on skipping at most once. Preserve the DP's
+  // strict-positive saving and earliest-sorted-index choice at exact ties.
+  if(measured.length===1){
+    let best=-1, saving=0;
+    for(let j=0;j<predicted.length;j++){
+      const next=skipBudget-residualCost(predicted[j]-measured[0]);
+      if(next>saving){saving=next;best=j;}
+    }
+    return best<0?[]:[[0,best]];
+  }
+  if(predicted.length===1){
+    let best=-1, saving=0;
+    for(let i=0;i<measured.length;i++){
+      const next=skipBudget-residualCost(predicted[0]-measured[i]);
+      if(next>saving || (best>=0 && next===saving && measured[i]<measured[best])){
+        saving=next;best=i;
+      }
+    }
+    return best<0?[]:[[best,0]];
+  }
   const obs=Array.from(measured,(_,i)=>i).sort((a,b)=>measured[a]-measured[b] || a-b);
   const n=obs.length, k=predicted.length, stride=k+1;
   const direction=new Uint8Array((n+1)*stride);

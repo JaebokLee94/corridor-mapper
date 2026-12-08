@@ -3,7 +3,7 @@ import {SlamOdometry} from './slam-odometry.mjs';
 import {alignRangeShape,directObjective,motionRangeSeed,rangeShape,rangeWeight} from './slam-direct-ranges.mjs';
 import {estimateStartX} from './slam-range-profile.mjs';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { EchoSpline } from './echospline.mjs?v=20261207-general-wall100';
+import { EchoSpline } from './echospline.mjs?v=20261208-upper-map-speed';
 import {echoFamilyDefaults} from './right-methods.mjs?v=20261207-short-gaps';
 import { solve } from './pspt-math.mjs';
 

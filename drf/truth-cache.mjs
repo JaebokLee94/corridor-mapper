@@ -5,7 +5,7 @@
  * must additionally contain the complete requested vehicle/time prefix.
  * Validation is O(stored paths); an already validated in-memory hit is O(1).
  */
-import { matchesPhysicalSettings } from './paper-preset.mjs?v=20261208-independent-motion';
+import { matchesPhysicalSettings } from './paper-preset.mjs?v=20261208-upper-map-speed';
 
 export const TRUTH_CACHE_SCHEMA = 'echomap-truth/1';
 export const TRUTH_CACHE_GENERATOR = 'raw-paths-20261104-v1';

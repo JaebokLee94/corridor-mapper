@@ -7,7 +7,7 @@ import {observations} from '../layered/vehicle.mjs';
 import {localGeometry} from '../upper-v3-direct/features.mjs';
 import {DirectVehicle} from '../upper-v3-direct/vehicle.mjs';
 import {PhysicalMap} from '../layered/physical.mjs';
-import {EchoSpline} from '../../../echospline.mjs';
+import {EchoSpline} from '../../../echospline.mjs?v=20261208-upper-map-speed';
 import {GraphProfile} from './graph-profile.mjs';
 import {EntranceRegistration} from './entrance-model.mjs';
 import {EntranceRank} from './entrance-rank.mjs';

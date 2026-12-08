@@ -1,4 +1,4 @@
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261208-independent-motion';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261208-upper-map-speed';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'generate') return;
   try {

@@ -7,12 +7,12 @@
  * For a monotone T-row track with K observations per spatial window, local fits
  * cost O(TK), or O(T²) for reversing tracks. Both wall sides reuse each pair of contacts.
  */
-import { commonTangents } from './common-tangent.mjs';
+import { commonTangents } from './common-tangent.mjs?v=20261208-upper-map-speed';
 import { extendTrajectoryDomain } from './trajectory-domain.mjs';
 import { exactMedian } from './order-statistic.mjs';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,forecastRange,localLine,midpoint,movement,
   normalCutoff,trackNoise,missedCost,matchBudget,confidenceGap} from './echospline-spatial.mjs?v=20261204-derived';
-import {partialRanges} from './partial-range-assignment.mjs';
+import {partialRanges} from './partial-range-assignment.mjs?v=20261208-upper-map-speed';
 import { minimumAssignment } from './range-assignment.mjs';
 const clip=(x,a,b)=>Math.min(b,Math.max(a,x));
 const zeros=n=>new Float64Array(n);
@@ -126,7 +126,15 @@ function tangentSupports(tracks,signs,limits,sides,sigmaRange) {
         const prevLine=previousLine;
         previousLine=localLine(track,j);
         if(row.p.t!==prev.p.t+1 || !prevLine || !previousLine)continue;
-        roots=adjacentTangents(track,j,prevLine.value,previousLine.value);
+        // Positions belong to this pair of frames. Only the two smoothed ranges
+        // can change the tangent roots as the prefix grows. Reapply the current
+        // uncertainty cutoff and domain below, even when the roots are reusable.
+        const old=row.spatialTangents, r=prevLine.value, s=previousLine.value;
+        if(old && old.r===r && old.s===s)roots=old.roots;
+        else {
+          roots=adjacentTangents(track,j,r,s);
+          row.spatialTangents={r,s,roots};
+        }
         if(!roots.length)continue;
         cutoff=normalCutoff(prevLine,previousLine,sigmaRange,movement(prev.p,row.p));
       }else if(!roots){
@@ -309,7 +317,7 @@ function* fit(observations,points,sign,grid,details,stationaryCandidates){
     return {heights,slot,count,dataLoss,rd,loss:dataLoss+.5*diff.reduce((s,v,i)=>s+v*rd[i],0)};
   }
   let state=yield* evaluate(coef,0);
-  for(let it=0;it<10&&state.count;it++){
+  for(let it=0;it<(grid.iterations??10)&&state.count;it++){
     const H=reg.slice(),h=state.rd.map(v=>-v);
     const selected=rows[state.slot];
     for(let m=0;m<state.count;m++){
@@ -339,11 +347,20 @@ function* fit(observations,points,sign,grid,details,stationaryCandidates){
     matches=Array.from({length:state.count},(_,i)=>{
       const j=selected.j[i],h=selected.h[i],at=x[j]+h*.2;
       const y=state.heights[j]+Math.abs(h)*(state.heights[j+Math.sign(h)]-state.heights[j]);
-      return {e:selected.e[i],g:geometry(selected.oi[i],j,h,state.heights),x:at,y,observationIndex:selected.oi[i],b:basis(at,knots,n,spacing)};
+      return {e:selected.e[i],g:geometry(selected.oi[i],j,h,state.heights),x:at,y,observationIndex:selected.oi[i],...(details==='compact'?{}:{b:basis(at,knots,n,spacing)})};
     });
   }
-  const curves=[];let run=[];
-  for(let j=0;j<x.length;j++){if(near[j]<=support)run.push([x[j],state.heights[j]]);else{if(run.length>=2)curves.push(run);run=[];}}
+  const initialHeight=y,curves=[];let run=[];
+  for(let j=0;j<x.length;j++){if(near[j]<=support){
+      let y=state.heights[j];
+      if(grid.physical){
+        const [gain,b0,b1,b2]=grid.physical;
+        const curvature=clip((state.heights[Math.max(0,j-5)]+state.heights[Math.min(x.length-1,j+5)])/2-y,-2,2);
+        const dz=clip(initialHeight[j]-y,-3,3);
+        y+=gain*clip(b0+b1*curvature+b2*dz,-.65,.65);
+      }
+      run.push([x[j],y]);
+    }else{if(run.length>=2)curves.push(run);run=[];}}
   if(run.length>=2)curves.push(run);
   return {curves,cost:state.dataLoss/nr,matched:state.count,
     ...(details?{fit:{sign,points,x,prior:y,heights:state.heights,near,matches,...(spatial?{rangeLoss:state.dataLoss,support}:{})}}:{})};
@@ -490,7 +507,11 @@ export class EchoSpline {
     for(let i=0;i<signs.length;i++){
       const sign=signs[i],pts=sides[i];
       if(pts.length<5)continue;
-      const candidate=yield* fit(this.obs,pts,sign,this.grid,details,stationaryCandidates);
+      // Every measured track initializes the spline. Refine on regularly spaced prefixes
+      // including the most recent frame when an ordinary upper-wall estimator requests it.
+      const stride=this.grid.refineStride??1, last=this.obs.at(-1)?.t;
+      const rows=stride===1?this.obs:this.obs.filter(row=>row.t===last || (row.t-1)%stride===0);
+      const candidate=yield* fit(rows,pts,sign,this.grid,details,stationaryCandidates);
       if(!candidate)continue;
       if(this.spatial)candidates.push(candidate);
       if(!best||candidate.cost<best.cost-1e-10){best=candidate;ambiguous=false;}

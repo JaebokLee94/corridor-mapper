@@ -1,4 +1,4 @@
-import {nearEchoRevision,independentPoseRevision} from '../../drf/near-echo-revision.mjs';
+import {nearEchoRevision,independentPoseRevision,previousIndependentPoseRevision} from '../../drf/near-echo-revision.mjs';
 import {workerMethod} from '../../drf/method-client.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,6 +19,9 @@ test('new upper curved runs and their isolated worker use the same refitted mode
     assert.equal(live.fleetMotionRevision,closeFleetMotionRevision);
     assert.equal(model(live).revision,independentPoseRevision);
     assert.equal(model(live).baseRevision,current);
+    const archived=experimentSettings({...live,independentPoseRevision:previousIndependentPoseRevision});
+    assert.equal(model(archived).revision,previousIndependentPoseRevision);
+    assert.equal(new EchoComparison(archived,[0,100],'guarded').upperTrained.temporalRangeFit,false);
     assert.equal(model({...worker,fleetMotionRevision:closeFleetMotionRevision}).revision,current);
     assert.equal(model(worker).revision,upperEstimatorRevision);
     assert.equal(model({...live,fleetMotionRevision:undefined}).revision,previousUpperEstimatorRevision);

@@ -1,5 +1,6 @@
 import {spatialInitializer,previousSpatialInitializer} from '../../drf/echospline-spatial.mjs';
-import {calibrationFor,createMapCorrection} from '../../drf/map-calibration.mjs';
+import {knownSplineRecipe,configureKnownSpline} from '../../drf/known-spline.mjs';
+import {calibrationFor,createMapCorrection,wallConfiguration} from '../../drf/map-calibration.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -87,7 +88,7 @@ test('Auto uses the fleet policy while explicit CPU, GPU and spline overrides re
 
 test('current and migrated CNN requests initialize only the selected CPU, fleet Auto and mixed GPU stages',async()=>{
   const source=readFileSync(new URL('../../drf/echo-comparison.mjs',import.meta.url),'utf8');
-  const classSource=source.slice(source.indexOf('export class EchoComparison'),source.indexOf('// Final-only runs')).replace('export class','class');
+  const classSource=source.slice(source.indexOf('function usesUpperWmp('),source.indexOf('// Final-only runs')).replace('export class','class');
   for(const rightMethod of ['spline-cnn-fast','spline-cnn'])for(const [choice,spline,neural] of [
     [{vehicles:3},false,true], [{vehicles:10},true,true],
     [{vehicles:10,computeDevice:'cpu',echoBackend:'gpu'},false,false],
@@ -95,7 +96,7 @@ test('current and migrated CNN requests initialize only the selected CPU, fleet 
     [{vehicles:3,computeDevice:'gpu'},true,true],
   ]){
     const allocated={spline:0,neural:0},closed={spline:0,neural:0};
-    const context=vm.createContext({calibrationFor,createMapCorrection,computationDevice,canonicalRightMethod,isGatMethod,isSplineSlam,layeredSlamMode,usesUpperTrainedSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
+    const context=vm.createContext({knownSplineRecipe,configureKnownSpline,wallConfiguration,calibrationFor,createMapCorrection,computationDevice,canonicalRightMethod,isGatMethod,isSplineSlam,layeredSlamMode,usesUpperTrainedSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
       EchoSpline:class {constructor(){this.grid={};}},modelData:async()=>({}),
       neuralRuntime:async name=>{assert.equal(name,'spline-cnn-fast');return {weights:{'start.weight':{shape:[3,3,23,64]}}};},
       createSplineGpu:async()=>{allocated.spline++;return {destroy(){closed.spline++;}};},
@@ -129,10 +130,10 @@ test('pair estimators inherit their parent spline choice instead of reselecting 
 
 test('combined comparisons allocate each spline stage independently and share only matching device choices',async()=>{
   const source=readFileSync(new URL('../../drf/echo-comparison.mjs',import.meta.url),'utf8');
-  const classSource=source.slice(source.indexOf('export class EchoComparison'),source.indexOf('// Final-only runs')).replace('export class','class');
+  const classSource=source.slice(source.indexOf('function usesUpperWmp('),source.indexOf('// Final-only runs')).replace('export class','class');
   for(const [leftGpu,rightGpu] of [[false,true],[true,false],[true,true],[false,false]]){
     const allocations=[];
-    const context=vm.createContext({calibrationFor,createMapCorrection,
+    const context=vm.createContext({knownSplineRecipe,configureKnownSpline,wallConfiguration,calibrationFor,createMapCorrection,
       computationDevice:(_input,method)=>({requested:'auto',neural:false,spline:method==='echoSpline'?leftGpu:rightGpu}),
       canonicalRightMethod,isGatMethod,isSplineSlam,layeredSlamMode,usesUpperTrainedSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
       EchoSpline:class {constructor(options){this.options=options;this.initializer=options.initializer??spatialInitializer;this.fixedSupport=options.support??(this.initializer===spatialInitializer?null:8);this.grid={};}},

@@ -1,9 +1,9 @@
 import {receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261208-independent-motion';
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261208-independent-motion';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261208-upper-map-speed';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261208-upper-map-speed';
 import { createGrid } from './field.mjs?v=20261127-field-prefetch';
 import { createDisplayField } from './display-field.mjs?v=20261127-field-prefetch';
-import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261208-independent-motion';
+import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261208-upper-map-speed';
 import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261207-short-gaps';
 
 /** Yield within the worker so pause/cancel commands run between snapshots.

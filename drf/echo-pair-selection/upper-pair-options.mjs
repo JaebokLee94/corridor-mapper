@@ -1,0 +1,1 @@
+export const options={regular:{interval:10,cost:0},swift:{interval:20,cost:.2},lean:{interval:10,cost:.42},responsive:{interval:5,cost:.15},dense:{interval:10,cost:-.22},all:{interval:10,cost:0,force:'all'}};

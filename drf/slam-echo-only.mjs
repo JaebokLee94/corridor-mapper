@@ -1,7 +1,7 @@
 // Echo-only bistatic SLAM. All coordinates and lengths use metres.
 // Only the first survey and ordered receiver packets enter the pose estimator.
 import {EchoTangentMap,completeTangentMap} from './echo-tangent-map.mjs';
-import {EchoSpline} from './echospline.mjs?v=20261207-general-wall100';
+import {EchoSpline} from './echospline.mjs?v=20261208-upper-map-speed';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
 import {solve} from './pspt-math.mjs';
 
