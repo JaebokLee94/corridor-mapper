@@ -19,8 +19,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
+    env:
+      PAGES_ARTIFACT: github-pages-${{ github.run_attempt }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -29,10 +32,29 @@ jobs:
       - uses: actions/configure-pages@v5
       - run: node build-pages.mjs
       - uses: actions/upload-pages-artifact@v4
+        id: upload
         with:
+          name: ${{ env.PAGES_ARTIFACT }}
           path: _site
+      - name: Wait for the uploaded Pages artifact to be listed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
+        run: |
+          for delay in 2 4 8 16 32 32; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" |
+               jq -e --arg name "$PAGES_ARTIFACT" --arg id "$ARTIFACT_ID" \
+                 '[.artifacts[] | select(.name == $name and (.id | tostring) == $id and (.expired | not))] | length == 1' >/dev/null; then
+              exit 0
+            fi
+            sleep "$delay"
+          done
+          echo "::error::Uploaded Pages artifact $ARTIFACT_ID has not appeared in the run."
+          exit 1
       - uses: actions/deploy-pages@v4
         id: deployment
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT }}
 
       - name: Verify published simulator
         env:
