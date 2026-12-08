@@ -1,4 +1,5 @@
-import {upperRouteRevision,upperEstimatorRevision,nearDirectRevision} from './upper-route-revision.mjs?v=20261208-direct-refit';
+import {upperRouteRevision,upperEstimatorRevision} from './upper-route-revision.mjs?v=20261208-direct-refit';
+import {nearDirectRevision} from './near-direct-revision.mjs';
 import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261204-echo-only-joint';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
 import { simulatorSettings as normalizeInput } from './experiment-settings.mjs?v=20261207-near-wall';

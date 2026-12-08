@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {EchoComparison,echoProtocol} from '../../drf/echo-comparison.mjs';
 import {simulatorSettings,experimentSettings} from '../../drf/experiment-settings.mjs';
 import {fleetMotionRevision,closeFleetMotionRevision} from '../../drf/paper-preset.mjs';
-import {nearDirectRevision,upperEstimatorRevision,previousUpperEstimatorRevision,upperRouteRevision} from '../../drf/upper-route-revision.mjs';
+import {upperEstimatorRevision,previousUpperEstimatorRevision,upperRouteRevision} from '../../drf/upper-route-revision.mjs';
+import {nearDirectRevision} from '../../drf/near-direct-revision.mjs';
 
 test('new upper curved runs and their isolated worker use the same refitted model; older recordings retain their receiver',()=>{
   for(const rightMethod of ['spline-slam','spline-slam-range']) {
