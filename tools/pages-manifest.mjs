@@ -16,7 +16,7 @@ const rangeRecoveryRuntime = ['initial-heading-motion','report-refinement','coop
   'rigid-motion','direct-rigid','harmonic-motion','echo-harmonic','direct-harmonic','echo-base','echo-generic','echo-refine','echo-gate','direct-base','direct-generic','direct-refine','direct-gate','direct-orientation'];
 
 export const runtimeFiles = [
-  'drf/layered-forward-route.mjs','drf/upper-route-revision.mjs','drf/near-direct-revision.mjs','drf/echo-pair-selection/models-wall100.mjs','drf/gat-100m.mjs','drf/gat-wall-consensus.mjs','drf/general-forward-route.mjs','drf/map-calibration.mjs','drf/models/wall100-calibration.mjs','drf/models/wall100-revised-upper.mjs','drf/models/upper-route-fit-v3.mjs',
+  'drf/layered-forward-route.mjs','drf/upper-route-revision.mjs','drf/near-direct-revision.mjs','drf/near-echo-revision.mjs','drf/echo-pair-selection/models-wall100.mjs','drf/gat-100m.mjs','drf/gat-wall-consensus.mjs','drf/general-forward-route.mjs','drf/map-calibration.mjs','drf/models/wall100-calibration.mjs','drf/models/wall100-revised-upper.mjs','drf/models/upper-route-fit-v3.mjs',
   'drf/range-recovery/forward-motion.mjs',...inferenceModules('drf/upper-trained/general'),
   ...inferenceModules('drf/models').filter(p=>p.startsWith('drf/models/gat100-')),
   'drf/upper-forward-route.mjs','drf/upper-varied-route.mjs','drf/upper-trained/index.mjs','drf/slam-wall-continuity.mjs',
