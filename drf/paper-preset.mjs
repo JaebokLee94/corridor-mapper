@@ -9,13 +9,16 @@ export function wallEndProgress(time) {
 }
 // Opt in on new simulator runs. Archived physical settings keep their original fleet.
 export const fleetMotionRevision='spaced-curves-v1';
-export const closeFleetMotionRevision='near-wall-curves-v2';
-export const usesSpacedFleet=revision=>revision===fleetMotionRevision || revision===closeFleetMotionRevision;
+export const previousCloseFleetRevision='near-wall-curves-v2';
+export const closeFleetMotionRevision='independent-motion-v3';
+export const usesCloseFleet=revision=>revision===closeFleetMotionRevision || revision===previousCloseFleetRevision;
+export const usesSpacedFleet=revision=>revision===fleetMotionRevision || usesCloseFleet(revision);
 // Older physical servers may silently ignore a new scene parameter.
 export const matchesPhysicalSettings = (input,geometry) =>
   (!input.driveToWallEnd || geometry?.wallModel?.driveToWallEnd===true) &&
   (!input.driveFromEntrance || geometry?.wallModel?.driveFromEntrance===true) &&
   (!input.fleetMotionRevision || geometry?.wallModel?.fleetMotionRevision===input.fleetMotionRevision) &&
   (!input.routeRevision || geometry?.wallModel?.routeRevision===input.routeRevision) &&
+  ((input.speedProfile??'native')===(geometry?.wallModel?.speedProfile??'native')) &&
   (input.wallLengthM==null || (geometry?.wallModel?.L===input.wallLengthM && geometry.domain?.[0]===0 && geometry.domain[1]===input.wallLengthM));
 export const candidateDomain = scene => scene === PAPER_SETTINGS.scene ? PAPER_DOMAIN : undefined;

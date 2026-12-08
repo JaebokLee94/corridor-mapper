@@ -109,7 +109,7 @@ test('new SLAM runs require the matching solver revision and the selected sensor
   assert.equal(context.supportsServerRun(spaced),false);
   state.server.fleetMotionRevision=spaced.fleetMotionRevision;
   assert.equal(context.supportsServerRun(spaced),true);
-  const near={...spaced,fleetMotionRevision:'near-wall-curves-v2'};
+  const near={...spaced,fleetMotionRevision:closeFleetMotionRevision};
   assert.equal(context.supportsServerRun(near),false);
   state.server.fleetMotionRevisions=[spaced.fleetMotionRevision,near.fleetMotionRevision];
   assert.equal(context.supportsServerRun(near),true);
@@ -155,7 +155,7 @@ test('saved SLAM and pair-GBDT URLs keep their mode while retired wall-GBDT URLs
       fillSettings:input=>filled.push(input),history:{replaceState:(_,__,hash)=>{location.hash=hash;}}});
     boot();boot();
     const {rightMethod,...scene}=raw;
-    const expected={...(id==='gbdt'?scene:isSplineSlam(id)?{...raw,trajectory:'slam-layered-random',slamForwardOnly:true}:raw),scene:'layered',route:'random',routeRevision:'vehicle-paths-v3',fleetMotionRevision:'near-wall-curves-v2',wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true};
+    const expected={...(id==='gbdt'?scene:isSplineSlam(id)?{...raw,trajectory:'slam-layered-random',slamForwardOnly:true}:raw),scene:'layered',route:'random',routeRevision:'vehicle-paths-v3',fleetMotionRevision:closeFleetMotionRevision,wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true};
     assert.deepEqual(filled.map(value=>({...value})),[expected,expected]);
     assert.deepEqual(JSON.parse(decodeURIComponent(location.hash.slice(4))),expected);
     assert.equal(notices.length,id==='gbdt'?1:0);
@@ -179,7 +179,7 @@ test('switching wall configurations preserves the current measurement and estima
     for(const [value,scene,wallSide] of [['upper-straight','layered','upper'],['upper-random','layered','upper'],['both','layered','both'],['lower','layered','lower'],['upper','layered','upper']]){
       selector.value=value;
       selector.dispatchEvent(new window.Event('change',{bubbles:true}));
-      const expected={...input,scene,wallSide,fleetMotionRevision:wallSide==='upper'?'near-wall-curves-v2':'spaced-curves-v1',...(value==='upper-straight'?{route:'straight'}:value==='upper-random'?{route:'random'}:{})};
+      const expected={...input,scene,wallSide,fleetMotionRevision:wallSide==='upper'?closeFleetMotionRevision:'spaced-curves-v1',...(value==='upper-straight'?{route:'straight'}:value==='upper-random'?{route:'random'}:{})};
       if(value!=='upper' && value!=='upper-random')delete expected.routeRevision;
       assert.deepEqual(JSON.parse(decodeURIComponent(window.location.hash.slice(4))),expected);
       window.fillSettings(normalizeInput(expected));
@@ -306,7 +306,7 @@ test('old CNN URLs migrate once to the current model without changing physical o
     window.crypto.getRandomValues=()=>assert.fail('A shared seed must not be replaced');
     window.eval(section('function fillSettings(','function createLocalWorker(')+section('const pageDefaults =','(globalThis.__drfOffline ?'));
     const restored=JSON.parse(decodeURIComponent(window.location.hash.slice(4)));
-    assert.deepEqual(restored,{...previous,scene:'layered',route:'random',routeRevision:'vehicle-paths-v3',fleetMotionRevision:'near-wall-curves-v2',wallLengthM:100,rightMethod:'spline-cnn-fast',driveToWallEnd:true,driveFromEntrance:true});
+    assert.deepEqual(restored,{...previous,scene:'layered',route:'random',routeRevision:'vehicle-paths-v3',fleetMotionRevision:closeFleetMotionRevision,wallLengthM:100,rightMethod:'spline-cnn-fast',driveToWallEnd:true,driveFromEntrance:true});
     assert.deepEqual({...window.settings()},restored);
     assert.equal($('rightMethod').selectedOptions[0].textContent,'EchoSpline-CNN (Rugged Wall Recovery)');
     assert.equal(protocols.at(-1).guarded.id,'spline-cnn-fast');
