@@ -1,5 +1,5 @@
-import {nearEchoRevision} from '../drf/near-echo-revision.mjs';
 #!/usr/bin/env node
+import {nearEchoRevision} from '../drf/near-echo-revision.mjs';
 import {upperRouteRevision,upperEstimatorRevision} from '../drf/upper-route-revision.mjs';
 import {nearDirectRevision} from '../drf/near-direct-revision.mjs';
 import {wall100Revision} from '../drf/map-calibration.mjs';
