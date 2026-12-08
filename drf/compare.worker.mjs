@@ -1,9 +1,9 @@
-import { EchoComparison } from './echo-comparison.mjs?v=20261208-temporal-fit';
+import { EchoComparison } from './echo-comparison.mjs?v=20261208-echo-lateral';
 // Only declared sensor noise and measured snapshots cross the inference boundary.
 let estimator,side;
 globalThis.onmessage=async ({data})=>{
   try {
-    const allowed=data.type==='init' ? ['type','requestId','sigmaR','sigmaP','vehicles','domain','scene','splineInitializer','cnnMapStride','cnnResidualWeight','pairMapStride','pairWarmupFrames','slamMapStride','slamPoseSteps','slamInitialHeading','slamForwardOnly','exitPriorFrame','slamModel','layeredSlamMode','slamRouteModel','mapCalibration','routeRevision','fleetMotionRevision','wallConfiguration','echoKnotM','echoSupportM','echoBackend','computeDevice','rightMethod','side','snapshots'] : ['type','requestId','snapshot'];
+    const allowed=data.type==='init' ? ['type','requestId','sigmaR','sigmaP','vehicles','domain','scene','splineInitializer','cnnMapStride','cnnResidualWeight','pairMapStride','pairWarmupFrames','slamMapStride','slamPoseSteps','slamInitialHeading','slamForwardOnly','exitPriorFrame','slamModel','layeredSlamMode','slamRouteModel','echoPoseRevision','mapCalibration','routeRevision','fleetMotionRevision','wallConfiguration','echoKnotM','echoSupportM','echoBackend','computeDevice','rightMethod','side','snapshots'] : ['type','requestId','snapshot'];
     if (Object.keys(data).some(k=>!allowed.includes(k))) throw new Error('Non-measurement worker input');
     if (data.type==='init') {
       side=data.side;

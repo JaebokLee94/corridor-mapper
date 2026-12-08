@@ -41,7 +41,7 @@ export function workerMethod(worker,side,input,domain) {
     if(wallMode)init.layeredSlamMode=wallMode;
     if(input.fleetMotionRevision && ['upper','random','straight'].includes(wallMode))init.fleetMotionRevision=input.fleetMotionRevision;
     if(usesUpperRouteModel(input.routeRevision))init.slamRouteModel=input.routeRevision;
-    for(const key of ['splineInitializer','slamMapStride','slamPoseSteps','slamInitialHeading','slamForwardOnly','computeDevice'])
+    for(const key of ['echoPoseRevision','splineInitializer','slamMapStride','slamPoseSteps','slamInitialHeading','slamForwardOnly','computeDevice'])
       if(input[key]!=null)init[key]=input[key];
     return stepClient(worker,init,data=>data.methods);
   }
