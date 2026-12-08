@@ -27,7 +27,7 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
   if (!Number.isInteger(finalT) || finalT < 1 || finalT > 100) throw new RangeError('Upper-wall training supports 1–100 snapshots.');
   if (!Number.isFinite(sigmaD) || sigmaD < 0) throw new RangeError('Invalid range standard deviation.');
   const module = spaced
-    ? (direct ? await import('./general/spaced-direct/receiver.mjs?v=20261208-direct-refit') : await import('./general/spaced-echo/receiver.mjs'))
+    ? (direct ? await import('./general/spaced-direct/receiver.mjs?v=20261208-lane-fit') : await import('./general/spaced-echo/receiver.mjs'))
     : refitted && (wallMode==='upper' || wallMode==='random')
     ? (direct ? await import('./general/upper-v3-direct/receiver.mjs') : await import('./general/upper-v3-echo/receiver.mjs'))
     : independent && (wallMode==='upper' || wallMode==='random') ? await import('./general/independent/receiver.mjs') : wallMode ? await import('./general/layered/receiver.mjs') : general

@@ -69,3 +69,17 @@ test('near-wall Direct constrains V1 and falls back to the native measured graph
   assert(late.step(packet(2,3)).estimatedPoses.every(p=>p.every(Number.isFinite)));
  }
 });
+
+test('straight-lane range fit preserves a known translating formation and ignores an incomplete graph', async()=>{
+ const {StraightLanes}=await import('../../drf/upper-trained/general/spaced-direct/straight-lanes.mjs');
+ const ref=[[2,1],[5,5],[7,2]], lanes=new StraightLanes(3);
+ for(let t=1;t<=8;t++){
+  const poses=ref.map(([x,y])=>[x+.7*(t-1),y]);
+  const w={t,slamDirectRanges:[]}; if(t===1)w.slamAnchorStart=poses[0];
+  for(let i=0;i<3;i++)for(let j=i+1;j<3;j++)w.slamDirectRanges.push({i:i+1,j:j+1,
+   dHat:Math.hypot(poses[i][0]-poses[j][0],poses[i][1]-poses[j][1])});
+  const result=lanes.step(w,poses);
+  assert(result.every(([x,y],i)=>x===poses[i][0] && Math.abs(y-poses[i][1])<1e-10));
+ }
+ assert.equal(lanes.step({t:9,slamDirectRanges:[]},ref),ref);
+});

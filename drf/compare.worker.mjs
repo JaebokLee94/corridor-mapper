@@ -1,4 +1,4 @@
-import { EchoComparison } from './echo-comparison.mjs?v=20261208-direct-refit';
+import { EchoComparison } from './echo-comparison.mjs?v=20261208-lane-fit';
 // Only declared sensor noise and measured snapshots cross the inference boundary.
 let estimator,side;
 globalThis.onmessage=async ({data})=>{
