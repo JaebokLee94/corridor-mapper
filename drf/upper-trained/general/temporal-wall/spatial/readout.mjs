@@ -8,7 +8,7 @@ export async function createWallReadout({vehicles,wallMode,direct}) {
  const [kind,a]=recipe.split('-'),gain=Number(a);
  let previous,output,update;
  if(kind==='bundleMin'||kind==='bundleMulti'){
-   const {BundleWall}=await import('./bundle.mjs'),geometry=new BundleWall();
+   const {BundleWall}=await import('./bundle.mjs?v=20261209-joint-direct'),geometry=new BundleWall();
    return {step(wire,report){
      geometry.observe(wire,report.estimatedPoses);
      if(report.curves!==previous){

@@ -1,5 +1,5 @@
 import weights from './weights.mjs';
-import {DirectRefinement} from './refinement.mjs?v=20261209-shared-compute';
+import {DirectRefinement} from './refinement.mjs?v=20261209-joint-direct';
 // One causal observer per simulation. Every supported upper-wall route uses the
 // same fitted parameters; one V1 survey, pair-associated echoes and direct links.
 export function createDirectRefinement({vehicles,route}) {

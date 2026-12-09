@@ -233,7 +233,7 @@ class DirectedLinkObserver {
 }
 // Classical MDS of measured distances. Symmetric Jacobi sweeps give a 2-D
 // chart with arbitrary axis signs. Registration below is sign-invariant.
-function distanceChart(d) {
+export function distanceChart(d) {
   const n = d.length,
     a = d.map((row) => row.map((x) => x * x)),
     row = a.map(mean),
@@ -278,7 +278,7 @@ function distanceChart(d) {
     .slice(0, 2);
   return v.map((q) => top.map((k) => q[k] * Math.sqrt(Math.max(0, a[k][k]))));
 }
-function orthogonalRegistrations(u, to) {
+export function orthogonalRegistrations(u, to) {
   let a = 0,
     b = 0,
     c = 0,
@@ -377,8 +377,9 @@ export class DirectRefinement {
     const target = relative.map((point, i) =>
       point.map((value, k) => 0.45 * value + 0.55 * forecast[i][k]),
     );
+    this.chart = distanceChart(this.packet.d);
     const registered = registerFrame(
-      distanceChart(this.packet.d),
+      this.chart,
       target,
       relative,
       forecast,
