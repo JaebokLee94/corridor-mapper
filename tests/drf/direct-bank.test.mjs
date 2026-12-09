@@ -70,3 +70,27 @@ test('Run and Step use requested prefixes, all-vehicle scoring and discontinuous
   const offline=directBankClient(3,()=>scene.wire,async()=>{throw Error('offline');});
   await assert.rejects(offline.step({t:1},3),/9174/);
 });
+
+test('Direct Predict keeps the Bank C input contract and rejects stale model replies',async()=>{
+  const raw={...config,rightMethod:'spline-slam-predict'};
+  const input=simulatorSettings(raw);
+  const {directPredict,...base}=input;
+  assert.equal(directPredict,true);
+  assert.deepEqual(base,simulatorSettings(config));
+  assert.deepEqual(experimentSettings(input),input);
+  assert.deepEqual(simulatorSettings(JSON.parse(JSON.stringify(input))),input);
+  const record=echoProtocol(input).guarded;
+  assert.equal(record.revision,'direct-predict-20261210');
+  assert.match(recordedMethodName(record),/Direct Predict/);
+  assert.deepEqual(record.parameters,echoProtocol(base).guarded.parameters);
+  const packet={t:1,slamAnchorStart:[0,0],slamAnchorHeadingRad:0,
+    configs:[[1,2],[1,3],[2,3]].map(([i,j])=>({i,j,paths:[]})),
+    slamDirectRanges:[[1,2],[1,3],[2,3]].map(([i,j])=>({i,j,dHat:1}))};
+  const send=async(url,options)=>{
+    assert.equal(url,'http://127.0.0.1:9174/api/direct-predict');
+    assert.deepEqual(JSON.parse(options.body),bankPayload(3,[packet]));
+    return Response.json({model:'Direct-H33',device:'cpu'});
+  };
+  const client=directBankClient(3,()=>[packet],send,true);
+  await assert.rejects(client.step({t:1},1),/does not provide Direct Predict/);
+});

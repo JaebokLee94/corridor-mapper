@@ -33,6 +33,8 @@
     0
   ],
   "weights": {
+    "models/filter.pt": "3e8ac4616b55f9a3ad23b2c42345f51ece097f29d176196900ab9838c0b81f0b",
+    "models/rater-both.pt": "d0050ac7279da47ca2e6d5ebf52652ae4f3271a65d9c848bf0c5c7b17c685fb8",
     "models/headingE.pt": "a76b9d00044df9b15f76329b838a9790fd9ff02d9502da82acceed19d9e267ab",
     "models/headingF.pt": "5718fbbfe4da5c5c903c91010d0b70bbe795fc635a56cdd860ea1b040186e6f0",
     "models/adapt.pt": "4d3689c1b76f12407b3783f20f7112d82939d8e03834162814dcb9a9562ef253",

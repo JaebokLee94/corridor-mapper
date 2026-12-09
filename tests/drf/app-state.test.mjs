@@ -342,7 +342,7 @@ test('method selectors expose only active methods and filling saved settings pre
     assert.equal(version.value,protocol.echoSpline.parameters.initializer);
     assert.equal(JSON.stringify({input,protocol}),before);
     // Local Bank C has its own request path and is outside browser device benchmarks.
-    assert.deepEqual([...$('rightMethod').options].map(option=>option.value),[...activeRightMethods.slice(0,-1),'spline-slam-bank','arc']);
+    assert.deepEqual([...$('rightMethod').options].map(option=>option.value),[...activeRightMethods.slice(0,-1),'spline-slam-bank','spline-slam-predict','arc']);
     window.eval(section('for (const id of activeRightMethods)', 'function renderDeviceBenchmark('));
     assert.deepEqual([...$('deviceBenchmarkMethods').options].filter(option=>Object.hasOwn(rightMethods,option.value)).map(option=>option.value),activeRightMethods);
     for(const id of ['rightMethod','deviceBenchmarkMethods']){
@@ -366,7 +366,13 @@ test('the local Direct selector restores its sensor contract without changing or
     assert.equal($('rightMethod').value,'spline-slam-bank');
     assert.match($('slamRouteNote').textContent,/9174/);
     assert.deepEqual({...window.settings()},input);
+    const forecast=normalizeInput({...input,rightMethod:'spline-slam-predict'});
+    window.fillSettings(forecast);
+    assert.equal($('rightMethod').value,'spline-slam-predict');
+    assert.match($('slamRouteNote').textContent,/experimental/);
+    assert.deepEqual({...window.settings()},forecast);
     $('rightMethod').value='spline-slam-range';
+    assert.equal(window.settings().directPredict,undefined);
     assert.equal(window.settings().directBank,undefined);
     assert.equal(window.settings().slamInitialHeading,undefined);
     assert.equal(window.settings().slamForwardOnly,true);

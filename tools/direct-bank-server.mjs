@@ -9,13 +9,14 @@ const failure = (status, message) => Object.assign(new Error(message), {status})
 
 // The operator controls the interpreter. No client-supplied paths or commands.
 // A short-lived process releases all tensors after a run and can be cancelled.
-export async function inferDirectBank(packet, signal) {
+export async function inferDirectBank(packet, signal, predict = false) {
   const config = join(homedir(), '.config', 'echomap', 'direct-python');
   const python = process.env.ECHOMAP_DIRECT_PYTHON ||
     (await readFile(config, 'utf8').catch(() => '')).trim() || 'python3';
   const awake = join(homedir(), '.local', 'bin', 'research-awake');
   const guarded = process.platform === 'darwin' && await access(awake).then(() => true, () => false);
   const args = [python, '-B', script];
+  if (predict) args.push('--forecast');
   const command = guarded ? awake : args.shift();
   if (python !== 'python3' && !isAbsolute(python)) throw failure(503, 'Set an absolute ECHOMAP_DIRECT_PYTHON path.');
   return new Promise((resolve, reject) => {

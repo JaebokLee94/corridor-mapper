@@ -235,7 +235,8 @@ export async function createSimulationServer({ root = defaultRoot, cacheDirector
       const origin = request.headers.origin;
       // Only the measurement-only, stateless inference endpoint is available
       // to the project's Pages origin. Job control and file routes stay private.
-      if (request.url === '/api/direct-bank') {
+      const predict = request.url === '/api/direct-predict';
+      if (predict || request.url === '/api/direct-bank') {
         if (origin && ![...allowedHosts.map(host => 'http://' + host), 'https://jaeboklee94.github.io'].includes(origin))
           throw fail(403, 'Untrusted simulator origin');
         if (!origin && request.headers['sec-fetch-site'] === 'cross-site') throw fail(403, 'Missing origin');
@@ -254,7 +255,7 @@ export async function createSimulationServer({ root = defaultRoot, cacheDirector
         if (activeBank) throw fail(429, 'A Direct inference is running. Retry when it finishes.');
         const controller = activeBank = new AbortController();
         response.once('close', () => { if (!response.writableEnded) controller.abort(); });
-        try { return json(response, 200, await runBank(packet, controller.signal)); }
+        try { return json(response, 200, await runBank(packet, controller.signal, predict)); }
         finally { activeBank = null; }
       }
       if (origin && origin !== `http://${request.headers.host}`) throw fail(403, 'Same-origin requests only');

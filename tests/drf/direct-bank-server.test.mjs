@@ -25,3 +25,21 @@ test('only receiver data reaches H33 and only its route accepts the Pages origin
   assert.equal((await result.json()).model,'Direct-H33');
   assert.equal(calls,1);
 });
+
+test('the prediction endpoint selects a fixed model without extending the sensor packet',async t=>{
+  const packet={n:3,anchor:[0,0],heading:0,d:[[1,2,3]],r:[[[],[],[]]]};
+  const service=await createSimulationServer({runBank:async (payload,signal,forecast)=>{
+    assert.equal(forecast,true);
+    assert.deepEqual(payload,packet);
+    return {model:'Direct-Predict'};
+  }});
+  const base=await service.listen(0);
+  t.after(()=>service.close());
+  const post=(p,Origin='https://jaeboklee94.github.io')=>fetch(base+'/api/direct-predict',{
+    method:'POST',headers:{Origin,'Content-Type':'application/json'},body:JSON.stringify(p)});
+  assert.equal((await post({...packet,speed:2})).status,400);
+  assert.equal((await post(packet,'https://example.org')).status,403);
+  const result=await post(packet);
+  assert.equal(result.status,200);
+  assert.equal((await result.json()).model,'Direct-Predict');
+});
