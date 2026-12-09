@@ -1,4 +1,4 @@
-"""Direct-Predict, frozen 'both' rater with gain 0.5.
+"""Direct-Predict, two frozen raters of the same 15 pose hypotheses.
 
 Float32 metres and radians. Each of 15 pose histories has a private map of
 oriented patches. Predict packet t from history through t-1, then score it
@@ -188,8 +188,8 @@ class Rater(nn.Module):
         return self.read(self.hist(y)[0]).view(b, k, t).transpose(1, 2)
 
 
-def correct_poses(p, r):
-    """[B,T,N,2] poses and [B,T,P,6] ranges -> corrected [B,T,N,2] poses.
+def correct_poses(p, r, d):
+    """Poses [B,T,N,2], echoes [B,T,P,6], direct [B,T,P] -> poses [B,T,N,2].
 
     O(B*T*15*P*J*6) after contact extraction, J <= 20 past patches.
     Block the large echo-patch product over time, keeping the full GRU history.
@@ -203,8 +203,17 @@ def correct_poses(p, r):
         frozen = _reflect(*(x[:, start:start + 8] for x in prior))
         chunks.append(_scores(frozen, r[:, start + 1:start + 9]))
     features = F.pad(torch.cat(chunks, 1), (0, 0, 0, 0, 1, 0))
-    logits = get_model(Rater, 'rater-both')(features, z)
-    offset = (logits.softmax(2)[..., None] * z).sum(2)
-    result = _act(p, .5 * offset)
+    def average(name):
+        logits = get_model(Rater, name)(features, z)
+        return (logits.softmax(2)[..., None] * z).sum(2)
+
+    # The running peak of RMS changes in direct distances is invariant to
+    # rigid motion and relabelling. Centre = fit p90 in metres, width = p90/4.
+    # No future maximum, trajectory class, known layout or speed setting.
+    peak = (d - d[:, :1]).square().mean(-1).sqrt().cummax(1).values
+    centre = 11.754579544067383
+    w = torch.sigmoid((peak - centre) / (centre / 4))[..., None]
+    offset = w * average('rater-lane') + (1 - w) * (.5 * average('rater-both'))
+    result = _act(p, offset)
     result[:, 0] = p[:, 0]
     return result

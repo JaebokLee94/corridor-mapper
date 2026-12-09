@@ -80,7 +80,7 @@ test('Direct Predict keeps the Bank C input contract and rejects stale model rep
   assert.deepEqual(experimentSettings(input),input);
   assert.deepEqual(simulatorSettings(JSON.parse(JSON.stringify(input))),input);
   const record=echoProtocol(input).guarded;
-  assert.equal(record.revision,'direct-predict-20261210');
+  assert.equal(record.revision,'direct-predict-lane-1');
   assert.match(recordedMethodName(record),/Direct Predict/);
   assert.deepEqual(record.parameters,echoProtocol(base).guarded.parameters);
   const packet={t:1,slamAnchorStart:[0,0],slamAnchorHeadingRad:0,
@@ -93,4 +93,9 @@ test('Direct Predict keeps the Bank C input contract and rejects stale model rep
   };
   const client=directBankClient(3,()=>[packet],send,true);
   await assert.rejects(client.step({t:1},1),/does not provide Direct Predict/);
+  const response={model:'Direct-Predict',device:'cpu',positions:[[[0,0],[1,0],[0,1]]],wall:Array(501).fill(null)};
+  const fresh=directBankClient(3,()=>[packet],async()=>Response.json(response),true);
+  await assert.rejects(fresh.step({t:1},1),/does not provide Direct Predict/);
+  response.revision='lane-1';
+  assert.deepEqual((await fresh.step({t:1},1)).estimatedPoses,response.positions[0]);
 });
