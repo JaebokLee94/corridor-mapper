@@ -3,7 +3,7 @@
 // theorem supplies its height derivative without differentiating the contact index.
 // Only 26 uniformly spaced vertical corrections are fitted, with a neighbor penalty.
 const K=26,step=4;
-function solve(A,b){
+export function solveNormal(A,b){ const K=b.length;
  const x=Float64Array.from(b);
  for(let i=0;i<K;i++){
    for(let j=0;j<i;j++){const a=A[i*K+j];x[i]-=a*x[j];}
@@ -66,7 +66,7 @@ export class BundleWall {
     a[k*K+k]+=w*j0*j0;a[(k+1)*K+k+1]+=w*j1*j1;a[(k+1)*K+k]+=w*j0*j1;
     g[k]-=w*e*j0;g[k+1]-=w*e*j1;
    }
-   const delta=solve(a,g);for(let k=0;k<K;k++)d[k]=clamp(d[k]+clamp(delta[k],-1,1),-6,6);
+   const delta=solveNormal(a,g);for(let k=0;k<K;k++)d[k]=clamp(d[k]+clamp(delta[k],-1,1),-6,6);
   }
   return d;
  }

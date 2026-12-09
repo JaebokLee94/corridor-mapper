@@ -2,29 +2,29 @@ import {upperRouteRevision,upperEstimatorRevision} from './upper-route-revision.
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
 import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261204-echo-only-joint';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { simulatorSettings as normalizeInput } from './experiment-settings.mjs?v=20261209-shared-compute';
+import { simulatorSettings as normalizeInput } from './experiment-settings.mjs?v=20261209-joint-direct';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
-import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261209-shared-compute';
+import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261209-joint-direct';
 import { wallXRange } from './wall-extent.mjs';
 import { renderMath } from './latex.mjs';
 import { setMathText } from './dom-math.mjs';
 import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261207-upper-forward';
 import { sweepCsv } from './sweep-export.mjs';
-import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261209-shared-compute';
+import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261209-joint-direct';
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
 import { rightMethods, recordedMethodName, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-short-gaps';
-import { echoProtocol } from './echo-comparison.mjs?v=20261209-shared-compute';
+import { echoProtocol } from './echo-comparison.mjs?v=20261209-joint-direct';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261209-shared-compute';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261209-joint-direct';
 import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261207-near-wall';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261209-shared-compute';
-import { createRunPreloader } from './run-preloader.mjs?v=20261209-shared-compute';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261209-joint-direct';
+import { createRunPreloader } from './run-preloader.mjs?v=20261209-joint-direct';
 
 renderMath();
 const $ = id => document.getElementById(id), form = $('settings');
@@ -164,7 +164,7 @@ function settings() {
   return sceneFormInput();
 }
 function createLocalWorker(name) {
-  const revision = '20261209-shared-compute';
+  const revision = '20261209-joint-direct';
   return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {

@@ -8,6 +8,6 @@ export async function createTemporalWall({vehicles,wallMode,direct}) {
     if (mode==='echo' && rule!=='top') weights=(await import('./echo-weights.mjs')).default;
     return profileReadout(vehicles,weights,{rule,blend:Number(mix)});
   }
-  const {createWallReadout}=await import('./spatial/readout.mjs?v=20261208-upper-map-speed');
+  const {createWallReadout}=await import('./spatial/readout.mjs?v=20261209-joint-direct');
   return createWallReadout({vehicles,wallMode,direct});
 }

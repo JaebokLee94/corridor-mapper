@@ -1,4 +1,4 @@
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261209-shared-compute';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261209-joint-direct';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'generate') return;
   try {

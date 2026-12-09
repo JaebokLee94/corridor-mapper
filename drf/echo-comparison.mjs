@@ -3,8 +3,8 @@ import {UpperWMP} from './upper-wmp.mjs?v=20261208-upper-map-speed';
 import {UpperPatchEvidence,upperPatchRows} from './upper-wmp-evidence.mjs?v=20261208-upper-map-speed';
 import {wallConfiguration} from './map-calibration.mjs';
 import {knownSplineRecipe,configureKnownSpline,compactWall} from './known-spline.mjs?v=20261209-shared-compute';
-import {nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261209-shared-compute';
-import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261209-shared-compute';
+import {nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261209-joint-direct';
+import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261209-joint-direct';
 import {upperRouteRevision,upperEstimatorRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261208-echo-lateral';
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
 import {receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
@@ -14,7 +14,7 @@ import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261204-derived';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
 import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-short-gaps';
-import { createUpperTrained } from './upper-trained/index.mjs?v=20261209-shared-compute';
+import { createUpperTrained } from './upper-trained/index.mjs?v=20261209-joint-direct';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261207-general-wall100';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -163,11 +163,16 @@ export function echoProtocol(input={}) {
         training:'Range models fitted on H200 with 256 scene seeds, three upper-wall routes, both speed settings and fleets of 3 and 10. Model selection used 32 separate seeds.',
         parameters:{...base.parameters,poseUpdate:direct?'Development-selected causal pose correction from the V1 survey, reflected paths and measured direct ranges':'Causal recurrent and temporal-convolution estimates from starting positions and reflected ranges',
           wallReadout:direct?'Development-selected wall readout using corrected poses and reflected ranges':'Physical EchoSpline fitted to the reflected paths on the corrected vehicle positions'}};
-      if (input.independentPoseRevision === independentPoseRevision) {
+      if (usesTemporalRangeFit(input.independentPoseRevision)) {
         protocol.guarded.parameters.poseUpdate=direct
           ? 'Temporal signatures of reflected and direct ranges with rotation and reflection registration of the measured fleet'
           : 'Pairwise echo history and a forward-speed model, with lateral scan registration for ten vehicles on the corridor-following route';
         protocol.guarded.parameters.wallReadout='Upper-wall readout selected on separate development seeds from measured reflections and estimated vehicle positions';
+        if (direct && input.independentPoseRevision === independentPoseRevision) {
+          protocol.guarded.training+=' Direct registration and wall residuals fitted on 192 additional H200 seeds, with 16 development seeds and native route speeds.';
+          protocol.guarded.parameters.poseUpdate='MDS registration and causal recurrent correction followed by a joint fit of direct ranges, reflected paths and wall heights';
+          protocol.guarded.parameters.wallReadout='Joint wall adjustment and spatial residuals from accumulated echoes and estimated vehicle positions';
+        }
       }
     }
   }
@@ -272,7 +277,7 @@ export class EchoComparison {
       const baseRevision=this.protocol.guarded.baseRevision??this.protocol.guarded.revision;
       const directRefit=baseRevision===nearDirectRevision;
       const closeFleet=baseRevision===nearEchoRevision;
-      this.upperTrained={direct,general,wallMode,directRefit,closeFleet,independentMotionFit:usesIndependentPoseRevision(this.protocol.guarded.revision),temporalRangeFit:this.protocol.guarded.revision===independentPoseRevision,spaced:closeFleet||directRefit||baseRevision===upperEstimatorRevision,refitted:baseRevision===previousUpperEstimatorRevision,independent:usesUpperRouteModel(input.routeRevision??input.slamRouteModel),forward:upperSlamRevision(input)===upperForwardRevision,vehicles:this.vehicles,sigmaD:input.sigmaD,finalT:this.finalT};
+      this.upperTrained={direct,general,wallMode,directRefit,closeFleet,independentMotionFit:usesIndependentPoseRevision(this.protocol.guarded.revision),temporalRangeFit:usesTemporalRangeFit(this.protocol.guarded.revision),jointRangeFit:direct && this.protocol.guarded.revision===independentPoseRevision,spaced:closeFleet||directRefit||baseRevision===upperEstimatorRevision,refitted:baseRevision===previousUpperEstimatorRevision,independent:usesUpperRouteModel(input.routeRevision??input.slamRouteModel),forward:upperSlamRevision(input)===upperForwardRevision,vehicles:this.vehicles,sigmaD:input.sigmaD,finalT:this.finalT};
     }else if(isSplineSlam(this.id)){
       const direct=this.id==='spline-slam-range';
       this.slam=new JointRangeRecovery({...recoveryMapPolicy({direct}),direct,forwardOnly:input.slamForwardOnly===true,exitFrame:(input.driveFromEntrance || input.exitPriorFrame===100)?100:undefined,vehicles:input.vehicles,slamInitialHeading:this.slamInitialHeading,

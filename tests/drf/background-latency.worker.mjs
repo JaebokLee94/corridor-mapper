@@ -16,7 +16,7 @@ globalThis.onmessage = async ({ data }) => {
     if (data.type === 'init') {
       const [{ createRunEngine, yieldWorkerTask }, prepare] = await Promise.all([
         import(new URL('drf/run-engine.mjs', data.base).href),
-        import(new URL('drf/prepare-scenario.mjs?v=20261209-shared-compute', data.base).href),
+        import(new URL('drf/prepare-scenario.mjs?v=20261209-joint-direct', data.base).href),
       ]);
       warmTruthCache = prepare.warmTruthCache;
       engine = createRunEngine({
