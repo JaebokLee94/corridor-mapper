@@ -1,9 +1,10 @@
 import {receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261209-joint-direct';
+import { directBankClient } from './direct-bank.mjs?v=20261209-bank-c';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261209-joint-direct&bank=1';
 import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261209-joint-direct';
 import { createGrid } from './field.mjs?v=20261127-field-prefetch';
 import { createDisplayField } from './display-field.mjs?v=20261127-field-prefetch';
-import { EchoComparison, echoProtocol, sharesKnownSpline } from './echo-comparison.mjs?v=20261209-joint-direct';
+import { EchoComparison, echoProtocol, sharesKnownSpline } from './echo-comparison.mjs?v=20261209-joint-direct&bank=1';
 import { createPSPTEvaluator, createWallEvaluationReference } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 
 /** Yield within the worker so pause/cancel commands run between snapshots.
@@ -73,6 +74,11 @@ export function createRunEngine({emit,yieldTask=yieldWorkerTask,prepare=generate
     const lane=run.lanes[side];
     const evaluation=lane.evaluator.step({t,...result,method:run.method,curveMethod:side==='echoSpline'?side:run.input.rightMethod},
       side==='echoSpline'?{diagnostics:{}}:null,result.bridges,result.extendedBridges,result.checkedChains);
+    if(side==='guarded' && run.input.directBank && !result.mapUpdated){
+      // No wall was requested at this time. A zero F1 would record a failed estimate.
+      Object.assign(evaluation,{recall:null,surfacePrecision:null,f1:null,missing:null,interpolation:{rawMap:{}},
+        metricDefinition:'Vehicle positions only. The wall is evaluated at the end of the requested prefix.'});
+    }
     lane.pending.set(t,{result,evaluation});
     const {diagnostics,...metrics}=evaluation;
     // The ready camera raster travels with the wall even when the right map
@@ -130,7 +136,7 @@ export function createRunEngine({emit,yieldTask=yieldWorkerTask,prepare=generate
       const snapshot=run.wire[lane.next];
       // Only the selected right-hand estimator receives its surveyed starts or direct ranges.
       const wire=receiverWire(snapshot,side==='guarded'?run.input.rightMethod:undefined,run.input);
-      const result=await lane.client.step(wire);
+      const result=await lane.client.step(wire,lane.limit);
       if(!current(run))return;
       // A field ready before the maps start is already available at replay time zero.
       const at=run.started==null ? 0 : run.elapsed+performance.now()-run.started,t=++lane.next;
@@ -196,7 +202,9 @@ export function createRunEngine({emit,yieldTask=yieldWorkerTask,prepare=generate
       const evaluationReference=createWallEvaluationReference(scenario);
       await Promise.all(sides.map(async side=>{
         // A shared worker owns both maps. Each still has its own evaluation and replay stream.
-        const client=run.shared?(side==='echoSpline'?createMethod(undefined,input,scenario.domain):null):createMethod(side,input,scenario.domain);
+        const client=side==='guarded' && input.directBank
+          ? directBankClient(input.vehicles,limit=>scenario.wire.slice(0,limit).map(s=>receiverWire(s,input.rightMethod,input)))
+          : run.shared?(side==='echoSpline'?createMethod(undefined,input,scenario.domain):null):createMethod(side,input,scenario.domain);
         const lane=run.lanes[side]={client,pending:new Map(),next:0,limit:run.limit};
         await client?.ready;
         if(current(run))lane.evaluator=createPSPTEvaluator(scenario,grid,evaluationReference);

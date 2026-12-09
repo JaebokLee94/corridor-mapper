@@ -59,6 +59,7 @@ export function layeredSlamMode(input) {
 
 // The same executable ID also appears in saved runs with older position sensors.
 export function recordedMethodName(protocol){
+  if(protocol?.revision==='direct-bank-c-20261209')return protocol.name;
   if(protocol?.id==='spline-slam-range' && protocol.parameters?.knownInitialHeading)
     return 'EchoSpline-SLAM (Direct Ranges + V1 Initial Heading)';
   if(protocol?.id==='spline-slam' && protocol.parameters?.poseInputs!=='starts-and-echoes'){

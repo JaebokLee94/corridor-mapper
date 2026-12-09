@@ -341,13 +341,35 @@ test('method selectors expose only active methods and filling saved settings pre
     version.value='range-rate';window.fillSettings(input);
     assert.equal(version.value,protocol.echoSpline.parameters.initializer);
     assert.equal(JSON.stringify({input,protocol}),before);
-    assert.deepEqual([...$('rightMethod').options].map(option=>option.value),activeRightMethods);
+    // Local Bank C has its own request path and is outside browser device benchmarks.
+    assert.deepEqual([...$('rightMethod').options].map(option=>option.value),[...activeRightMethods.slice(0,-1),'spline-slam-bank','arc']);
     window.eval(section('for (const id of activeRightMethods)', 'function renderDeviceBenchmark('));
     assert.deepEqual([...$('deviceBenchmarkMethods').options].filter(option=>Object.hasOwn(rightMethods,option.value)).map(option=>option.value),activeRightMethods);
     for(const id of ['rightMethod','deviceBenchmarkMethods']){
       assert.equal($(id).querySelector('option[value="spline-cnn"]'),null);
       assert.equal($(id).querySelector('option[value="spline-cnn-fast"]').textContent,id==='rightMethod'?'EchoSpline-CNN (Rugged Wall Recovery)':'EchoSpline-CNN');
     }
+  }finally{window.close();}
+});
+
+test('the local Direct selector restores its sensor contract without changing ordinary Direct links',async()=>{
+  const {JSDOM}=await import('jsdom');
+  const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),{runScripts:'outside-only'});
+  try{
+    const $=id=>window.document.getElementById(id);
+    Object.assign(window,{$,form:$('settings'),state:{protocol:null},PAPER_SETTINGS,spatialInitializer,normalizeInput,
+      canonicalRightMethod,isSplineSlam,echoProtocol,renderThresholdProtocol(){}});
+    window.eval(section('function fillSettings(','function createLocalWorker('));
+    const input=normalizeInput({...PAPER_SETTINGS,scene:'layered',vehicles:3,route:'random',rightMethod:'spline-slam-bank',
+      splineInitializer:spatialInitializer});
+    window.fillSettings(input);
+    assert.equal($('rightMethod').value,'spline-slam-bank');
+    assert.match($('slamRouteNote').textContent,/9174/);
+    assert.deepEqual({...window.settings()},input);
+    $('rightMethod').value='spline-slam-range';
+    assert.equal(window.settings().directBank,undefined);
+    assert.equal(window.settings().slamInitialHeading,undefined);
+    assert.equal(window.settings().slamForwardOnly,true);
   }finally{window.close();}
 });
 

@@ -23,13 +23,20 @@ export function simulatorSettings(raw={}) {
 
 // A SLAM comparison changes the physical trajectory used by both estimators.
 export function experimentSettings(raw={}) {
-  const method=canonicalRightMethod(raw.rightMethod);
+  const bank=raw.rightMethod==='spline-slam-bank' || (raw.directBank===true && raw.rightMethod==='spline-slam-range');
+  const method=bank?'spline-slam-range':canonicalRightMethod(raw.rightMethod);
   // New runs use forward motion, including links to the retired bidirectional experiment.
   const input=normalizeInput({...raw,rightMethod:method,trajectory:undefined});
   if(raw.mapCalibration===wall100Revision && [3,10].includes(input.vehicles) && (!raw.splineInitializer || raw.splineInitializer==='spatial-tangent-20261204'))input.mapCalibration=wall100Revision;
-  const forward=isSplineSlam(method) && (raw.slamForwardOnly===true || raw.trajectory==='slam-general-forward');
+  const forward=isSplineSlam(method) && (bank || raw.slamForwardOnly===true || raw.trajectory==='slam-general-forward');
   if(forward){
-    input.slamForwardOnly=true;
+    // The simulated route is unchanged. Only the legacy estimator constrains its direction.
+    if(bank){
+      if(input.scene!=='layered' || input.wallSide!=='upper' || ![3,10].includes(input.vehicles) || input.snapshots>100)
+        throw new RangeError('Direct Bank C needs an upper wall, 3 or 10 vehicles and 1–100 snapshots.');
+      input.directBank=true;
+      input.slamInitialHeading=true;
+    }else input.slamForwardOnly=true;
     if(input.scene==='layered')input.trajectory=input.route==='straight'?'slam-layered-straight':input.route==='random'?'slam-layered-random':'slam-layered-forward';
   }
   const trajectory=forward?'slam-general-forward':raw.trajectory==='slam-upper-varied' ? 'slam-upper-forward' : (raw.trajectory??'slam-upper-forward');
