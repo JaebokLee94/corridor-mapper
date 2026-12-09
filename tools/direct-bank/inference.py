@@ -8,8 +8,10 @@ import torch
 
 if __package__:
     from ._receiver import DEVICE, LOCK, bank, choose, expert, mixtures, wallx_pick
+    from ._receiver.forecast import correct_poses
 else:
     from _receiver import DEVICE, LOCK, bank, choose, expert, mixtures, wallx_pick
+    from _receiver.forecast import correct_poses
 
 torch.set_num_threads(1)
 
@@ -56,7 +58,7 @@ def _pack(payload):
 
 
 @torch.inference_mode()
-def predict(payload):
+def predict(payload, *, forecast=False):
     """Return causal [T,N,2] positions and a [501,2] wall with unsupported entries null.
     Poses use causal GRUs and a T-by-T triangular solve. The wall uses 501 columns,
     97 sites per observed echo, and 4-frame inference blocks to limit CPU memory.
@@ -67,9 +69,14 @@ def predict(payload):
     p = choose.estimate(p, s, e, h, LOCK['se2lock.json'])
     names, gain, first = LOCK['freeze.json']
     p, _, _ = bank.estimate(p, s, e, h, (['bank' + x for x in names], 'map', gain, first))
+    if forecast:
+        p = correct_poses(p, s['r'])
     if not torch.equal(p[:, 0, 0], s['anchor']) or not p.isfinite().all():
         raise ArithmeticError('Invalid Direct pose')
     wall = wallx_pick.map(p, s['r'])[0]
     supported = wall.isfinite().all(-1).tolist()
-    return dict(positions=p[0].tolist(),
-                wall=[q if ok else None for q, ok in zip(wall.tolist(), supported)])
+    result = dict(positions=p[0].tolist(),
+                  wall=[q if ok else None for q, ok in zip(wall.tolist(), supported)])
+    if forecast:
+        result['model'] = 'Direct-Predict'
+    return result
