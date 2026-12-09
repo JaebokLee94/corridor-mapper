@@ -70,7 +70,7 @@ def predict(payload, *, forecast=False):
     names, gain, first = LOCK['freeze.json']
     p, _, _ = bank.estimate(p, s, e, h, (['bank' + x for x in names], 'map', gain, first))
     if forecast:
-        p = correct_poses(p, s['r'])
+        p = correct_poses(p, s['r'], s['d'])
     if not torch.equal(p[:, 0, 0], s['anchor']) or not p.isfinite().all():
         raise ArithmeticError('Invalid Direct pose')
     wall = wallx_pick.map(p, s['r'])[0]
@@ -79,4 +79,5 @@ def predict(payload, *, forecast=False):
                   wall=[q if ok else None for q, ok in zip(wall.tolist(), supported)])
     if forecast:
         result['model'] = 'Direct-Predict'
+        result['revision'] = 'lane-1'
     return result
