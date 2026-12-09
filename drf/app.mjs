@@ -2,7 +2,7 @@ import {upperRouteRevision,upperEstimatorRevision} from './upper-route-revision.
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
 import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261204-echo-only-joint';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { simulatorSettings as normalizeInput } from './experiment-settings.mjs?v=20261209-joint-direct';
+import { simulatorSettings as normalizeInput } from './experiment-settings.mjs?v=20261209-joint-direct&bank=1';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
 import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261209-joint-direct';
 import { wallXRange } from './wall-extent.mjs';
@@ -14,8 +14,8 @@ import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261209-jo
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
-import { rightMethods, recordedMethodName, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-short-gaps';
-import { echoProtocol } from './echo-comparison.mjs?v=20261209-joint-direct';
+import { rightMethods, recordedMethodName, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-short-gaps&bank=1';
+import { echoProtocol } from './echo-comparison.mjs?v=20261209-joint-direct&bank=1';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
 import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261209-joint-direct';
@@ -131,8 +131,8 @@ function fillSettings(input) {
   const initializer=input.splineInitializer??(saved?(saved.parameters?.initializer??'range-rate'):spatialInitializer);
   for (const [key, value] of Object.entries({speedProfile:'native',splineInitializer:initializer,echoKnotM:2,echoSupportM:'',echoBackend:'auto',computeDevice:'auto',rightMethod:'wmp',...input})) {
     const field = form.elements.namedItem(key);
-    if(key==='rightMethod'){field.value=canonicalRightMethod(value);continue;}
-    if(['trajectory','slamInitialHeading','slamForwardOnly'].includes(key))continue;
+    if(key==='rightMethod'){field.value=input.directBank?'spline-slam-bank':canonicalRightMethod(value);continue;}
+    if(['trajectory','slamInitialHeading','slamForwardOnly','directBank'].includes(key))continue;
     if (field) field.type === 'checkbox' ? field.checked = value : field.value = String(value);
     else state.unshownSettings[key]=value;
   }
@@ -142,6 +142,8 @@ function fillSettings(input) {
   if (!state.protocol) renderThresholdProtocol(echoProtocol({...input,rightMethod:canonicalRightMethod(input.rightMethod)}));
 }
 function updateSceneRoute(curved) {
+  const bank=$('rightMethod').value==='spline-slam-bank';
+  curved ||= bank;
   const route=state.unshownSettings.route;
   const upper=$('wallConfiguration').value.startsWith('upper');
   $('speedProfileField').hidden=!upper;
@@ -153,6 +155,7 @@ function updateSceneRoute(curved) {
     'Vehicles advance from left to right through the corridor.';
   $('regularRouteHelp').hidden=curved;
   $('slamRouteHelp').hidden=!curved;
+  if(bank)$('slamRouteNote').textContent+=' Direct Bank C uses V1’s initial position and heading, with no forward constraint. It needs the local EchoMap server on port 9174. Run shows the wall at the final snapshot.';
 }
 function sceneFormInput() {
   const values = Object.fromEntries(new FormData(form)); values.specular = form.elements.namedItem('specular').checked;
@@ -165,7 +168,7 @@ function settings() {
 }
 function createLocalWorker(name) {
   const revision = '20261209-joint-direct';
-  return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}`, import.meta.url), { type: 'module' });
+  return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}&bank=1`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
   // Download/decode one selected raw bank record, never generate measurements or
@@ -255,6 +258,7 @@ function supportsServerRun(input) {
   return state.server?.independentMethods && serverSupportsMethod(input);
 }
 function serverSupportsMethod(input) {
+  if(input?.directBank)return false;
   if(input?.mapCalibration && state.server?.mapCalibration!==input.mapCalibration)return false;
   if(input?.driveToWallEnd && !state.server?.driveToWallEnd)return false;
   if(input?.driveFromEntrance && !state.server?.driveFromEntrance)return false;
@@ -684,10 +688,11 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   const frame = state.frames[state.selected - 1], evaluation = state.evaluations[state.selected - 1], scenario = state.scenario;
   const legacy=!!state.protocol && !state.protocol.echoSpline;
   const first=legacy?'guarded':'echoSpline', second=legacy?'baseline':'guarded';
-  const rightId=legacy?'wmf':state.protocol?.guarded?.id ?? form.elements.namedItem('rightMethod')?.value ?? 'wmp';
+  const bank=state.protocol?state.protocol.guarded?.revision==='direct-bank-c-20261209':$('rightMethod').value==='spline-slam-bank';
+  const rightId=legacy?'wmf':bank?'spline-slam-range':state.protocol?.guarded?.id ?? form.elements.namedItem('rightMethod')?.value ?? 'wmp';
   const right=rightMethods[rightId]??state.protocol?.guarded??rightMethods.wmp;
   const savedRight=state.protocol?.guarded;
-  const rightName=recordedMethodName(savedRight)??right.name;
+  const rightName=bank?$('directBankMethod').textContent:recordedMethodName(savedRight)??right.name;
   const inferredEllipseFoci=isSplineSlam(rightId) && (!savedRight || ['starts-and-echoes','anchor-echoes-and-direct-ranges'].includes(savedRight.parameters?.poseInputs));
   const names=legacy?['WM-P','WM-F']:['EchoSpline',rightName];
   const buttons=[$('methodGuarded'),$('methodBaseline')];
@@ -768,7 +773,9 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   for(const id of ['slamPoseLegend','slamTrueLegend','slamAnchorLegend','slamTruthToggle','slamVehicleDetails'])$(id).hidden=!showSlam;
   $('slamSensorNote').hidden=!showSlam;
   if(showSlam){
-    $('slamSensorNote').textContent=inferredEllipseFoci
+    $('slamSensorNote').textContent=bank
+      ? 'Direct Bank C uses only V1’s initial position and heading, direct distances and reflected ranges. The map uses estimated positions. Run computes a final wall. Step computes a wall through the selected snapshot.'
+      : inferredEllipseFoci
       ? (rightId==='spline-slam'?'Positions after the start are estimated from reflected ranges.':savedRight?.parameters?.knownInitialHeading?'V1’s initial position and heading are known. Range changes constrain startup motion. The wall is estimated from Direct Ranges.':'Ranges and V1’s start leave the map’s absolute rotation and reflection ambiguous.')+' Map ellipses use estimated positions.'
       : 'Recorded run with displacement measurements. The current method estimates motion from ranges.';
     const error=methodEvaluation(second)?.poseRmseM;
@@ -803,7 +810,7 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   const title=rightPrimary?primaryTitle:secondaryTitle;
   if(selector.parentElement!==title.parentElement)title.parentElement.append(selector);
   for(const [id,option] of [['spline-slam',$('echoOnlyMethod')],['spline-slam-range',$('directRangeMethod')]]){
-    const displayName=id===rightId?rightName:rightMethods[id].name;
+    const displayName=id===rightId && !bank?rightName:rightMethods[id].name;
     if(option.textContent!==displayName)option.textContent=displayName;
   }
   selector.hidden=legacy || !activeRightMethods.includes(rightId);
@@ -835,7 +842,9 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
       if(Number.isFinite(result?.ms)){
         label.title+=` This update: ${result.ms.toFixed(3)} ms.`;
         if(result.sharedSplineOwner==='echoSpline')label.title+=' Shared spline fitting is timed under EchoSpline.';
-        if(result.backend){
+        if(bank && method===second){
+          label.title+=' Direct Bank C includes the local service round trip, charged once per batch.';
+        }else if(result.backend){
           const gpuStages = [['splineGpu','spline candidate search'],['neuralGpu','neural inference'],['densityGpu','density field']]
             .filter(([key]) => result.device?.[key]).map(([,name]) => name);
           label.title+=` Estimator: ${result.backend}. GPU operations: ${result.gpuCallsThisStep??0} this update, ${result.gpuCalls??0} total.`;
@@ -874,9 +883,11 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
     $('timeSlider').value = fieldT;
   }
   const visibleEvaluation=independently?{methods:{[first]:methodEvaluation(first),[second]:methodEvaluation(second)}}:evaluation;
-  renderInterpolationPanel($, state.method, kind, visibleEvaluation, fmt, legacy, right.name, rightSolo);
+  renderInterpolationPanel($, state.method, kind, visibleEvaluation, fmt, legacy, rightName, rightSolo);
   if(state.method==='compare' && independently && methodT(first)!==methodT(second))
     $('evaluationNote').textContent='0.4 m tolerance · different snapshots';
+  if(bank && showSlam && !methodResult(second)?.mapUpdated)
+    $('evaluationNote').textContent='Direct Bank C · wall at the end of the requested sequence';
   for (const [method,prefix] of [[first,''],[second,'b']]) {
     const e=methodEvaluation(method) ?? (!independently && method==='guarded' ? evaluation : null);
     const node=(name)=>$(prefix ? prefix+name[0].toUpperCase()+name.slice(1) : name);
@@ -1127,6 +1138,7 @@ $('deviceBenchmarkRun').onclick = async () => {
   let handle;
   try {
     const base = settings(), selected = $('deviceBenchmarkMethods').value;
+    if(base.directBank)throw new Error('Direct Bank C uses a local service. Select a browser method for this benchmark.');
     const methods = selected === 'all' ? benchmarkMethods : [selected === 'selected' ? base.rightMethod ?? 'wmp' : selected];
     const cases = benchmarkCases(base, $('deviceBenchmarkScope').value);
     stopReplay(); runPreloader.dispose();
@@ -1226,6 +1238,7 @@ async function runSweep(jobs, resumeId) {
 $('sweepButton').onclick = () => {
   try {
     const base = settings(), values = Object.fromEntries(new FormData($('sweepSettings')));
+    if(base.directBank)throw new Error('Use Run comparison for Direct Bank C. Select a browser method for a sweep.');
     runPreloader.dispose();
     return runSweep(sweepJobs(base, parseValues(values.sweepNoise), parseValues(values.sweepRoughness), parseValues(values.sweepSeeds, true)));
   } catch (error) { $('sweepStatus').textContent = `Sweep stopped: ${error.message}`; }
@@ -1335,7 +1348,7 @@ let initialInput = normalizeInput(pageDefaults);
 try {
   const hasSharedInput=location.hash.startsWith('#v1='),raw=hasSharedInput ? JSON.parse(decodeURIComponent(location.hash.slice(4))) : pageDefaults;
   initialInput=normalizeInput({...raw,splineInitializer:raw.splineInitializer??'common-tangent',scene:raw.scene === PAPER_SETTINGS.scene ? raw.scene : 'layered'});
-  if(raw.slamInitialHeading || (raw.trajectory && initialInput.trajectory==='slam-general-forward' && raw.trajectory!==initialInput.trajectory))
+  if(!initialInput.directBank && (raw.slamInitialHeading || (raw.trajectory && initialInput.trajectory==='slam-general-forward' && raw.trajectory!==initialInput.trajectory)))
     notice('새 SLAM 실행에는 오른쪽 전진 조건을 적용하며 V1 초기 진행각을 사용하지 않습니다.');
   if(raw.rightMethod==='spline-cnn')notice('이전 EchoSpline-CNN 설정을 현재 EchoSpline-CNN으로 전환했습니다.');
   if(raw.rightMethod==='gbdt')notice('EchoSpline-GBDT 벽 높이 모델이 종료되어 비교 기법을 WM-P로 설정했습니다.');

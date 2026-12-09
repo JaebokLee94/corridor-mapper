@@ -126,6 +126,7 @@
             <option value="pair-extra-trees">EchoSpline-ExtraTrees (Computational Reduction)</option>
             <option id="echoOnlyMethod" value="spline-slam">EchoSpline-SLAM (No Direct Ranges)</option>
             <option id="directRangeMethod" value="spline-slam-range">EchoSpline-SLAM (Direct Ranges)</option>
+            <option id="directBankMethod" value="spline-slam-bank">Direct Bank C · V1 heading (local)</option>
             <option value="arc" hidden>EchoArc-CNN</option>
           </select></h3><span id="secondaryProgress" class="method-progress" hidden></span></div></div><div class="view-body"><span id="secondaryTimer" class="map-timer" role="timer" aria-live="off" aria-label="Secondary method computation elapsed time">0.000 s</span><canvas id="baselineCanvas" class="dashboard-canvas" role="img" aria-label="WM-P candidate map, sharing the EchoSpline camera"></canvas></div></div></div>
             <div class="legend-row" role="region" aria-label="Map legend" tabindex="0"><ul class="legend"><li data-layer="proxy"><span class="swatch swatch-supported" aria-hidden="true"></span>Fitted / supported</li><li id="centreLegend" data-layer="proxy" hidden><span class="swatch swatch-centre" aria-hidden="true"></span>Linked centre</li><li data-layer="proxy" title="Dotted lines show inferred connections. Extended centre spline checks new curve sections against measured ranges. Extended linear can span wider gaps and cross real openings."><span class="swatch swatch-interpolated" aria-hidden="true"></span>Interpolated</li><li data-layer="proxy"><span class="swatch swatch-pending" aria-hidden="true"></span>Held</li><li data-layer="proxy"><span class="swatch swatch-contradicted" aria-hidden="true"></span>Rejected</li><li data-layer="truth"><span class="swatch swatch-truth" aria-hidden="true"></span>True wall</li><li id="trajectoryLegend" data-layer="vehicles"><span class="swatch swatch-track" aria-hidden="true"></span>Trajectory</li><li id="slamPoseLegend" data-layer="vehicles" title="Estimated vehicle, dashed track" hidden><span class="legend-track estimated" aria-hidden="true"></span><span class="slam-key estimated-pose" aria-hidden="true">+</span>Estimated vehicle</li><li id="slamTrueLegend" data-layer="slam-truth" title="True vehicle, solid track" hidden><span class="legend-track actual" aria-hidden="true"></span><span class="slam-key true-pose" aria-hidden="true"></span>True vehicle</li><li id="slamAnchorLegend" data-layer="vehicles" hidden><span class="slam-key anchor-pose" aria-hidden="true"></span><span id="slamStartLegendLabel">V1 start</span></li><li data-layer="ellipses"><span class="swatch swatch-ellipse" aria-hidden="true"></span>Range ellipse</li></ul></div><p id="previousCnnNote" class="note" lang="ko" hidden>이전 EchoSpline-CNN의 저장 결과입니다. 다시 실행하면 현재 EchoSpline-CNN을 사용합니다.</p>
@@ -218,8 +219,8 @@
   <noscript><p class="noscript">Enable JavaScript to run the experiment. The source code is available from the Source link.</p></noscript>
   <script>
     const runtime=document.createElement('script');
-    if(location.protocol==='file:') runtime.src='drf/offline.bundle.js?v=20261209-joint-direct';
-    else {runtime.type='module';runtime.src='drf/app.mjs?v=20261209-joint-direct';}
+    if(location.protocol==='file:') runtime.src='drf/offline.bundle.js?v=20261209-joint-direct&bank=1';
+    else {runtime.type='module';runtime.src='drf/app.mjs?v=20261209-joint-direct&bank=1';}
     runtime.onerror=()=>{const status=document.getElementById('status');status.textContent='Could not load the application. Reload the page or check the local files.';status.title=status.textContent;};
     document.body.append(runtime);
   </script>

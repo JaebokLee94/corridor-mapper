@@ -221,6 +221,14 @@ export function echoProtocol(input={}) {
         trainedFleets:learnt?[3,10]:protocol.guarded.parameters.trainedFleets,knotSpacingM:input.echoKnotM??pairRecipe.spacing,supportDistanceM:input.echoSupportM??pairRecipe.reach,
         retainedPairsAtThree:pairRecipe.arm==='all'?'all surveyed pairs':'scored',withinPairRangeSeparationSigma:pairRecipe.merge,heightReadout:pairRecipe.kind}};
   }
+  if(input.directBank)protocol.guarded={
+    id:'spline-slam-range',name:'Direct Bank C · V1 heading (local)',revision:'direct-bank-c-20261209',
+    curves:true,threshold:null,description:'The local Direct Bank C service receives V1’s initial position and heading once, then only measured direct and reflected ranges. It returns the vehicle tracks and a wall at the end of the requested sequence.',
+    parameters:{referenceVehicle:1,knownStartVehicle:1,knownStartVehicles:'reference-only',
+      knownInitialHeading:true,headingVehicle:1,headingUpdates:1,useDirectRanges:true,useOdometry:false,
+      forwardOnly:false,poseInputs:'anchor-echoes-and-direct-ranges',wallReadout:'end of requested prefix',
+      trainedFleets:[3,10],trainingSnapshots:100,trainingRangeNoiseM:.4},
+  };
   return protocol;
 }
 function usesUpperWmp(input) {
@@ -265,6 +273,7 @@ export class EchoComparison {
     if(this.spline)configureKnownSpline(this.spline,knownSplineRecipe(input,'echoSpline'));
     this.compactCnn=knownSplineRecipe(input,this.id);
     if(side==='echoSpline')return;
+    if(input.directBank)throw new Error('Use Run comparison for Direct Bank C. The browser-only estimator cannot run this model.');
     const initializer=this.protocol.echoSpline.parameters.initializer;
     const learnedInitializer=initializer===previousSpatialInitializer?'common-tangent':initializer;
     this.currentSpatial=initializer===spatialInitializer;

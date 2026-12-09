@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream';
 import { createGzip } from 'node:zlib';
 import { encodePacket } from '../drf/simulation-codec.mjs';
+import { inferDirectBank, validBankPacket } from './direct-bank-server.mjs';
 
 const TERMINAL = new Set(['done', 'cancelled', 'failed']);
 const MIME = { '.gz': 'application/gzip', '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -72,7 +73,8 @@ function normalizeRequest(raw, maxJobBytes) {
 
 export async function createSimulationServer({ root = defaultRoot, cacheDirectory, sweepWorkers = Math.min(4, Math.max(1, availableParallelism() - 1)),
   completedTtlMs = 24 * 60 * 60 * 1000, maxRetainedJobs = 2, maxJobBytes = 512 * 1024 ** 2,
-  writePacket = writeFile } = {}) {
+  writePacket = writeFile, runBank = inferDirectBank } = {}) {
+  let activeBank = null;
   if (!Number.isInteger(sweepWorkers) || sweepWorkers < 1 || sweepWorkers > 8) throw new Error('Use 1–8 sweep workers');
   if (!(completedTtlMs > 0) || !Number.isInteger(maxRetainedJobs) || maxRetainedJobs < 1) throw new Error('Invalid retention policy');
   if (typeof writePacket !== 'function') throw new Error('Packet writer must be a function');
@@ -231,6 +233,30 @@ export async function createSimulationServer({ root = defaultRoot, cacheDirector
       const port = server.address()?.port, allowedHosts = [`127.0.0.1:${port}`, `localhost:${port}`];
       if (!allowedHosts.includes(request.headers.host)) throw fail(403, 'Loopback Host required');
       const origin = request.headers.origin;
+      // Only the measurement-only, stateless inference endpoint is available
+      // to the project's Pages origin. Job control and file routes stay private.
+      if (request.url === '/api/direct-bank') {
+        if (origin && ![...allowedHosts.map(host => 'http://' + host), 'https://jaeboklee94.github.io'].includes(origin))
+          throw fail(403, 'Untrusted simulator origin');
+        if (!origin && request.headers['sec-fetch-site'] === 'cross-site') throw fail(403, 'Missing origin');
+        if (origin) {
+          response.setHeader('Vary', 'Origin');
+          response.setHeader('Access-Control-Allow-Origin', origin);
+        }
+        if (request.method === 'OPTIONS') {
+          response.writeHead(204, {'Access-Control-Allow-Headers': 'Content-Type',
+            'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Private-Network': 'true'});
+          return response.end();
+        }
+        if (request.method !== 'POST') throw fail(405, 'Use POST');
+        const packet = await requestJson(request);
+        if (!validBankPacket(packet)) throw fail(400, 'Expected V1 initial pose and paired Direct measurements.');
+        if (activeBank) throw fail(429, 'A Direct inference is running. Retry when it finishes.');
+        const controller = activeBank = new AbortController();
+        response.once('close', () => { if (!response.writableEnded) controller.abort(); });
+        try { return json(response, 200, await runBank(packet, controller.signal)); }
+        finally { activeBank = null; }
+      }
       if (origin && origin !== `http://${request.headers.host}`) throw fail(403, 'Same-origin requests only');
       const url = new URL(request.url, `http://${request.headers.host}`), path = decodeURIComponent(url.pathname);
       // A link from another app/site may open the viewer itself. This exception
@@ -297,6 +323,7 @@ export async function createSimulationServer({ root = defaultRoot, cacheDirector
     },
     async close() {
       stopping = true; clearInterval(maintenance);
+      activeBank?.abort();
       for (const job of jobs.values()) { job.terminalRequested = true; stopWorkers(job); for (const client of job.clients) client.response.end(); }
       await Promise.all([...jobs.values()].map(job => job.queue.catch(() => {})));
       server.closeAllConnections(); await new Promise(resolveClose => server.close(resolveClose));

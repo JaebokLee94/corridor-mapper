@@ -1,6 +1,6 @@
 import { workerDisplayField, workerMethod } from './method-client.mjs?v=20261208-upper-map-speed';
 import { preparePublicScenario } from './public-measure.mjs?v=20261209-joint-direct';
-import { createRunEngine } from './run-engine.mjs?v=20261209-joint-direct';
+import { createRunEngine } from './run-engine.mjs?v=20261209-joint-direct&bank=1';
 import { warmTruthCache } from './prepare-scenario.mjs?v=20261209-joint-direct';
 import { normalizeInput } from './scenario.mjs?v=20261209-joint-direct';
 import { truthCacheKey } from './truth-cache.mjs?v=20261209-joint-direct';

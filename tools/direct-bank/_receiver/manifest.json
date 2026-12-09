@@ -1,0 +1,62 @@
+{
+  "prior/freeze.json": "conv+early_old_raw~lagstrong~0.25~travel",
+  "se2lock.json": [
+    {
+      "R": [
+        0.65,
+        0.325,
+        0.55
+      ],
+      "T": [
+        0.35,
+        0.175,
+        0.45
+      ],
+      "S": [
+        0,
+        0.5,
+        0.2
+      ]
+    },
+    0,
+    0.7
+  ],
+  "freeze.json": [
+    [
+      "C"
+    ],
+    [
+      0.5,
+      0.5,
+      0.5
+    ],
+    0
+  ],
+  "weights": {
+    "models/headingE.pt": "a76b9d00044df9b15f76329b838a9790fd9ff02d9502da82acceed19d9e267ab",
+    "models/headingF.pt": "5718fbbfe4da5c5c903c91010d0b70bbe795fc635a56cdd860ea1b040186e6f0",
+    "models/adapt.pt": "4d3689c1b76f12407b3783f20f7112d82939d8e03834162814dcb9a9562ef253",
+    "models/beam-full.pt": "22466c39af8a7e5b81e0127134cb4080ae1a53a72dfda081907d417fe0fe5b27",
+    "models/fine.pt": "5e0f72f79748dbb6ee73d377b924150571b93b5c07ad8e9701aeca37f8408322",
+    "models/hop.pt": "b6d86a69c6b0a74fb55e26109571b297fb98214b776aa6752440ebc99f399cee",
+    "models/dense.pt": "ccf0cce54ed46fdabb42fa40c77ca36ad234f14c8bd459b44506cb1f280fd1e7",
+    "models/conv.pt": "6b548f927db50abff637f7df5abab75626ee87f6937cb430cd708744b94eba6a",
+    "models/early.pt": "f374e07ea4eaa2cf509b24bda198740c63fb196b4cb56b1155dbf319cbb3bb28",
+    "models/lagepoch.pt": "86385ffa7b3a4532b8a277ba37c2a476cd2733233939adfbb9dd352148c9e779",
+    "models/lagblind.pt": "598f0e5d63630d3a7aba0ed6b22e9a278f95c916fccc0a99013c9dac77b36f44",
+    "models/rigidshort.pt": "49d717b4a63b92561853e51dd82d0e340ca52e664ae32877639bda622c61ac80",
+    "models/rigidmed.pt": "85dae8e3c4ad9f6a9684098d834cf7010a6dc56e026b8cbd62f7b9edc2c77e8e",
+    "models/rigidfull.pt": "bd3e244fb481fa5bc645757ad5bad2206170c760519425f7d6b33a0ab8301163",
+    "models/tangent.pt": "430b67d9e83b0791624a9b1f13ce498cf8677a2e18252ff5b03b4e2dfb0dd8a4",
+    "models/tangentU.pt": "64d3dea1fc6a6694f1050562e88f246a5598e80c67d9506bcfc70a0071428279",
+    "models/sesensor.pt": "b0a71effb6ab031d9ea3fbf18909291bb91773fb70bfac749ba7d60ac921bf45",
+    "models/launch0.pt": "087f24284fe974b8932e08739edc90d4c1efdc13cfef20498f34af66c90cf89c",
+    "models/launch1.pt": "9b15b8d2a53f0acdb287d9aacfa3a37fbfb96191fe6c38344998da2adbe19a8a",
+    "models/launch2.pt": "b1427bb9cae56a80bc6936c7d9d644874515e5868ad1e6e1a7ea450c9876b437",
+    "models/bankC.pt": "6527a3bcee9e5b16d6af1ebfe067f623d4f1835d4c80284b1566fb9be4ede7ed",
+    "models/wall-shared.pt": "b815d369000e7b07c7d6c302b1dbac83ce80f7a9b27505232a99d5dce0401b4a",
+    "models/wallx.pt": "88c97b81f068c2785e892b86bedc9811d3735a416650619d9f726e812176bd04",
+    "models/pick.pt": "f2a989927542c5187734f200bf5c6beb5721effa1c0353d6557f760da60158ad",
+    "models/pick-attention.pt": "5370c288c03378119bbd25269b9ad968152df93dc6e34b400d3166524b61c2d2"
+  }
+}
