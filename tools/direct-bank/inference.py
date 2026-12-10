@@ -9,11 +9,13 @@ import torch
 if __package__:
     from ._receiver import DEVICE, LOCK, bank, choose, expert, mixtures, wallx_pick
     from ._receiver.forecast import correct_poses
-    from ._receiver.update import adjust, update_wall
+    from ._receiver.update import adjust
+    from ._receiver import prop_update, prop_guard, robust_pose
 else:
     from _receiver import DEVICE, LOCK, bank, choose, expert, mixtures, wallx_pick
     from _receiver.forecast import correct_poses
-    from _receiver.update import adjust, update_wall
+    from _receiver.update import adjust
+    from _receiver import prop_update, prop_guard, robust_pose
 
 torch.set_num_threads(1)
 
@@ -73,14 +75,19 @@ def predict(payload, *, forecast=False):
     p, _, _ = bank.estimate(p, s, e, h, (['bank' + x for x in names], 'map', gain, first))
     if forecast:
         p = correct_poses(p, s['r'], s['d'])
-        p = adjust(p, s['r'], s['d'], h)
+        before = adjust(p, s['r'], s['d'], h)
+        settings = LOCK['formation_proposals']
+        initial, p = robust_pose.apply(before, s['d'], s['r'], h, settings['pose'], settings['gate'])
     if not torch.equal(p[:, 0, 0], s['anchor']) or not p.isfinite().all():
         raise ArithmeticError('Invalid Direct pose')
-    wall = wallx_pick.map(p, s['r'], refine_wall=update_wall if forecast else None)[0]
+    if forecast:
+        wall = prop_guard.wall(initial if settings['origin']=='initial' else before, p, s['r'], settings['warp'], prop_update)[0]
+    else:
+        wall = wallx_pick.map(p, s['r'])[0]
     supported = wall.isfinite().all(-1).tolist()
     result = dict(positions=p[0].tolist(),
                   wall=[q if ok else None for q, ok in zip(wall.tolist(), supported)])
     if forecast:
         result['model'] = 'Direct-Predict'
-        result['revision'] = 'echo-motion-2'
+        result['revision'] = 'proposal-robust-4'
     return result

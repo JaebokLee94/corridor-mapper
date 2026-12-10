@@ -2,7 +2,7 @@ import {upperRouteRevision,upperEstimatorRevision} from './upper-route-revision.
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
 import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261204-echo-only-joint';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { simulatorSettings as normalizeInput } from './experiment-settings.mjs?v=20261209-joint-direct&bank=4';
+import { simulatorSettings as normalizeInput } from './experiment-settings.mjs?v=20261209-joint-direct&bank=5';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
 import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261209-joint-direct';
 import { wallXRange } from './wall-extent.mjs';
@@ -14,8 +14,8 @@ import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261209-jo
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
-import { rightMethods, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-short-gaps&bank=4';
-import { echoProtocol } from './echo-comparison.mjs?v=20261209-joint-direct&bank=4';
+import { rightMethods, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-short-gaps&bank=5';
+import { echoProtocol } from './echo-comparison.mjs?v=20261209-joint-direct&bank=5';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
 import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261209-joint-direct';
@@ -156,7 +156,7 @@ function updateSceneRoute(curved) {
     'Vehicles advance from left to right through the corridor.';
   $('regularRouteHelp').hidden=curved;
   $('slamRouteHelp').hidden=!curved;
-  if(bank)$('slamRouteNote').textContent+=(predict?' Direct Predict (experimental) estimates fleet motion from range histories. It':' Direct Bank C')+' uses V1’s initial position and heading, with no forward constraint. It needs the local EchoMap server on port 9174. Run shows the wall at the final snapshot.';
+  if(bank)$('slamRouteNote').textContent+=(predict?' Direct Predict (experimental) updates the fleet pose from nine forecasts when measured pairwise distances change sufficiently. It':' Direct Bank C')+' uses V1’s initial position and heading, with no forward constraint. It needs the local EchoMap server on port 9174. Run shows the wall at the final snapshot.';
 }
 function sceneFormInput() {
   const values = Object.fromEntries(new FormData(form)); values.specular = form.elements.namedItem('specular').checked;
@@ -169,7 +169,7 @@ function settings() {
 }
 function createLocalWorker(name) {
   const revision = '20261209-joint-direct';
-  return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}&bank=4`, import.meta.url), { type: 'module' });
+  return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}&bank=5`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
   // Download/decode one selected raw bank record, never generate measurements or
