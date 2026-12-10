@@ -63,7 +63,12 @@
     "models/pick-attention.pt": "5370c288c03378119bbd25269b9ad968152df93dc6e34b400d3166524b61c2d2",
     "models/update-motion.pt": "15cf111435d10c589435a6274c282f70d55800d27f2aff4ede17fe7715210a46",
     "models/update-association.pt": "485084c1903c4512fc624b545d81300fa47fae3ab92838b889286c016f54f33d",
-    "models/update-wall.pt": "7c1aa2e3a8f83091e73c1ad8aad7d5865b134bcdd858c6b986a8e4ca5fe13b79"
+    "models/update-wall.pt": "7c1aa2e3a8f83091e73c1ad8aad7d5865b134bcdd858c6b986a8e4ca5fe13b79",
+    "models/proposal-bank.pt": "66d42493bb011d00ab00f8602a98968a4b68ee8cf9cc33a616b183638bf94f44",
+    "models/proposal-filter.pt": "c7db4277b6951d252eaa26951b4febfa4b3ad64eea636f63d68a999feae1a33b",
+    "models/proposal-turn.pt": "95cfe9bd0c608c8c088a7d518ec09eb86e7381160d0937487f64bb049094a8b5",
+    "models/proposal-initial.pt": "7aa5fab448c9a21a3d35754f62bbee05db6e605cc6c0e5c8ff3ee4f591bd3846",
+    "models/robust-gain.pt": "c5484900707aa84231375169813a11502e38905d0441561e606783fc2ba5037f"
   },
   "direct_update": {
     "blend": 0.75,
@@ -74,5 +79,41 @@
     "motion_width": 122,
     "assoc_gain": 0.25,
     "wall_gain": 0.35
+  },
+  "formation_proposals": {
+    "pose": {
+      "bank": [
+        0.725,
+        0.725,
+        0.725
+      ],
+      "filter": [
+        0.725,
+        0.725,
+        0.725
+      ],
+      "turn": [
+        0,
+        0.25,
+        0
+      ]
+    },
+    "wall": [
+      0,
+      0.35
+    ],
+    "gate": {
+      "initial": true,
+      "scale": [
+        11.688908576965332,
+        17.149795532226562
+      ],
+      "summary": "upper",
+      "start": 1.1433528052038875,
+      "width": 0.45,
+      "shrink": "learned"
+    },
+    "warp": 0.85,
+    "origin": "initial"
   }
 }
