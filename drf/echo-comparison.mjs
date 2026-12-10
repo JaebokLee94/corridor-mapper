@@ -223,9 +223,9 @@ export function echoProtocol(input={}) {
   }
   if(input.directBank)protocol.guarded={
     id:'spline-slam-range',name:input.directPredict?'Direct Predict · V1 heading (local)':'Direct Bank C · V1 heading (local)',
-    revision:input.directPredict?'direct-predict-lane-1':'direct-bank-c-20261209',
+    revision:input.directPredict?'direct-predict-echo-motion-2':'direct-bank-c-20261209',
     curves:true,threshold:null,description:input.directPredict
-      ? 'Experimental Direct Predict weighs 15 formation hypotheses using next-echo forecasts and observed changes in direct ranges. It receives V1’s initial position and heading once, then only direct and reflected distances.'
+      ? 'Direct Predict refines fleet translation and rotation using direct and reflected range histories. It adjusts wall height from the distribution of reflection candidates. V1’s position and heading are supplied once at the start.'
       : 'The local Direct Bank C service receives V1’s initial position and heading once, then only measured direct and reflected ranges. It returns the vehicle tracks and a wall at the end of the requested sequence.',
     parameters:{referenceVehicle:1,knownStartVehicle:1,knownStartVehicles:'reference-only',
       knownInitialHeading:true,headingVehicle:1,headingUpdates:1,useDirectRanges:true,useOdometry:false,
