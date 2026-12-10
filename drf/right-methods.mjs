@@ -57,9 +57,13 @@ export function layeredSlamMode(input) {
   return null;
 }
 
+export function isDirectPredictRecord(protocol){
+  return ['direct-predict-20261210','direct-predict-lane-1','direct-predict-echo-motion-2'].includes(protocol?.revision);
+}
+
 // The same executable ID also appears in saved runs with older position sensors.
 export function recordedMethodName(protocol){
-  if(['direct-bank-c-20261209','direct-predict-20261210','direct-predict-lane-1'].includes(protocol?.revision))return protocol.name;
+  if(protocol?.revision==='direct-bank-c-20261209' || isDirectPredictRecord(protocol))return protocol.name;
   if(protocol?.id==='spline-slam-range' && protocol.parameters?.knownInitialHeading)
     return 'EchoSpline-SLAM (Direct Ranges + V1 Initial Heading)';
   if(protocol?.id==='spline-slam' && protocol.parameters?.poseInputs!=='starts-and-echoes'){

@@ -60,6 +60,19 @@
     "models/wall-shared.pt": "b815d369000e7b07c7d6c302b1dbac83ce80f7a9b27505232a99d5dce0401b4a",
     "models/wallx.pt": "88c97b81f068c2785e892b86bedc9811d3735a416650619d9f726e812176bd04",
     "models/pick.pt": "f2a989927542c5187734f200bf5c6beb5721effa1c0353d6557f760da60158ad",
-    "models/pick-attention.pt": "5370c288c03378119bbd25269b9ad968152df93dc6e34b400d3166524b61c2d2"
+    "models/pick-attention.pt": "5370c288c03378119bbd25269b9ad968152df93dc6e34b400d3166524b61c2d2",
+    "models/update-motion.pt": "15cf111435d10c589435a6274c282f70d55800d27f2aff4ede17fe7715210a46",
+    "models/update-association.pt": "485084c1903c4512fc624b545d81300fa47fae3ab92838b889286c016f54f33d",
+    "models/update-wall.pt": "7c1aa2e3a8f83091e73c1ad8aad7d5865b134bcdd858c6b986a8e4ca5fe13b79"
+  },
+  "direct_update": {
+    "blend": 0.75,
+    "pose": "context",
+    "gate": "all",
+    "motion_mode": "jitter",
+    "motion_gain": 0.4,
+    "motion_width": 122,
+    "assoc_gain": 0.25,
+    "wall_gain": 0.35
   }
 }

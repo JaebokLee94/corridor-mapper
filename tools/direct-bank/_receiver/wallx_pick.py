@@ -36,7 +36,7 @@ def refine(p,x,y,v,items,mode='mass'):
     return spline(pool(delta*weights)/(pool(weights)+(.9 if n==3 else 6.)),v)
 
 @torch.no_grad()
-def map(p,r,record=None):
+def map(p,r,record=None,*,refine_wall=None):
     out=[]
     for a,e in zip(p.split(12),r.split(12)):
         x,b,v,z=tuple(torch.cat(t,0) for t in zip(*wallx.blocks(a,e)))
@@ -46,5 +46,9 @@ def map(p,r,record=None):
         if record is not None:
             record.append(xy[...,0,:].masked_fill((weight[...,0]<=0)[...,None],torch.nan).cpu())
         delta=refine(a,x,y,v,sparse(xy,weight),mode='narrow')
-        out.append(torch.stack([x,y+.5*delta],-1).masked_fill(~v[...,None],torch.nan))
+        wall=torch.stack([x,y+.5*delta],-1).masked_fill(~v[...,None],torch.nan)
+        # Both fits use the same five hypotheses and masses for each echo.
+        if refine_wall is not None:
+            wall=refine_wall(a,e,wall,(xy,weight))
+        out.append(wall)
     return torch.cat(out)

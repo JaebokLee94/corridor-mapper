@@ -9,9 +9,11 @@ import torch
 if __package__:
     from ._receiver import DEVICE, LOCK, bank, choose, expert, mixtures, wallx_pick
     from ._receiver.forecast import correct_poses
+    from ._receiver.update import adjust, update_wall
 else:
     from _receiver import DEVICE, LOCK, bank, choose, expert, mixtures, wallx_pick
     from _receiver.forecast import correct_poses
+    from _receiver.update import adjust, update_wall
 
 torch.set_num_threads(1)
 
@@ -71,13 +73,14 @@ def predict(payload, *, forecast=False):
     p, _, _ = bank.estimate(p, s, e, h, (['bank' + x for x in names], 'map', gain, first))
     if forecast:
         p = correct_poses(p, s['r'], s['d'])
+        p = adjust(p, s['r'], s['d'], h)
     if not torch.equal(p[:, 0, 0], s['anchor']) or not p.isfinite().all():
         raise ArithmeticError('Invalid Direct pose')
-    wall = wallx_pick.map(p, s['r'])[0]
+    wall = wallx_pick.map(p, s['r'], refine_wall=update_wall if forecast else None)[0]
     supported = wall.isfinite().all(-1).tolist()
     result = dict(positions=p[0].tolist(),
                   wall=[q if ok else None for q, ok in zip(wall.tolist(), supported)])
     if forecast:
         result['model'] = 'Direct-Predict'
-        result['revision'] = 'lane-1'
+        result['revision'] = 'echo-motion-2'
     return result

@@ -62,8 +62,8 @@ export function directBankClient(n,prefix,send=fetch,predict=false){
           throw new Error(failure?.error || name+' returned HTTP '+response.status+'. Check the local EchoMap server and retry.');
         }
         const result=await response.json();
-        if(result.model!==model || (predict && result.revision!=='lane-1') || !['cpu','cuda'].includes(result.device))
-          throw new Error('This EchoMap server does not provide '+name+'. Update the local server and retry.');
+        if(result.model!==model || (predict && result.revision!=='echo-motion-2') || !['cpu','cuda'].includes(result.device))
+          throw new Error('This EchoMap server does not provide '+name+(predict?' (echo-motion-2)':'')+'. Update the local server and retry.');
         backend=result.device==='cuda'?'H200':'Local CPU';
         if(!Array.isArray(result.positions) || result.positions.length!==limit ||
           !result.positions.every(row=>Array.isArray(row) && row.length===n && row.every(point)))

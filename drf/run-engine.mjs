@@ -1,10 +1,10 @@
 import {receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
-import { directBankClient } from './direct-bank.mjs?v=20261210-lane';
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261209-joint-direct&bank=3';
+import { directBankClient } from './direct-bank.mjs?v=20261210-echo-motion-2';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261209-joint-direct&bank=4';
 import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261209-joint-direct';
 import { createGrid } from './field.mjs?v=20261127-field-prefetch';
 import { createDisplayField } from './display-field.mjs?v=20261127-field-prefetch';
-import { EchoComparison, echoProtocol, sharesKnownSpline } from './echo-comparison.mjs?v=20261209-joint-direct&bank=3';
+import { EchoComparison, echoProtocol, sharesKnownSpline } from './echo-comparison.mjs?v=20261209-joint-direct&bank=4';
 import { createPSPTEvaluator, createWallEvaluationReference } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 
 /** Yield within the worker so pause/cancel commands run between snapshots.
