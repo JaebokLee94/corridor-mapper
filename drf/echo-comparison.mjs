@@ -223,9 +223,9 @@ export function echoProtocol(input={}) {
   }
   if(input.directBank)protocol.guarded={
     id:'spline-slam-range',name:input.directPredict?'Direct Predict · V1 heading (local)':'Direct Bank C · V1 heading (local)',
-    revision:input.directPredict?'direct-predict-proposal-robust-4':'direct-bank-c-20261209',
+    revision:input.directPredict?'direct-predict-measurement-history-5':'direct-bank-c-20261209',
     curves:true,threshold:null,description:input.directPredict
-      ? 'Direct Predict uses nine fleet motion forecasts. When a change in pairwise distances supports a correction, it updates the fleet pose and the wall supported by those echoes. V1’s position and heading are supplied once at the start.'
+      ? 'Direct Predict uses nine fleet motion forecasts to estimate the fleet and wall. It then refines the fleet position and orientation using recent changes in direct and reflected ranges. V1’s position and heading are supplied once at the start.'
       : 'The local Direct Bank C service receives V1’s initial position and heading once, then only measured direct and reflected ranges. It returns the vehicle tracks and a wall at the end of the requested sequence.',
     parameters:{referenceVehicle:1,knownStartVehicle:1,knownStartVehicles:'reference-only',
       knownInitialHeading:true,headingVehicle:1,headingUpdates:1,useDirectRanges:true,useOdometry:false,

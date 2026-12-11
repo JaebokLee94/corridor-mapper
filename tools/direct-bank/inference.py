@@ -10,12 +10,12 @@ if __package__:
     from ._receiver import DEVICE, LOCK, bank, choose, expert, mixtures, wallx_pick
     from ._receiver.forecast import correct_poses
     from ._receiver.update import adjust
-    from ._receiver import prop_update, prop_guard, robust_pose
+    from ._receiver import prop_update, prop_guard, robust_pose, att_joint
 else:
     from _receiver import DEVICE, LOCK, bank, choose, expert, mixtures, wallx_pick
     from _receiver.forecast import correct_poses
     from _receiver.update import adjust
-    from _receiver import prop_update, prop_guard, robust_pose
+    from _receiver import prop_update, prop_guard, robust_pose, att_joint
 
 torch.set_num_threads(1)
 
@@ -78,10 +78,14 @@ def predict(payload, *, forecast=False):
         before = adjust(p, s['r'], s['d'], h)
         settings = LOCK['formation_proposals']
         initial, p = robust_pose.apply(before, s['d'], s['r'], h, settings['pose'], settings['gate'])
+        published = p
+        measurement = LOCK['measurement_update']
+        p = att_joint.pose(published, s['d'], s['r'], h, measurement)
     if not torch.equal(p[:, 0, 0], s['anchor']) or not p.isfinite().all():
         raise ArithmeticError('Invalid Direct pose')
     if forecast:
-        wall = prop_guard.wall(initial if settings['origin']=='initial' else before, p, s['r'], settings['warp'], prop_update)[0]
+        base_wall = att_joint.mapped(initial if settings['origin']=='initial' else before, published, p, s['r'], settings['warp'], measurement)
+        wall = att_joint.postwall(p, s['r'], base_wall, measurement['wall'])[0]
     else:
         wall = wallx_pick.map(p, s['r'])[0]
     supported = wall.isfinite().all(-1).tolist()
@@ -89,5 +93,5 @@ def predict(payload, *, forecast=False):
                   wall=[q if ok else None for q, ok in zip(wall.tolist(), supported)])
     if forecast:
         result['model'] = 'Direct-Predict'
-        result['revision'] = 'proposal-robust-4'
+        result['revision'] = 'measurement-history-5'
     return result

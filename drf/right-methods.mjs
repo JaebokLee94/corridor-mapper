@@ -58,7 +58,7 @@ export function layeredSlamMode(input) {
 }
 
 export function isDirectPredictRecord(protocol){
-  return ['direct-predict-20261210','direct-predict-lane-1','direct-predict-echo-motion-2','direct-predict-proposal-robust-4'].includes(protocol?.revision);
+  return ['direct-predict-20261210','direct-predict-lane-1','direct-predict-echo-motion-2','direct-predict-proposal-robust-4','direct-predict-measurement-history-5'].includes(protocol?.revision);
 }
 
 // The same executable ID also appears in saved runs with older position sensors.
