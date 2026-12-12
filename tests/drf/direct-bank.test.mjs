@@ -80,8 +80,8 @@ test('Direct Predict keeps the Bank C input contract and rejects stale model rep
   assert.deepEqual(experimentSettings(input),input);
   assert.deepEqual(simulatorSettings(JSON.parse(JSON.stringify(input))),input);
   const record=echoProtocol(input).guarded;
-  assert.equal(record.revision,'direct-predict-measurement-history-5');
-  for(const revision of ['direct-predict-20261210','direct-predict-lane-1','direct-predict-echo-motion-2','direct-predict-proposal-robust-4']){
+  assert.equal(record.revision,'direct-predict-facet-dwell-6');
+  for(const revision of ['direct-predict-20261210','direct-predict-lane-1','direct-predict-echo-motion-2','direct-predict-proposal-robust-4','direct-predict-measurement-history-5']){
     const saved={...record,revision,name:'Previously recorded Direct Predict'};
     assert.equal(recordedMethodName(saved),saved.name);
   }
@@ -100,8 +100,8 @@ test('Direct Predict keeps the Bank C input contract and rejects stale model rep
   const response={model:'Direct-Predict',device:'cpu',positions:[[[0,0],[1,0],[0,1]]],wall:Array(501).fill(null)};
   const fresh=directBankClient(3,()=>[packet],async()=>Response.json(response),true);
   await assert.rejects(fresh.step({t:1},1),/does not provide Direct Predict/);
-  response.revision='proposal-robust-4';
-  await assert.rejects(fresh.step({t:1},1),/does not provide Direct Predict \(measurement-history-5\)/);
   response.revision='measurement-history-5';
+  await assert.rejects(fresh.step({t:1},1),/does not provide Direct Predict \(facet-dwell-6\)/);
+  response.revision='facet-dwell-6';
   assert.deepEqual((await fresh.step({t:1},1)).estimatedPoses,response.positions[0]);
 });
