@@ -28,9 +28,9 @@ test('DRF DOM contract and readable stylesheet', () => {
   assert.doesNotMatch(html,/<select[^>]*name="scene"/);
   const selector=html.match(/<select id="wallConfiguration"[^>]*>([\s\S]*?)<\/select>/)[1];
   assert.deepEqual([...selector.matchAll(/<option value="([^"]+)"[^>]*>([^<]+)/g)].map(m=>[m[1],m[2]]),[
-    ['upper','Upper wall · corridor-following route'],['upper-straight','Upper wall · straight route'],
+    ['upper-straight','Upper wall · straight route'],
     ['upper-random','Upper wall · random curves and speeds'],['both','Both walls'],['lower','Lower only']]);
-  assert.match(selector,/<option value="upper" selected>/);
+  assert.match(selector,/<option value="upper-random" selected>/);
   assert.match(html,/name="snapshots"[^>]*max="120"[^>]*value="100"/);
   for (const path of ['../../drf/style.css','../../surf/style.css']) {
     const css=readFileSync(new URL(path,import.meta.url),'utf8');
