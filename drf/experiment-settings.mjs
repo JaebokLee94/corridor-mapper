@@ -1,5 +1,5 @@
 import {upperMapRevision} from './upper-map-revision.mjs?v=20261208-upper-map-speed';
-import {randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-wall1';
+import {randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-field1';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
 import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision} from './paper-preset.mjs?v=20261209-joint-direct';
 import {wall100Revision} from './map-calibration.mjs?v=20261207-spaced-fit';
@@ -106,8 +106,8 @@ export function experimentSettings(raw={}) {
   if (calibratedRandomRoute) {
     if (raw.randomPoseReadoutRevision === randomPoseReadoutRevision && input.vehicles === 10 &&
         input.echoPoseRevision === nearEchoRevision) input.randomPoseReadoutRevision = randomPoseReadoutRevision;
-    if (raw.randomWallReadoutRevision === randomWallReadoutRevision && randomWallReadoutFor(input))
-      input.randomWallReadoutRevision = randomWallReadoutRevision;
+    if (raw.randomWallReadoutRevision && randomWallReadoutFor(input,raw.randomWallReadoutRevision))
+      input.randomWallReadoutRevision = raw.randomWallReadoutRevision;
   }
   return input;
 }

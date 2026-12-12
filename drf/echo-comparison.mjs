@@ -4,7 +4,7 @@ import {UpperWallTracker} from './upper-wmp.mjs?v=20261212-measured-patches';
 import {UpperPatchEvidence,upperPatchRows} from './upper-wmp-evidence.mjs?v=20261208-upper-map-speed';
 import {wallConfiguration} from './map-calibration.mjs';
 import {knownSplineRecipe,configureKnownSpline,compactWall} from './known-spline.mjs?v=20261209-shared-compute&accuracy=dec8-fit-v2';
-import {randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-wall1';
+import {randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-field1';
 import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261209-joint-direct';
 import {upperRouteRevision,upperEstimatorRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261208-echo-lateral';
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
@@ -15,7 +15,7 @@ import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261204-derived';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
 import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-short-gaps';
-import { createUpperTrained } from './upper-trained/index.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-wall1';
+import { createUpperTrained } from './upper-trained/index.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-field1';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261207-general-wall100';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4&accuracy=20261212';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -187,12 +187,17 @@ export function echoProtocol(input={}) {
           protocol.guarded.parameters.wallReadout='Joint wall adjustment and spatial residuals from accumulated echoes and estimated vehicle positions';
         }
         if (wallMode === 'random' && input.snapshots === 100 && input.independentPoseRevision === independentPoseRevision &&
-            input.randomWallReadoutRevision === randomWallReadoutRevision) {
+            input.randomWallReadoutRevision) {
           const readout = randomWallReadoutFor(input);
           if (readout) {
-            protocol.guarded.parameters.randomWallReadoutRevision = randomWallReadoutRevision;
+            protocol.guarded.parameters.randomWallReadoutRevision = input.randomWallReadoutRevision;
             protocol.guarded.parameters.randomWallReadout = readout;
-            protocol.guarded.parameters.wallReadout = 'Within shared coverage, use 25% of the Direct wall height and 75% of an echo map initialized from first-frame Direct position estimates.';
+            if (direct && input.vehicles === 10)
+              protocol.guarded.parameters.wallReadout = 'Within shared coverage, use 25% of the Direct wall height and 75% of an echo map initialized from first-frame Direct position estimates';
+            if (readout.startsWith('field-')) {
+              protocol.guarded.parameters.wallReadout += '. Refine wall heights using the reported poses, reflected ranges and a second physical EchoSpline fit.';
+              protocol.guarded.training += ' Spatial wall corrections were trained on 512 random-curve seeds, with 48 separate development seeds.';
+            }
           }
         }
       }

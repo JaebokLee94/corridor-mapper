@@ -1,4 +1,6 @@
 import test from 'node:test';
+import {createPoseMap, createRandomField} from '../../drf/upper-trained/general/random-field/receiver.mjs';
+import {createField} from '../../drf/upper-trained/general/random-field/runtime.mjs';
 import {createCrossWall} from '../../drf/upper-trained/general/cross-wall.mjs';
 import assert from 'node:assert/strict';
 import {EchoComparison} from '../../drf/echo-comparison.mjs';
@@ -9,8 +11,8 @@ import {randomPoseReadoutRevision, randomWallReadoutRevision} from '../../drf/ne
 const scene = {scene:'layered', wallSide:'upper', route:'random', snapshots:100, sigmaP:0, sigmaD:.4,
   roughness:0, lambda0:0, resolution:.6, specular:true};
 const cases = [
-  ['spline-slam',3,null], ['spline-slam-range',3,null],
-  ['spline-slam',10,null], ['spline-slam-range',10,'cross-dominant']
+  ['spline-slam',3,'field-adaptive'], ['spline-slam-range',3,'field-bounded'],
+  ['spline-slam',10,'field-adaptive'], ['spline-slam-range',10,'field-full']
 ];
 
 test('new random-wall runs and worker replays select the versioned wall model independently of pose', async () => {
@@ -18,12 +20,15 @@ test('new random-wall runs and worker replays select the versioned wall model in
     const input=simulatorSettings({...scene,rightMethod,vehicles});
     const {randomWallReadoutRevision:version,...archived}=input;
     assert.equal(version,expectedArm?randomWallReadoutRevision:undefined);
-    for(const [record,arm] of [[input,expectedArm],[archived,null]]){
+    const oldVersion='upper-random-wall-20261212';
+    const legacy=vehicles===10 && rightMethod==='spline-slam-range';
+    for(const [record,arm] of [[input,expectedArm],[archived,null],
+      [{...input,randomWallReadoutRevision:oldVersion},legacy?'cross-dominant':null]]){
       const replay=experimentSettings(record);
       const worker={postMessage(message){this.init=message;},terminate(){}};
       const client=workerMethod(worker,'guarded',replay,[0,100,-20,50]);
       worker.onmessage({data:{type:'initialized'}});await client.ready;
-      assert.equal(worker.init.randomWallReadoutRevision,arm?randomWallReadoutRevision:undefined);
+      assert.equal(worker.init.randomWallReadoutRevision,arm?record.randomWallReadoutRevision:undefined);
       const solver=new EchoComparison({...worker.init,sigmaD:worker.init.sigmaR},[0,100,-20,50],'guarded');
       assert.equal(solver.upperTrained.randomWallReadout,arm);
       assert.equal(solver.protocol.guarded.parameters.randomWallReadout??null,arm);
@@ -62,4 +67,42 @@ test('missing first-frame estimates keep the original Direct result for the whol
   const second={estimatedPoses:[[1,1],[2,3]],curves:[]};
   assert.equal(mix({t:1,configs:[]},first),first);
   assert.equal(mix({t:2,configs:[]},second),second);
+});
+
+test('a missing GRU version cannot select a wall model trained on GRU positions', () => {
+  const settings=simulatorSettings({...scene,rightMethod:'spline-slam',vehicles:10});
+  delete settings.randomPoseReadoutRevision;
+  assert.equal(experimentSettings(settings).randomWallReadoutRevision,undefined);
+});
+
+test('no reflections or an unregistered fleet leave the native report alone', () => {
+  const step=createRandomField(3,true,'field-bounded');
+  const report={estimatedPoses:[[1,0],[1,2],[1,4]],curves:[[[0,8],[5,8]]]};
+  assert.equal(step({t:1,configs:[]},report),report);
+  assert.equal(step({t:2,configs:[]},{...report,estimatedPoses:[null,null,null]}).curves,report.curves);
+  assert.deepEqual(createPoseMap().curves(),[]);
+});
+
+test('a constant offset has the prescribed confidence gain and preserves support', () => {
+  // All kernels vanish. The two head biases imply +1 m and 50% confidence.
+  const member={};
+  for(const [name,n,k,width] of [['first',20,32,1],['head',2,20,1],
+      ...[0,1,2,3].map(i=>['blocks.'+i,20,20,3])]){
+    member[name+'.weight']=Array.from({length:n},()=>Array.from({length:k},()=>Array(width).fill(0)));
+    member[name+'.bias']=Array(n).fill(0);
+  }
+  member['head.bias'][0]=3*Math.atanh(1/3);
+  const field=createField({mean:Array(32).fill(0),std:Array(32).fill(1),members:[member]});
+  const base=[[[-1,10],[5,10],[10,10],[101,10]]],sub=[[[2,10],[7,10]]];
+  const rows=[{poses:[[2,0],[8,0],[4,1]],edges:[[0,1,Math.hypot(6,20),1]]}];
+  for(const [arm,gain] of [['field-full',1],['field-adaptive',.575],['field-bounded',.4]]){
+    const v=field(base,base,rows,3,false,arm,{supportedCurves:base,interpolatedCurves:sub});
+    assert.equal(v.curves,v.supportedCurves);
+    assert.deepEqual(v.curves[0].map(p=>p[0]),[-1,5,10,101]);
+    assert.equal(v.curves[0][0][1],10);
+    assert.equal(v.curves[0][3][1],10);
+    assert.ok(Math.abs(v.curves[0][1][1]-10-gain)<1e-6);
+    assert.ok(Math.abs(v.interpolatedCurves[0][0][1]-10-gain)<1e-6);
+  }
+  assert.equal(base[0][1][1],10);
 });
