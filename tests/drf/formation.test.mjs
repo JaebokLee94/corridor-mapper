@@ -108,3 +108,36 @@ test('refitting the observed prefix never changes issued positions or the forwar
     assert.deepEqual(a.mapPoses(),b.mapPoses());
   }
 });
+
+import {bundleCorrection} from '../../drf/upper-trained/general/formation/bundle.mjs';
+import drift from '../../drf/upper-trained/general/formation/drift-weights.mjs';
+
+test('joint wall update respects the flat reflector image source and gaps',()=>{
+  const poses=[[20,0],[24,0]],d=Math.hypot(4,20);
+  const rows=Array.from({length:25},()=>({poses,edges:[[0,1,d,1]]}));
+  const flat=[[[0,10],[100,10]]];
+  assert(bundleCorrection(flat,rows,2).every(y=>Math.abs(y)<1e-10));
+  assert(bundleCorrection([[[0,9],[100,9]]],rows,2)[22]>0);
+  assert(bundleCorrection([[[0,11],[100,11]]],rows,2)[22]<0);
+  const gap=[[[0,10],[18,10]],[[26,10],[100,10]]];
+  assert(bundleCorrection(gap,rows,2).every(y=>y===0));
+  assert(bundleCorrection(flat,[{poses,edges:[]}],2).every(y=>y===0));
+});
+
+test('shared drift filter preserves issued poses across prefix refits',()=>{
+  const run=createFormationFilter(drift,{forward:true});
+  const rerun=createFormationFilter(drift,{forward:true});
+  const prior=[[[0,20],[100,20]]],r=[4,8,4];
+  const echoes=r.map(d=>[Math.hypot(d,40)]);
+  let saved,initial;
+  for(let t=0;t<26;t++){
+    const p=[[10+t,0],[14+t,0],[18+t,0]];
+    const a=run(p,echoes,r,t?prior:null);
+    assert.deepEqual(a,rerun(p,echoes,r,t?prior:null));
+    if(t===0)assert.deepEqual(a,p);
+    if(t===10){saved=run.mapPoses();initial=structuredClone(saved);}
+    if(t%5===0)assert.equal(run.mapPoses().length,t+1);
+  }
+  assert.deepEqual(saved,initial);
+  assert.deepEqual(run.mapPoses(),rerun.mapPoses());
+});
