@@ -6,24 +6,25 @@ import assert from 'node:assert/strict';
 import {EchoComparison} from '../../drf/echo-comparison.mjs';
 import {experimentSettings, simulatorSettings} from '../../drf/experiment-settings.mjs';
 import {workerMethod} from '../../drf/method-client.mjs';
-import {randomPoseReadoutRevision, randomWallReadoutRevision} from '../../drf/near-echo-revision.mjs';
+import {randomPoseReadoutRevision, randomWallReadoutRevision, randomFormationRevision} from '../../drf/near-echo-revision.mjs';
 
 const scene = {scene:'layered', wallSide:'upper', route:'random', snapshots:100, sigmaP:0, sigmaD:.4,
   roughness:0, lambda0:0, resolution:.6, specular:true};
 const cases = [
   ['spline-slam',3,'field-adaptive'], ['spline-slam-range',3,'field-bounded'],
-  ['spline-slam',10,'field-adaptive'], ['spline-slam-range',10,'field-full']
+  ['spline-slam',10,'field-adaptive'], ['spline-slam-range',10,'field-formation']
 ];
 
 test('new random-wall runs and worker replays select the versioned wall model independently of pose', async () => {
   for(const [rightMethod,vehicles,expectedArm] of cases) {
     const input=simulatorSettings({...scene,rightMethod,vehicles});
     const {randomWallReadoutRevision:version,...archived}=input;
-    assert.equal(version,expectedArm?randomWallReadoutRevision:undefined);
-    const oldVersion='upper-random-wall-20261212';
-    const legacy=vehicles===10 && rightMethod==='spline-slam-range';
+    const formation=vehicles===10 && rightMethod==='spline-slam-range';
+    assert.equal(version,formation?'upper-random-formation-20261212':'upper-random-field-20261212');
     for(const [record,arm] of [[input,expectedArm],[archived,null],
-      [{...input,randomWallReadoutRevision:oldVersion},legacy?'cross-dominant':null]]){
+      [{...input,randomWallReadoutRevision:randomFormationRevision},formation?'field-formation':null],
+      [{...input,randomWallReadoutRevision},formation?'field-full':expectedArm],
+      [{...input,randomWallReadoutRevision:'upper-random-wall-20261212'},formation?'cross-dominant':null]]){
       const replay=experimentSettings(record);
       const worker={postMessage(message){this.init=message;},terminate(){}};
       const client=workerMethod(worker,'guarded',replay,[0,100,-20,50]);
@@ -32,6 +33,7 @@ test('new random-wall runs and worker replays select the versioned wall model in
       const solver=new EchoComparison({...worker.init,sigmaD:worker.init.sigmaR},[0,100,-20,50],'guarded');
       assert.equal(solver.upperTrained.randomWallReadout,arm);
       assert.equal(solver.protocol.guarded.parameters.randomWallReadout??null,arm);
+      assert.equal(solver.protocol.guarded.parameters.poseUpdate.includes('fleet centre'),arm==='field-formation');
       assert.equal(replay.randomPoseReadoutRevision,rightMethod==='spline-slam'&&vehicles===10?randomPoseReadoutRevision:undefined);
       client.close();solver.close();
     }

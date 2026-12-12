@@ -10,8 +10,10 @@ export const independentPoseRevision = 'upper-joint-direct-20261209';
 export const randomPoseReadoutRevision = 'upper-random-echo-gru-20261212';
 const crossRevision = 'upper-random-wall-20261212';
 export const randomWallReadoutRevision = 'upper-random-field-20261212';
+export const randomFormationRevision = 'upper-random-formation-20261212';
 export function randomWallReadoutFor(input,revision=input.randomWallReadoutRevision) {
   const direct = input.rightMethod === 'spline-slam-range';
+  if (revision === randomFormationRevision) return direct && input.vehicles === 10 ? 'field-formation' : null;
   if (revision === crossRevision) return direct && input.vehicles === 10 ? 'cross-dominant' : null;
   if (revision !== randomWallReadoutRevision || ![3,10].includes(input.vehicles)) return null;
   if (direct) return input.vehicles === 10 ? 'field-full' : 'field-bounded';

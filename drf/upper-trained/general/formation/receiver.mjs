@@ -1,0 +1,49 @@
+import {createPoseMap} from '../random-field/receiver.mjs?v=formation1';
+import * as native from '../random-field/features.mjs';
+import {pose,wall} from './weights.mjs';
+import {createFormationFilter} from './infer.mjs';
+import {createFusionFeatures} from './features.mjs';
+import {applyFusion,createTransport} from './transport.mjs';
+
+// The network's pair order is (1,2), (1,3), ... (n-1,n). Receiver packets
+// may omit or permute pairs. Missing observations have no range residual.
+function ordered(n,rows,read){
+  const values=new Array(n*(n-1)/2);
+  for(const r of rows){
+    const i=Math.min(r.i,r.j)-1,j=Math.max(r.i,r.j)-1;
+    values[i*(2*n-i-1)/2+j-i-1]=read(r);
+  }
+  return values;
+}
+
+// Per-run state. At time t, use W_pre(t-1) to update centroid, orientation
+// and body coordinates. Use the resulting positions to fit a second wall.
+// The three learned weights are functions of the observed prefix only.
+// Inputs: N x 2 metres, measured pair ranges and preliminary map polylines.
+// Outputs keep the existing support, curve metadata and map refresh cadence.
+export function createFormationUpdate(n){
+  const locate=createFormationFilter(pose,{forward:true});
+  const physical=createPoseMap(),features=createFusionFeatures(native);
+  const transport=createTransport(wall),history=[];
+  let prior,output;
+  return (wire,report,before)=>{
+    const echoes=ordered(n,wire.configs,c=>c.paths.map(r=>r.dHat));
+    for(let k=0;k<echoes.length;k++)echoes[k]??=[];
+    const ranges=ordered(n,wire.slamDirectRanges,r=>r.dHat);
+    const estimatedPoses=locate(report.estimatedPoses,echoes,ranges,prior);
+    const {curves}=report;
+    prior=curves;
+    physical.observe(estimatedPoses,wire);
+    history.push(features.observe(estimatedPoses,wire));
+    if(!curves.length)output=undefined;
+    if(before){
+      const columns=features.build(curves,physical.curves(),history,n,true);
+      const dy=transport(native.grid(before),columns);
+      output={curves:applyFusion(curves,dy)};
+      for(const key of ['supportedCurves','interpolatedCurves']){
+        if(report[key])output[key]=report[key]===curves?output.curves:applyFusion(report[key],dy);
+      }
+    }
+    return {...report,...output,estimatedPoses};
+  };
+}
