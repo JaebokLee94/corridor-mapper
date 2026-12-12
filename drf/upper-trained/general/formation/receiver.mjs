@@ -1,7 +1,7 @@
 import {createPoseMap} from '../random-field/receiver.mjs?v=formation1';
 import * as native from '../random-field/features.mjs';
 import {pose,wall} from './weights.mjs';
-import {createFormationFilter} from './infer.mjs';
+import {createFormationFilter} from './infer.mjs?v=direction1';
 import {createFusionFeatures} from './features.mjs';
 import {applyFusion,createTransport} from './transport.mjs';
 
@@ -21,23 +21,36 @@ function ordered(n,rows,read){
 // The three learned weights are functions of the observed prefix only.
 // Inputs: N x 2 metres, measured pair ranges and preliminary map polylines.
 // Outputs keep the existing support, curve metadata and map refresh cadence.
-export function createFormationUpdate(n){
-  const locate=createFormationFilter(pose,{forward:true});
-  const physical=createPoseMap(),features=createFusionFeatures(native);
+export function createFormationUpdate(n,model=pose,direct=true){
+  const locate=createFormationFilter(model,{forward:true});
+  const features=createFusionFeatures(native);
+  const physical=locate.mapPoses?null:createPoseMap();
   const transport=createTransport(wall),history=[];
   let prior,output;
   return (wire,report,before)=>{
     const echoes=ordered(n,wire.configs,c=>c.paths.map(r=>r.dHat));
     for(let k=0;k<echoes.length;k++)echoes[k]??=[];
-    const ranges=ordered(n,wire.slamDirectRanges,r=>r.dHat);
+    const ranges=direct?ordered(n,wire.slamDirectRanges,r=>r.dHat):null;
     const estimatedPoses=locate(report.estimatedPoses,echoes,ranges,prior);
     const {curves}=report;
     prior=curves;
-    physical.observe(estimatedPoses,wire);
-    history.push(features.observe(estimatedPoses,wire));
+    if(physical){
+      physical.observe(estimatedPoses,wire);
+      history.push(features.observe(estimatedPoses,wire));
+    }else{
+      // Rebuild from the observed prefix on each map refresh. Store only
+      // the ranges used by the fit, O(T N²) packets plus reflected paths.
+      const {t,configs,slamDirectRanges}=wire;
+      history.push(direct?{t,configs,slamDirectRanges}:{t,configs});
+    }
     if(!curves.length)output=undefined;
     if(before){
-      const columns=features.build(curves,physical.curves(),history,n,true);
+      const fit=physical??createPoseMap();
+      const rows=physical?history:locate.mapPoses().map((p,i)=>{
+        fit.observe(p,history[i]);
+        return features.observe(p,history[i]);
+      });
+      const columns=features.build(curves,fit.curves(),rows,n,direct);
       const dy=transport(native.grid(before),columns);
       output={curves:applyFusion(curves,dy)};
       for(const key of ['supportedCurves','interpolatedCurves']){
