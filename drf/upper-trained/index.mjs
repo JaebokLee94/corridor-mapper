@@ -23,7 +23,7 @@ function validatePairs(rows, vehicles, direct) {
 
 // Surveyed starts and current bistatic ranges (m) -> world poses [vehicles,2]
 // and supported wall polylines. No post-start world poses enter this receiver.
-export async function createUpperTrained({vehicles, direct, forward = false, general = false, independent = false, refitted = false, spaced = false, directRefit = false, randomTenRefit = true, closeFleet = false, independentMotionFit = false, temporalRangeFit = false, denseEchoRecovery = null, randomPoseReadout = false, jointRangeFit = false, wallMode = null, sigmaD = .4, finalT = 100}) {
+export async function createUpperTrained({vehicles, direct, forward = false, general = false, independent = false, refitted = false, spaced = false, directRefit = false, randomTenRefit = true, closeFleet = false, independentMotionFit = false, temporalRangeFit = false, denseEchoRecovery = null, randomPoseReadout = false, randomWallReadout = null, jointRangeFit = false, wallMode = null, sigmaD = .4, finalT = 100}) {
   if (vehicles !== 3 && vehicles !== 10) throw new RangeError('Upper-wall training supports 3 or 10 vehicles.');
   if (!Number.isInteger(finalT) || finalT < 1 || finalT > 100) throw new RangeError('Upper-wall training supports 1–100 snapshots.');
   if (!Number.isFinite(sigmaD) || sigmaD < 0) throw new RangeError('Invalid range standard deviation.');
@@ -95,6 +95,17 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
   const reportPositions = randomPoseReadout && !direct && vehicles === 10 && wallMode === 'random' && finalT === 100
     ? (await import('./general/random-echo-ten/receiver.mjs')).createRandomEchoReadout(vehicles)
     : null;
+  // Project only reflected lengths into a second receiver. Its estimated
+  // initial formation comes from the anchor-only Direct run at t=1.
+  let crossWall;
+  if (randomWallReadout === 'cross-dominant' && direct && jointRangeFit &&
+      wallMode === 'random' && vehicles === 10 && finalT === 100 && sigmaD === .4) {
+    const {createCrossWall} = await import('./general/cross-wall.mjs');
+    crossWall = createCrossWall(await createUpperTrained({
+      vehicles, direct:false, general:true, independent:true, spaced:true, closeFleet:true,
+      independentMotionFit:true, temporalRangeFit:true, wallMode, sigmaD, finalT
+    }));
+  }
   let lastT = 0, anchor, starts, lastCurves, echoRecovery;
   return {step(input) {
     const t = input.t;
@@ -133,7 +144,8 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
     const estimate = estimator.step(wire);
     const continuous = readWall?.(estimate) ?? estimate;
     const preliminary = temporalWall?.step(wire,continuous) ?? continuous;
-    const raw = jointPose?.step(wire, preliminary, learnedPose.chart) ?? preliminary;
+    const native = jointPose?.step(wire, preliminary, learnedPose.chart) ?? preliminary;
+    const raw = crossWall ? crossWall(wire, native) : native;
     const mapUpdated = raw.curves !== lastCurves && (t > 1 || raw.curves.length > 0);
     lastCurves = raw.curves;
     lastT = t;

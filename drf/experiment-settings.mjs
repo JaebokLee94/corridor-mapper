@@ -1,5 +1,5 @@
 import {upperMapRevision} from './upper-map-revision.mjs?v=20261208-upper-map-speed';
-import {randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1';
+import {randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-wall1';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
 import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision} from './paper-preset.mjs?v=20261209-joint-direct';
 import {wall100Revision} from './map-calibration.mjs?v=20261207-spaced-fit';
@@ -30,7 +30,7 @@ export function simulatorSettings(raw={}) {
   const fleetRevision=raw.wallSide==='upper'?closeFleetMotionRevision:fleetMotionRevision;
   const poseRevision = raw.rightMethod === 'spline-slam' && denseEchoRecovery(Number(raw.vehicles ?? DEFAULT_INPUT.vehicles),raw.route,Number(raw.sigmaD ?? DEFAULT_INPUT.sigmaD))
     ? denseEchoPoseRevision : independentPoseRevision;
-  return experimentSettings({...raw,randomPoseReadoutRevision,upperMapRevision,independentPoseRevision:poseRevision,echoPoseRevision:nearEchoRevision,fleetMotionRevision:layered?fleetRevision:undefined,routeRevision:independent?upperRouteRevision:undefined,wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true,mapCalibration:wall100Revision,
+  return experimentSettings({...raw,randomWallReadoutRevision,randomPoseReadoutRevision,upperMapRevision,independentPoseRevision:poseRevision,echoPoseRevision:nearEchoRevision,fleetMotionRevision:layered?fleetRevision:undefined,routeRevision:independent?upperRouteRevision:undefined,wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true,mapCalibration:wall100Revision,
     ...(isSplineSlam(canonicalRightMethod(raw.rightMethod))?{slamForwardOnly:true,slamInitialHeading:false,requireInitialV1Heading:false}:{})});
 }
 
@@ -99,12 +99,15 @@ export function experimentSettings(raw={}) {
   if(usesIndependentPoseRevision(raw.independentPoseRevision) && supportsIndependentPose(input,layeredSlamMode(input)) &&
       (raw.independentPoseRevision!==denseEchoPoseRevision || (method==='spline-slam' && denseEchoRecovery(input.vehicles,layeredSlamMode(input),input.sigmaD))))input.independentPoseRevision=raw.independentPoseRevision;
   if(raw.echoPoseRevision===nearEchoRevision && supportsNearEcho(input,layeredSlamMode(input)))input.echoPoseRevision=nearEchoRevision;
-  if (raw.randomPoseReadoutRevision === randomPoseReadoutRevision && input.echoPoseRevision === nearEchoRevision &&
-      input.independentPoseRevision === independentPoseRevision && input.trajectory === 'slam-layered-random' &&
-      input.vehicles === 10 && input.snapshots === 100 && input.wallLengthM === 100 &&
-      input.driveFromEntrance && input.driveToWallEnd && input.sigmaP === 0 && input.sigmaD === .4 &&
-      input.resolution === .6 && input.specular && (input.lambda0 === 0 || input.roughness === 0)) {
-    input.randomPoseReadoutRevision = randomPoseReadoutRevision;
+  const calibratedRandomRoute = input.independentPoseRevision === independentPoseRevision &&
+    input.trajectory === 'slam-layered-random' && input.snapshots === 100 && input.wallLengthM === 100 &&
+    input.driveFromEntrance && input.driveToWallEnd && input.sigmaP === 0 && input.sigmaD === .4 &&
+    input.resolution === .6 && input.specular && (input.lambda0 === 0 || input.roughness === 0);
+  if (calibratedRandomRoute) {
+    if (raw.randomPoseReadoutRevision === randomPoseReadoutRevision && input.vehicles === 10 &&
+        input.echoPoseRevision === nearEchoRevision) input.randomPoseReadoutRevision = randomPoseReadoutRevision;
+    if (raw.randomWallReadoutRevision === randomWallReadoutRevision && randomWallReadoutFor(input))
+      input.randomWallReadoutRevision = randomWallReadoutRevision;
   }
   return input;
 }
