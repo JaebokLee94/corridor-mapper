@@ -7,6 +7,7 @@ export const nearEchoRevision = 'upper-echo-lateral-ten-20261208';
 export const previousIndependentPoseRevision = 'upper-independent-range-fit-20261208';
 export const temporalPoseRevision = 'upper-temporal-range-fit-20261208';
 export const independentPoseRevision = 'upper-joint-direct-20261209';
+export const randomPoseReadoutRevision = 'upper-random-echo-gru-20261212';
 export const denseEchoPoseRevision = 'upper-dense-echo-20261212';
 // These operating conditions showed repeatable loss on multi-return packets.
 export function denseEchoRecovery(vehicles, wallMode, sigmaD) {

@@ -23,7 +23,7 @@ function validatePairs(rows, vehicles, direct) {
 
 // Surveyed starts and current bistatic ranges (m) -> world poses [vehicles,2]
 // and supported wall polylines. No post-start world poses enter this receiver.
-export async function createUpperTrained({vehicles, direct, forward = false, general = false, independent = false, refitted = false, spaced = false, directRefit = false, randomTenRefit = true, closeFleet = false, independentMotionFit = false, temporalRangeFit = false, denseEchoRecovery = null, jointRangeFit = false, wallMode = null, sigmaD = .4, finalT = 100}) {
+export async function createUpperTrained({vehicles, direct, forward = false, general = false, independent = false, refitted = false, spaced = false, directRefit = false, randomTenRefit = true, closeFleet = false, independentMotionFit = false, temporalRangeFit = false, denseEchoRecovery = null, randomPoseReadout = false, jointRangeFit = false, wallMode = null, sigmaD = .4, finalT = 100}) {
   if (vehicles !== 3 && vehicles !== 10) throw new RangeError('Upper-wall training supports 3 or 10 vehicles.');
   if (!Number.isInteger(finalT) || finalT < 1 || finalT > 100) throw new RangeError('Upper-wall training supports 1–100 snapshots.');
   if (!Number.isFinite(sigmaD) || sigmaD < 0) throw new RangeError('Invalid range standard deviation.');
@@ -92,6 +92,9 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
   let temporalWall = temporalRangeFit
     ? await (await import('./general/temporal-wall/index.mjs?v=20261209-joint-direct')).createTemporalWall({vehicles,wallMode,direct})
     : null;
+  const reportPositions = randomPoseReadout && !direct && vehicles === 10 && wallMode === 'random' && finalT === 100
+    ? (await import('./general/random-echo-ten/receiver.mjs')).createRandomEchoReadout(vehicles)
+    : null;
   let lastT = 0, anchor, starts, lastCurves, echoRecovery;
   return {step(input) {
     const t = input.t;
@@ -134,7 +137,8 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
     const mapUpdated = raw.curves !== lastCurves && (t > 1 || raw.curves.length > 0);
     lastCurves = raw.curves;
     lastT = t;
-    return {t, curveMethod, candidates: [], posePopulation: 'all', ...raw, mapUpdated, ...(echoRecovery ? {echoRecovery} : {}),
+    return {t, curveMethod, candidates: [], posePopulation: 'all', ...raw,
+      ...(reportPositions ? {estimatedPoses:reportPositions(raw.estimatedPoses, wire.configs)} : {}), mapUpdated, ...(echoRecovery ? {echoRecovery} : {}),
       anchorWorld: anchor.slice(), ...(direct ? {ambiguous: true} : {knownStartsWorld: starts.map(p => p.slice())})};
   }};
 }
