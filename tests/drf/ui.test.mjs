@@ -386,7 +386,8 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
     const overlay={t:2,anchor:[0,0],estimated:[[5,0],[26,30]],reference:[[5,0],[18,15]],
       tracks:[[[3,0],[4,1],[5,0]]],referenceTracks:[[[3,0],[4,1],[5,0]]]};
     const slamState={grid:{nx:2,ny:2,domain:[0,60,0,30]},frame:{t:2},layers:{showVehicles:true,showSlamTruth:true},
-      mode:'geometry',slamBounds:[-10,70,-10,40],slamOverlay:overlay};
+      mode:'geometry',xRange:[-10,70],preferredYSpan:75,fillPanel:true,comparePlotWidth:488,
+      slamBounds:[-10,70,-10,40],slamOverlay:overlay};
     dots.length=0;labels.length=0;strokes.length=0;
     slamMap.set(slamState);slamMap.paint(slamCanvas,1);
     assert.equal(dots.length,2,'hollow dots represent reference vehicles, not measured or estimated poses');
@@ -396,21 +397,44 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
     assert.ok(trail && strokes.some(s=>s.dash.length===0 && JSON.stringify(s.segments)===JSON.stringify(trail.segments)),
       'coincident curved tracks retain a solid reference line under the dashed estimate');
     const initialView=slamCanvas.dataset.view;
+    const initialSlam=JSON.parse(initialView);
+    assert.equal(initialSlam.aspectMode,'fill');
+    assert.equal(initialSlam.plotWidth,slamCanvas.clientWidth-68);
+    assert.notEqual(initialSlam.pixelsPerMetreX,initialSlam.pixelsPerMetreY);
+    nearPoint([initialSlam.xmin,initialSlam.xmax],slamState.xRange);
+    for(const [x,y] of [...overlay.estimated,...overlay.reference]){
+      assert.ok(initialSlam.xmin<=x && x<=initialSlam.xmax && initialSlam.ymin<=y && y<=initialSlam.ymax);
+    }
     const laterState={...slamState,frame:{t:100},slamBounds:[-80,200,-60,130]};
     slamMap.set(laterState,true);
     assert.equal(slamCanvas.dataset.view,initialView,'new SLAM estimates keep the initial viewport');
     assert.equal(slamCanvas.dataset.snapshot,'100');
     slamMap.fit(true);slamMap.paint(slamCanvas,1);
     const fittedView=slamCanvas.dataset.view;
-    assert.equal(Math.round(JSON.parse(fittedView).xmax),200);
+    const fittedSlam=JSON.parse(fittedView);
+    nearPoint([fittedSlam.xmin,fittedSlam.xmax],[-80,200]);
+    assert.ok(fittedSlam.ymin<=-60 && fittedSlam.ymax>=130);
+    assert.equal(fittedSlam.plotWidth,slamCanvas.clientWidth-68);
     slamMap.set(slamState,true);
     assert.equal(slamCanvas.dataset.view,fittedView,'replay seeking preserves the explicitly fitted view');
-    slamMap.zoom(1.3);slamMap.paint(slamCanvas,1);
+    const zoomAnchor=[110,95],anchorWorld=mapToWorld(zoomAnchor,slamMap.camera,slamMap.box);
+    slamMap.zoom(1.3,zoomAnchor);slamMap.paint(slamCanvas,1);
     const zoomedView=slamCanvas.dataset.view;
+    const zoomedSlam=JSON.parse(zoomedView);
+    nearPoint(mapToWorld(zoomAnchor,slamMap.camera,slamMap.box),anchorWorld);
+    nearPoint([zoomedSlam.pixelsPerMetreX,zoomedSlam.pixelsPerMetreY],
+      [1.3*fittedSlam.pixelsPerMetreX,1.3*fittedSlam.pixelsPerMetreY]);
     slamMap.set(laterState,true);
     assert.equal(slamCanvas.dataset.view,zoomedView,'manual zoom persists as estimates advance');
     slamMap.fit();slamMap.paint(slamCanvas,1);
     assert.equal(slamCanvas.dataset.view,initialView,'reset restores the scene viewport');
+    slamMap.set({...slamState,comparePlotWidth:undefined},true);
+    assert.equal(slamCanvas.dataset.view,initialView,'a single SLAM map fills its available panel too');
+    slamMap.set({...slamState,fillPanel:false},true);
+    const ordinaryMap=JSON.parse(slamCanvas.dataset.view);
+    assert.equal(ordinaryMap.aspectMode,'equal');
+    assert.equal(ordinaryMap.pixelsPerMetreX,ordinaryMap.pixelsPerMetreY);
+    assert.equal(ordinaryMap.plotWidth,488);
     dots.length=0;labels.length=0;slamMap.set({...slamState,layers:{showVehicles:true,showSlamTruth:false}});
     slamMap.paint(slamCanvas,1);assert.equal(dots.length,0);assert.equal(labels.filter(x=>x==='V2').length,1);
     labels.length=0;slamMap.set({...slamState,layers:{showVehicles:false,showSlamTruth:true}});
