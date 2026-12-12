@@ -301,6 +301,36 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
       }
     }
 
+    for (const [width,expectedWidth,shortHeight,tallHeight] of [[628,488,367,443],[800,488,367,443],[350,282,239,282]]) {
+      const card=makeCanvas(),viewMap=new DrfMap(card);
+      const style=new Map();
+      card.clientWidth=width;card.style.setProperty=(name,value)=>style.set(name,value);
+      let axisOrigin;
+      card.getContext('2d').translate=(x,y)=>{axisOrigin=[x,y];};
+      for (const [low,high,ySpan,neededHeight] of [[-16,38,75,shortHeight],[-48,42,93.6,tallHeight]]) {
+        const scene={...preview,sceneKey:'compare-'+low,comparePlotWidth:488,preferredYSpan:75,cameraBounds:[0,100,low,high]};
+        card.clientHeight=250;
+        viewMap.set(scene,true);
+        assert.equal(style.get('--compare-canvas-height'),neededHeight+'px','request enough height for the target width and scene extent');
+        const beforeResize=JSON.parse(card.dataset.view);
+        assert.equal(beforeResize.plotWidth,expectedWidth);
+        assert.ok(beforeResize.ymin<=low && beforeResize.ymax>=high,'keep the full scene visible while waiting for layout');
+        card.clientHeight=Math.max(250,neededHeight);viewMap.paint(card,1);
+        const view=JSON.parse(card.dataset.view),box=viewMap.box;
+        assert.equal(view.plotWidth,expectedWidth,`comparison grid at ${width} CSS pixels with a ${ySpan} m vertical span`);
+        nearPoint([view.xmin,view.xmax,view.ymax-view.ymin],[-10,110,ySpan]);
+        assert.equal(view.pixelsPerMetreX,view.pixelsPerMetreY);
+        const titleGap=box.x-axisOrigin[0];
+        assert.ok(titleGap>=30 && titleGap<=52,`y title must stay beside the tick labels (${titleGap} px to the plot)`);
+        nearPoint([axisOrigin[1]],[box.y+box.h/2]);
+      }
+      if (width===800) {
+        card.clientHeight=700;
+        viewMap.set({...viewMap.state,comparePlotWidth:undefined},true);
+        assert.equal(viewMap.box.w,732,'single-map view can use the full panel width');
+      }
+    }
+
     map.set(beforeExit);map.paint(canvas,1);
     map.zoom(1.3,[100,80]);map.paint(canvas,2);
     const manualCamera={...map.camera},manualView=canvas.dataset.view,manualBox={...map.box};

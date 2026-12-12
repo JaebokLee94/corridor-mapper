@@ -251,16 +251,23 @@ export class DrfMap {
     const bounds=(!this.fullDomain || xRange) && cameraBounds
       ? {xmin:cameraBounds[0],xmax:cameraBounds[1],ymin:cameraBounds[2],ymax:cameraBounds[3]}
       : (!this.fullDomain || xRange) && wallPoints?.length ? boundsOf(wallPoints) : {xmin:domain[0],xmax:domain[1],ymin:domain[2],ymax:domain[3]};
-    // CSS owns the full card size; fit metres inside it without shrinking the frame.
     // CSS pixels/metre: every viewport and visible-range change updates the zoom floor.
     const preferredYSpan=!this.fullDomain && this.state.preferredYSpan;
     const ySpan=Math.max(preferredYSpan || 0, Math.max(1,bounds.ymax-bounds.ymin)*1.04);
     let scaleX=box.w/(Math.max(1,bounds.xmax-bounds.xmin)*1.04),scaleY=box.h/ySpan;
     if (this.state.aspectMode==='equal') scaleX=scaleY=Math.min(scaleX,scaleY);
     if (xRange) {
-      // Exact horizontal limits and equal metres: narrow only when needed to fit tall walls.
-      const span=xRange[1]-xRange[0],w=Math.min(box.w,box.h*span/ySpan);
-      box.x+=(box.w-w)/2;box.w=w;scaleX=scaleY=w/span;
+      const span=xRange[1]-xRange[0],fitScale=box.h/ySpan;
+      const w=this.state.comparePlotWidth ? Math.min(box.w,this.state.comparePlotWidth) : Math.min(box.w,fitScale*span);
+      if (this.state.comparePlotWidth && target===this.canvas) {
+        // Size from world bounds, independent of the previous canvas height.
+        const canvasHeight=Math.ceil(w*ySpan/span)+62;
+        if (canvasHeight!==this.compareCanvasHeight) {
+          this.compareCanvasHeight=canvasHeight;
+          this.canvas.style.setProperty?.('--compare-canvas-height',canvasHeight+'px');
+        }
+      }
+      box.x+=(box.w-w)/2;box.w=w;scaleX=scaleY=Math.min(w/span,fitScale);
       // On narrow cards fit the plot height too, retaining equal metres and the full wall.
       if(preferredYSpan)box.h=Math.min(box.h,ySpan*scaleY);
     }
@@ -478,9 +485,15 @@ export class DrfMap {
     // Sparse labels at extreme zoom-out avoid overlaps; grid lines stay at 10 m.
     const labelStepX=Math.max(1,Math.ceil(48/(c.scaleX*10))),labelStepY=Math.max(1,Math.ceil(24/(c.scaleY*10)));
     for (const x of xs) if ((x/10)%labelStepX===0) { const sx=screen([x,0])[0];ctx.textAlign="center";ctx.fillText(String(x),sx,box.y+box.h+20); }
-    for (const y of ys) if ((y/10)%labelStepY===0) { const sy=screen([0,y])[1];ctx.textAlign="right";ctx.fillText(String(y),box.x-9,sy+5); }
+    let yTickWidth=0;
+    for (const y of ys) if ((y/10)%labelStepY===0) {
+      const label=String(y),sy=screen([0,y])[1];
+      ctx.textAlign="right";ctx.fillText(label,box.x-9,sy+5);
+      if (geometry) yTickWidth=Math.max(yTickWidth,ctx.measureText(label).width);
+    }
     drawRich(ctx,String.raw`$x\,[\mathrm{m}]$`,box.x+box.w/2,box.y+box.h+38,{align:"center",color:muted});
-    ctx.save();ctx.translate(17,box.y+box.h/2);ctx.rotate(-Math.PI/2);drawRich(ctx,String.raw`$y\,[\mathrm{m}]$`,0,0,{align:"center",color:muted});ctx.restore();
+    const titleX=geometry ? box.x-9-yTickWidth-8 : 17;
+    ctx.save();ctx.translate(titleX,box.y+box.h/2);ctx.rotate(-Math.PI/2);drawRich(ctx,String.raw`$y\,[\mathrm{m}]$`,0,0,{align:"center",color:muted});ctx.restore();
     ctx.font=uiFont(14);ctx.fillStyle=muted;
     if (geometry) {
       if (!this.state.frame) { ctx.fillStyle=muted;ctx.textAlign="center";ctx.fillText(layers.showTruth ? "Wall preview · evaluation only" : "Run to show measured ranges and trajectories.",box.x+box.w/2,box.y+box.h/2); }
