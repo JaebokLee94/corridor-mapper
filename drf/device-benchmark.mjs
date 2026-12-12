@@ -1,5 +1,5 @@
 import {measureSlamWire,receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
-import { experimentSettings, simulatorSettings } from './experiment-settings.mjs?v=20261209-joint-direct';
+import { experimentSettings, simulatorSettings } from './experiment-settings.mjs?v=20261209-joint-direct&accuracy=20261212';
 import { preparePublicScenario } from './public-measure.mjs?v=20261209-joint-direct';
 import { workerMethod } from './method-client.mjs?v=20261208-upper-map-speed';
 import { createGrid } from './field.mjs?v=20261119-cnn-stride4';
@@ -161,7 +161,7 @@ export function expectedGpuStages(method, variant) {
 }
 const abortError = () => new DOMException('Benchmark cancelled', 'AbortError');
 function productionMethod(method, input, domain) {
-  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261209-joint-direct&rugged=1', import.meta.url), { type: 'module' });
+  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261209-joint-direct&accuracy=20261212', import.meta.url), { type: 'module' });
   return workerMethod(worker, method === 'echoSpline' ? 'echoSpline' : 'guarded', input, domain);
 }
 

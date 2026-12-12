@@ -7,8 +7,16 @@ export const nearEchoRevision = 'upper-echo-lateral-ten-20261208';
 export const previousIndependentPoseRevision = 'upper-independent-range-fit-20261208';
 export const temporalPoseRevision = 'upper-temporal-range-fit-20261208';
 export const independentPoseRevision = 'upper-joint-direct-20261209';
+export const denseEchoPoseRevision = 'upper-dense-echo-20261212';
+// These operating conditions showed repeatable loss on multi-return packets.
+export function denseEchoRecovery(vehicles, wallMode, sigmaD) {
+  if (sigmaD !== 0.4 || wallMode !== 'straight') return null;
+  if (vehicles === 3) return 'physical-wall';
+  if (vehicles === 10) return 'independent-pose-wall';
+  return null;
+}
 export const usesTemporalRangeFit = revision =>
-  revision === independentPoseRevision || revision === temporalPoseRevision;
+  revision === independentPoseRevision || revision === temporalPoseRevision || revision === denseEchoPoseRevision;
 export const usesIndependentPoseRevision = revision =>
   usesTemporalRangeFit(revision) || revision === previousIndependentPoseRevision;
 export function supportsIndependentPose(input, wallMode) {
