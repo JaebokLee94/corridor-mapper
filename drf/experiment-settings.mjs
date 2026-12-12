@@ -11,6 +11,10 @@ import { computationDevice } from './compute-device.mjs?v=20261207-general-wall1
 
 // Shared links and new UI runs use 100 m. Unversioned recorded inputs retain their original geometry.
 export function simulatorSettings(raw={}) {
+  // Shared research links open the browser Direct estimator. Archived runs retain their recorded protocol in experimentSettings.
+  if (raw.rightMethod==='spline-slam-bank' || raw.rightMethod==='spline-slam-predict' ||
+      (raw.rightMethod==='spline-slam-range' && raw.directBank===true))
+    raw={...raw,rightMethod:'spline-slam-range',directBank:false,directPredict:false};
   // Shared links to the retired reference open the independent upper-wall route.
   // Recorded research replays still use their original experimentSettings.
   if(raw.scene==='paper-upper')raw={...PAPER_SETTINGS,...raw,scene:'layered',wallSide:'upper',route:'random',trajectory:undefined};

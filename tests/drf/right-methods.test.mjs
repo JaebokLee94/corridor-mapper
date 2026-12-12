@@ -44,12 +44,12 @@ test('the map heading owns the ordered selector; its form still saves/defaults t
   assert.equal(doc.querySelector('#experimentSidebar').contains(select),false);
   assert.equal(select.form,doc.querySelector('#settings'));
   assert.deepEqual(Object.keys(rightMethods),['gat','gat-range-fit','wmp','spline-cnn','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees','spline-slam','spline-slam-range','arc']);
-  assert.deepEqual(Array.from(select.options).filter(o=>!o.hidden).map(o=>o.value),['gat','gat-range-fit','wmp','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees','spline-slam','spline-slam-range','spline-slam-bank','spline-slam-predict']);
+  assert.deepEqual(Array.from(select.options).filter(o=>!o.hidden).map(o=>o.value),['gat','gat-range-fit','wmp','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees','spline-slam','spline-slam-range']);
   assert.deepEqual(activeRightMethods,Object.keys(rightMethods).filter(id=>id!=='spline-cnn'));
   assert.equal(rightMethods['spline-cnn'].name,'이전 EchoSpline-CNN');
   assert.equal(rightMethods['spline-cnn'].deprecated,true);
   assert.equal(experimentSettings({rightMethod:'wmf'}).rightMethod,undefined);
-  for(const option of select.options)assert.equal(option.text,option.value==='spline-cnn-fast'?'EchoSpline-CNN (Rugged Wall Recovery)':option.value==='spline-slam-predict'?'Direct Predict · V1 heading (local)':option.value==='spline-slam-bank'?'Direct Bank C · V1 heading (local)':rightMethods[option.value].name);
+  for(const option of select.options)assert.equal(option.text,option.value==='spline-cnn-fast'?'EchoSpline-CNN (Rugged Wall Recovery)':rightMethods[option.value].name);
   assert.equal(select.value,'wmp');assert.equal(doc.querySelector('#showInterpolation').checked,true);
   assert.equal(select.querySelector('option[value="gbdt"]'),null);
   select.value='pair-gbdt';assert.equal(new dom.window.FormData(select.form).get('rightMethod'),'pair-gbdt');

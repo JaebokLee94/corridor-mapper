@@ -9,15 +9,16 @@ import {recordedMethodName} from '../../drf/right-methods.mjs';
 
 const config={scene:'layered',wallSide:'upper',snapshots:3,vehicles:3,seed:70,
   sigmaD:.4,sigmaP:0,lambda0:0,roughness:0,resolution:.6,rightMethod:'spline-slam-bank'};
-test('Direct Bank C shares physical routes with Direct, but only the latter assumes forward motion',()=>{
+const archivedSettings=raw=>experimentSettings({...simulatorSettings({...raw,rightMethod:'spline-slam-range'}),rightMethod:raw.rightMethod});
+test('Archived Direct Bank C shares physical routes with Direct, but only the latter assumes forward motion',()=>{
   for(const route of [undefined,'straight','random'])for(const vehicles of [3,10]){
     const raw={...config,route,vehicles,snapshots:100};
-    const bank=simulatorSettings(raw),direct=simulatorSettings({...raw,rightMethod:'spline-slam-range'});
+    const bank=archivedSettings(raw),direct=simulatorSettings({...raw,rightMethod:'spline-slam-range'});
     assert.equal(bank.trajectory,direct.trajectory);
     assert.equal(bank.fleetMotionRevision,'independent-motion-v3');
     assert.equal(bank.slamInitialHeading,true);assert.ok(!bank.slamForwardOnly);
     assert.ok(!direct.slamInitialHeading);assert.equal(direct.slamForwardOnly,true);
-    assert.deepEqual(simulatorSettings(JSON.parse(JSON.stringify(bank))),bank);
+    assert.deepEqual(simulatorSettings(JSON.parse(JSON.stringify(bank))),direct);
     assert.deepEqual(experimentSettings(bank),bank);
     const record=echoProtocol(bank).guarded;
     assert.match(recordedMethodName(record),/Direct Bank C/);
@@ -25,7 +26,7 @@ test('Direct Bank C shares physical routes with Direct, but only the latter assu
     assert.equal(record.parameters.knownStartVehicles,'reference-only');
   }
   for(const other of [{vehicles:4},{snapshots:101},{wallSide:'lower'}])
-    assert.throws(()=>simulatorSettings({...config,...other}),/Direct Bank C needs/);
+    assert.throws(()=>experimentSettings({...config,...other}),/Direct Bank C needs/);
 });
 test('Only surveyed V1 and measured upper triangles cross the service boundary',()=>{
   const packet={t:1,slamAnchorStart:[1,2],slamAnchorHeadingRad:-.3,
@@ -36,7 +37,7 @@ test('Only surveyed V1 and measured upper triangles cross the service boundary',
   assert.throws(()=>bankPayload(3,[{...packet,configs:packet.configs.slice().reverse()}]),/pair/);
 });
 test('Run and Step use requested prefixes, all-vehicle scoring and discontinuous wall readout',async t=>{
-  const input=simulatorSettings(config),scene=await generateScenario(input),lengths=[];
+  const input=archivedSettings(config),scene=await generateScenario(input),lengths=[];
   const wall=Array(501).fill(null);
   wall.splice(0,8,[0,2],[1,2],null,[2,2],null,[3,2],[4,2],null);
   t.mock.method(globalThis,'fetch',async(url,options)=>{
@@ -73,12 +74,12 @@ test('Run and Step use requested prefixes, all-vehicle scoring and discontinuous
 
 test('Direct Predict keeps the Bank C input contract and rejects stale model replies',async()=>{
   const raw={...config,rightMethod:'spline-slam-predict'};
-  const input=simulatorSettings(raw);
+  const input=archivedSettings(raw);
   const {directPredict,...base}=input;
   assert.equal(directPredict,true);
-  assert.deepEqual(base,simulatorSettings(config));
+  assert.deepEqual(base,archivedSettings(config));
   assert.deepEqual(experimentSettings(input),input);
-  assert.deepEqual(simulatorSettings(JSON.parse(JSON.stringify(input))),input);
+  assert.deepEqual(simulatorSettings(JSON.parse(JSON.stringify(input))),simulatorSettings({...raw,rightMethod:'spline-slam-range'}));
   const record=echoProtocol(input).guarded;
   assert.equal(record.revision,'direct-predict-facet-dwell-6');
   for(const revision of ['direct-predict-20261210','direct-predict-lane-1','direct-predict-echo-motion-2','direct-predict-proposal-robust-4','direct-predict-measurement-history-5']){

@@ -341,8 +341,7 @@ test('method selectors expose only active methods and filling saved settings pre
     version.value='range-rate';window.fillSettings(input);
     assert.equal(version.value,protocol.echoSpline.parameters.initializer);
     assert.equal(JSON.stringify({input,protocol}),before);
-    // Local Bank C has its own request path and is outside browser device benchmarks.
-    assert.deepEqual([...$('rightMethod').options].map(option=>option.value),[...activeRightMethods.slice(0,-1),'spline-slam-bank','spline-slam-predict','arc']);
+    assert.deepEqual([...$('rightMethod').options].map(option=>option.value),activeRightMethods);
     window.eval(section('for (const id of activeRightMethods)', 'function renderDeviceBenchmark('));
     assert.deepEqual([...$('deviceBenchmarkMethods').options].filter(option=>Object.hasOwn(rightMethods,option.value)).map(option=>option.value),activeRightMethods);
     for(const id of ['rightMethod','deviceBenchmarkMethods']){
@@ -352,7 +351,7 @@ test('method selectors expose only active methods and filling saved settings pre
   }finally{window.close();}
 });
 
-test('the local Direct selector restores its sensor contract without changing ordinary Direct links',async()=>{
+test('retired local Direct links reopen on the browser Direct estimator',async()=>{
   const {JSDOM}=await import('jsdom');
   const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),{runScripts:'outside-only'});
   try{
@@ -360,22 +359,18 @@ test('the local Direct selector restores its sensor contract without changing or
     Object.assign(window,{$,form:$('settings'),state:{protocol:null},PAPER_SETTINGS,spatialInitializer,normalizeInput,
       canonicalRightMethod,isSplineSlam,echoProtocol,renderThresholdProtocol(){}});
     window.eval(section('function fillSettings(','function createLocalWorker('));
-    const input=normalizeInput({...PAPER_SETTINGS,scene:'layered',vehicles:3,route:'random',rightMethod:'spline-slam-bank',
-      splineInitializer:spatialInitializer});
-    window.fillSettings(input);
-    assert.equal($('rightMethod').value,'spline-slam-bank');
-    assert.match($('slamRouteNote').textContent,/9174/);
-    assert.deepEqual({...window.settings()},input);
-    const forecast=normalizeInput({...input,rightMethod:'spline-slam-predict'});
-    window.fillSettings(forecast);
-    assert.equal($('rightMethod').value,'spline-slam-predict');
-    assert.match($('slamRouteNote').textContent,/experimental/);
-    assert.deepEqual({...window.settings()},forecast);
-    $('rightMethod').value='spline-slam-range';
-    assert.equal(window.settings().directPredict,undefined);
-    assert.equal(window.settings().directBank,undefined);
-    assert.equal(window.settings().slamInitialHeading,undefined);
-    assert.equal(window.settings().slamForwardOnly,true);
+    const scene={...PAPER_SETTINGS,scene:'layered',vehicles:3,route:'random',splineInitializer:spatialInitializer};
+    const current=normalizeInput({...scene,rightMethod:'spline-slam-range'});
+    for(const old of [{rightMethod:'spline-slam-bank'},{rightMethod:'spline-slam-predict'},
+      {rightMethod:'spline-slam-range',directBank:true},
+      {rightMethod:'spline-slam-range',directBank:true,directPredict:true}]){
+      const migrated=normalizeInput({...scene,...old});
+      assert.deepEqual(migrated,current);
+      window.fillSettings(migrated);
+      assert.equal($('rightMethod').value,'spline-slam-range');
+      assert.doesNotMatch($('slamRouteNote').textContent,/9174/);
+      assert.deepEqual({...window.settings()},current);
+    }
   }finally{window.close();}
 });
 
@@ -1087,6 +1082,14 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       assert.match($('echoOnlyMethod').textContent,/No Direct Ranges/);
       assert.match($('slamSensorNote').textContent,/estimated from reflected ranges/);
       assert.equal(maps.map.state.inferredEllipseFoci,true);
+      for (const [revision,name] of [['direct-bank-c-20261209','Direct Bank C · V1 heading (local)'],
+        ['direct-predict-facet-dwell-6','Direct Predict · V1 heading (local)']]) {
+        state.protocol.guarded={id:'spline-slam-range',revision,name,parameters:{poseInputs:'anchor-echoes-and-direct-ranges'}};
+        context.renderSelected();
+        assert.equal($('primaryMapName').textContent,name);
+        assert.equal($('rightMethod').hidden,true);
+        assert.equal($('directRangeMethod').textContent,rightMethods['spline-slam-range'].name);
+      }
       state.protocol=savedProtocol;
       state.method='echoSpline';context.renderSelected();assert.equal($('slamVehicleDetails').hidden,true);
       state.method='compare';state.replay=false;state.scenario.truth=originalTruth;state.methodFrames.guarded=originalRight;
