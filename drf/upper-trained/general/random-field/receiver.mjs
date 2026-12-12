@@ -4,17 +4,15 @@ import {observe} from './features.mjs';
 import {createField} from './runtime.mjs';
 import weights from './weights.mjs';
 
-// For externally fixed foci, observe the N x 2 positions and the current
-// reflected ranges, then read curves() directly. No pose-error correction.
-// The range-only receiver below uses this same fit as a second estimate.
+// Shared prefix fit of reflected ranges at the supplied vehicle positions.
 export function createPoseMap() {
   return new PhysicalMap(EchoSpline,'upper');
 }
 
 // This readout is downstream of the motion filters. Refit a second wall
 // with the reported poses, then correct heights on the original support.
-// One history per run. The corrected map never re-enters a pose estimator.
-export function createRandomField(n,direct,arm) {
+// The optional formation update consumes this preliminary map after fitting it.
+export function createRandomField(n,direct,arm,formation) {
   const physical=createPoseMap(), rows=[], field=createField(weights);
   let previous, output, incomplete=false, heard=false;
   return (wire, report) => {
@@ -26,13 +24,16 @@ export function createRandomField(n,direct,arm) {
     heard ||= rows.at(-1).edges.length>0;
     if (!heard || !curves.length) {
       previous=undefined;
-      return report;
+      return formation ? formation(wire,report) : report;
     }
     // Refresh when a native map arrives and every fifth observation.
+    let fit;
     if (curves!==previous || wire.t%5===0) {
       previous=curves;
-      output=field(curves,physical.curves(),rows,n,direct,arm,report);
+      fit=physical.curves();
+      output=field(curves,fit,rows,n,direct,arm,report);
     }
-    return {...report,...output};
+    const preliminary={...report,...output};
+    return formation ? formation(wire,preliminary,fit) : preliminary;
   };
 }

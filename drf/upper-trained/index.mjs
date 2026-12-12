@@ -98,7 +98,7 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
   // Project only reflected lengths into a second receiver. Its estimated
   // initial formation comes from the anchor-only Direct run at t=1.
   let crossWall;
-  if (['cross-dominant','field-full'].includes(randomWallReadout) && direct && jointRangeFit &&
+  if (['cross-dominant','field-full','field-formation'].includes(randomWallReadout) && direct && jointRangeFit &&
       wallMode === 'random' && vehicles === 10 && finalT === 100 && sigmaD === .4) {
     const {createCrossWall} = await import('./general/cross-wall.mjs');
     crossWall = createCrossWall(await createUpperTrained({
@@ -106,9 +106,13 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
       independentMotionFit:true, temporalRangeFit:true, wallMode, sigmaD, finalT
     }));
   }
-  const refineWall = randomWallReadout?.startsWith('field-') && wallMode === 'random' &&
-      finalT === 100 && sigmaD === .4 && (randomWallReadout !== 'field-full' || crossWall)
-    ? (await import('./general/random-field/receiver.mjs')).createRandomField(vehicles,direct,randomWallReadout)
+  const formation = randomWallReadout === 'field-formation' && crossWall
+    ? (await import('./general/formation/receiver.mjs')).createFormationUpdate(vehicles)
+    : null;
+  const fieldArm = formation ? 'field-full' : randomWallReadout;
+  const refineWall = fieldArm?.startsWith('field-') && wallMode === 'random' &&
+      finalT === 100 && sigmaD === .4 && (fieldArm === 'field-adaptive' || fieldArm === 'field-bounded' || crossWall)
+    ? (await import('./general/random-field/receiver.mjs?v=formation1')).createRandomField(vehicles,direct,fieldArm,formation)
     : null;
   let lastT = 0, anchor, starts, lastCurves, echoRecovery;
   return {step(input) {

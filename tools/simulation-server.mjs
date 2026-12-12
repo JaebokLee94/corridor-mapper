@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import {upperMapRevision} from '../drf/upper-map-revision.mjs';
-import {nearEchoRevision,independentPoseRevision,randomPoseReadoutRevision,randomWallReadoutRevision} from '../drf/near-echo-revision.mjs';
+import {nearEchoRevision,independentPoseRevision,randomPoseReadoutRevision,randomWallReadoutRevision,randomFormationRevision} from '../drf/near-echo-revision.mjs';
 import {upperRouteRevision,upperEstimatorRevision} from '../drf/upper-route-revision.mjs';
 import {nearDirectRevision} from '../drf/near-direct-revision.mjs';
 import {wall100Revision} from '../drf/map-calibration.mjs';
@@ -266,7 +266,7 @@ export async function createSimulationServer({ root = defaultRoot, cacheDirector
         && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document';
       if (request.headers['sec-fetch-site'] === 'cross-site' && !enteringViewer) throw fail(403, 'Cross-site requests are not allowed');
       if (path === '/api/health' && request.method === 'GET') return json(response, 200,
-        { schema: 'echomap-server/1', service: 'echomap-local', mapCalibration:wall100Revision, upperMapRevision, independentMethods:true, fleetMotionRevision, fleetMotionRevisions:[fleetMotionRevision,previousCloseFleetRevision,closeFleetMotionRevision], routeRevision:upperRouteRevision, upperEstimatorRevision, nearDirectRevision, nearEchoRevision, independentPoseRevision, randomPoseReadoutRevision, randomWallReadoutRevision, driveFromEntrance:true, layeredWallLengthM:100, driveToWallEnd:true, slamEchoOnly:true, slamRangeOnly:true, slamInitialHeading:true, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperTrainedRevision, rightMethods:activeRightMethods, maxConcurrent: 1, sweepWorkers, retentionHours: completedTtlMs / 3600000 });
+        { schema: 'echomap-server/1', service: 'echomap-local', mapCalibration:wall100Revision, upperMapRevision, independentMethods:true, fleetMotionRevision, fleetMotionRevisions:[fleetMotionRevision,previousCloseFleetRevision,closeFleetMotionRevision], routeRevision:upperRouteRevision, upperEstimatorRevision, nearDirectRevision, nearEchoRevision, independentPoseRevision, randomPoseReadoutRevision, randomWallReadoutRevision, randomWallReadoutRevisions:[randomWallReadoutRevision,randomFormationRevision], driveFromEntrance:true, layeredWallLengthM:100, driveToWallEnd:true, slamEchoOnly:true, slamRangeOnly:true, slamInitialHeading:true, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperTrainedRevision, rightMethods:activeRightMethods, maxConcurrent: 1, sweepWorkers, retentionHours: completedTtlMs / 3600000 });
       if (path === '/api/jobs') {
         if (request.method === 'GET') { await cleanup(); return json(response, 200, { jobs: [...jobs.values()].map(view).reverse() }); }
         if (request.method === 'POST') {
