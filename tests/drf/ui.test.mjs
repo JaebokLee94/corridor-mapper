@@ -309,12 +309,24 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
       card.getContext('2d').translate=(x,y)=>{axisOrigin=[x,y];};
       for (const [low,high,ySpan,neededHeight] of [[-16,38,75,shortHeight],[-48,42,93.6,tallHeight]]) {
         const scene={...preview,sceneKey:'compare-'+low,comparePlotWidth:488,preferredYSpan:75,cameraBounds:[0,100,low,high]};
-        card.clientHeight=250;
+        card.clientHeight=156;
         viewMap.set(scene,true);
         assert.equal(style.get('--compare-canvas-height'),neededHeight+'px','request enough height for the target width and scene extent');
         const beforeResize=JSON.parse(card.dataset.view);
-        assert.equal(beforeResize.plotWidth,expectedWidth);
-        assert.ok(beforeResize.ymin<=low && beforeResize.ymax>=high,'keep the full scene visible while waiting for layout');
+        const sceneSpan=(high-low)*1.04;
+        nearPoint([beforeResize.xmin,beforeResize.xmax,beforeResize.ymax-beforeResize.ymin],[-10,110,sceneSpan]);
+        nearPoint([beforeResize.plotWidth],[(card.clientHeight-62)*120/sceneSpan]);
+        assert.equal(beforeResize.pixelsPerMetreX,beforeResize.pixelsPerMetreY);
+        assert.ok(beforeResize.ymin<=low && beforeResize.ymax>=high,'keep the full scene visible in a height-limited dashboard');
+        if(low===-16){
+          // Room for about 64 m at the target width: the 56.16 m scene fits without all 75 m of margin.
+          card.clientHeight=62+Math.round(expectedWidth*64/120);
+          viewMap.paint(card,1);
+          const middle=JSON.parse(card.dataset.view);
+          nearPoint([middle.plotWidth,middle.xmin,middle.xmax],[expectedWidth,-10,110]);
+          assert.ok(Math.abs(middle.ymax-middle.ymin-64)<1 && middle.ymin<low && middle.ymax>high);
+          assert.equal(middle.pixelsPerMetreX,middle.pixelsPerMetreY);
+        }
         card.clientHeight=Math.max(250,neededHeight);viewMap.paint(card,1);
         const view=JSON.parse(card.dataset.view),box=viewMap.box;
         assert.equal(view.plotWidth,expectedWidth,`comparison grid at ${width} CSS pixels with a ${ySpan} m vertical span`);

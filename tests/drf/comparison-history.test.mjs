@@ -17,7 +17,7 @@ test('comparison history uses 20-snapshot grid labels and quarter-scale percenta
     lineTo(x,y){if(point)path.push([point,[x,y]]);point=[x,y];},
     stroke(){if(this.strokeStyle==='#grid')grids.push(...path);}
   },{get:(target,key)=>key in target ? target[key] : ()=>{}});
-  const canvas={clientWidth:400,clientHeight:220,getContext:()=>ctx};
+  const canvas={clientWidth:620,clientHeight:220,getContext:()=>ctx};
   const stubs={window:{devicePixelRatio:1,dispatchEvent(){}},document:{documentElement:{}},Image:class{set src(value){this._src=value;queueMicrotask(()=>this.onload?.());}get src(){return this._src;}},getComputedStyle:()=>({getPropertyValue:name=>name==='--color-grid'?'#grid':'#111111'})};
   const saved=Object.fromEntries(Object.keys(stubs).map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
   const evaluations=[{t:1,methods:{guarded:{recall:.25,p95:2,missing:7,interpolation:{mapF1:.5,rawMap:{mapF1:.375},recall:.75,missing:3,count:2,lengthM:1.5,offWallM:.2,falseBridges:1,hermite:{mapF1:.875,recall:.8,lengthM:1.75}}},baseline:{recall:.75,p95:1}}}],before=JSON.stringify(evaluations);
@@ -66,6 +66,9 @@ test('comparison history uses 20-snapshot grid labels and quarter-scale percenta
     assert.deepEqual(yLabels().map(label=>label.text),['0','0.98','1.96']);
     render('lengthM',120,'baseline','hermite');
     assert.equal(endpoints.length,1,'A missing post-interpolation result must leave a gap');
+    canvas.clientWidth=400;
+    render('recall',120);
+    assert.ok(labels.some(label=>label.text==='Snapshot'),'A narrow comparison chart labels its axis above the wrapping legend');
     assert.equal(JSON.stringify(evaluations),before,'Tick formatting cannot change any metric value');
   } finally {
     for(const [key,descriptor] of Object.entries(saved))descriptor ? Object.defineProperty(globalThis,key,descriptor) : delete globalThis[key];
