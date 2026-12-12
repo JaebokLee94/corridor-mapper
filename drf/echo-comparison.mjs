@@ -4,7 +4,7 @@ import {UpperWallTracker} from './upper-wmp.mjs?v=20261212-measured-patches';
 import {UpperPatchEvidence,upperPatchRows} from './upper-wmp-evidence.mjs?v=20261208-upper-map-speed';
 import {wallConfiguration} from './map-calibration.mjs';
 import {knownSplineRecipe,configureKnownSpline,compactWall} from './known-spline.mjs?v=20261209-shared-compute&accuracy=dec8-fit-v2';
-import {randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-direction1';
+import {randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-drift1';
 import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261209-joint-direct';
 import {upperRouteRevision,upperEstimatorRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261208-echo-lateral';
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
@@ -15,7 +15,7 @@ import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261204-derived';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
 import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-short-gaps';
-import { createUpperTrained } from './upper-trained/index.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-direction1';
+import { createUpperTrained } from './upper-trained/index.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-drift1';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261207-general-wall100';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4&accuracy=20261212';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -198,10 +198,14 @@ export function echoProtocol(input={}) {
               protocol.guarded.parameters.wallReadout += '. Refine wall heights using the reported poses, reflected ranges and a second physical EchoSpline fit.';
               protocol.guarded.training += ' Spatial wall corrections were trained on 512 random-curve seeds, with 48 separate development seeds.';
             }
-            if (readout === 'field-directional') {
+            if (readout === 'field-directional' || readout === 'field-drift') {
               protocol.guarded.parameters.poseUpdate += '. Fuse fleet centre and displacement with learned directional uncertainty using ranges and the previous preliminary map.';
               protocol.guarded.parameters.wallReadout += ' Each refresh re-estimates the observed trajectory prefix for EchoSpline without changing previously reported positions.';
               protocol.guarded.training += ' The motion model used 512 random-route seeds. The wall mixture used 256 of these seeds.';
+            }
+            if (readout === 'field-drift') {
+              protocol.guarded.parameters.wallReadout += ' At each map refresh, jointly adjust wall heights and common shifts over the observed prefix using shortest reflected ranges. These shifts only affect the new map.';
+              protocol.guarded.training += ' The loss includes fleet displacement errors over 5, 10, 25 and 50 steps after forward projection.';
             }
             if (readout === 'field-formation') {
               protocol.guarded.parameters.poseUpdate += '. A causal per-vehicle GRU uses ranges and the previous preliminary map to refine the fleet centre, rotation and relative positions.';

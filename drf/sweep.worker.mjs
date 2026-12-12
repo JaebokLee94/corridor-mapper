@@ -1,5 +1,5 @@
 import { preparePublicScenario } from './public-measure.mjs?v=20261209-joint-direct';
-import { runExperiment } from './sweep.mjs?v=20261209-joint-direct&accuracy=dec8-fit-v2&pose=echo-gru1&wall=random-direction1';
+import { runExperiment } from './sweep.mjs?v=20261209-joint-direct&accuracy=dec8-fit-v2&pose=echo-gru1&wall=random-drift1';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'run') return;
   try {

@@ -1,3 +1,4 @@
+import {bundleCorrection} from './bundle.mjs';
 import {createPoseMap} from '../random-field/receiver.mjs?v=formation1';
 import * as native from '../random-field/features.mjs';
 import {pose,wall} from './weights.mjs';
@@ -21,7 +22,7 @@ function ordered(n,rows,read){
 // The three learned weights are functions of the observed prefix only.
 // Inputs: N x 2 metres, measured pair ranges and preliminary map polylines.
 // Outputs keep the existing support, curve metadata and map refresh cadence.
-export function createFormationUpdate(n,model=pose,direct=true){
+export function createFormationUpdate(n,model=pose,direct=true,joint=false){
   const locate=createFormationFilter(model,{forward:true});
   const features=createFusionFeatures(native);
   const physical=locate.mapPoses?null:createPoseMap();
@@ -52,7 +53,12 @@ export function createFormationUpdate(n,model=pose,direct=true){
       });
       const columns=features.build(curves,fit.curves(),rows,n,direct);
       const dy=transport(native.grid(before),columns);
-      output={curves:applyFusion(curves,dy)};
+      const initial=applyFusion(curves,dy);
+      if(joint){
+        const residual=bundleCorrection(initial,rows,n);
+        for(let j=0;j<dy.length;j++)dy[j]+=residual[j];
+      }
+      output={curves:joint?applyFusion(curves,dy):initial};
       for(const key of ['supportedCurves','interpolatedCurves']){
         if(report[key])output[key]=report[key]===curves?output.curves:applyFusion(report[key],dy);
       }
