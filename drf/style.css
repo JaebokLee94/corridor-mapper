@@ -522,6 +522,16 @@ dialog p { font-size:16px; line-height:1.65; margin:12px 0; }
   .analysis-launch { min-height:30px; padding:4px 12px; }
   footer { display:none; }
 }
+/* Keep the comparison maps in flow so a taller scene moves the legend and playback row with it. */
+#mapPair[data-mode="compare"] .dashboard-canvas {
+  position:static;
+  height:clamp(250px,var(--compare-canvas-height,367px),max(680px,100dvh));
+}
+@media(min-width:1100px) and (min-height:700px) {
+  .content:has(#mapPair[data-mode="compare"]) { grid-template-rows:minmax(32px,auto) minmax(min-content,1fr) 30px; }
+  .dashboard:has(#mapPair[data-mode="compare"]) { grid-template-rows:minmax(max-content,1.9fr) 42px minmax(var(--field-row-min,150px),1fr); }
+  #viewMain:has(#mapPair[data-mode="compare"]) { min-height:420px; }
+}
 /* Stacked chart headers need room for five legible percentage ticks. */
 @media(min-width:1100px) and (max-width:1280px) and (min-height:700px) {
   .dashboard { --field-row-min:200px; }
