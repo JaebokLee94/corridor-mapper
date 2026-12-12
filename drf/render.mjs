@@ -253,21 +253,25 @@ export class DrfMap {
       : (!this.fullDomain || xRange) && wallPoints?.length ? boundsOf(wallPoints) : {xmin:domain[0],xmax:domain[1],ymin:domain[2],ymax:domain[3]};
     // CSS pixels/metre: every viewport and visible-range change updates the zoom floor.
     const preferredYSpan=!this.fullDomain && this.state.preferredYSpan;
-    const ySpan=Math.max(preferredYSpan || 0, Math.max(1,bounds.ymax-bounds.ymin)*1.04);
+    const sceneYSpan=Math.max(1,bounds.ymax-bounds.ymin)*1.04;
+    const ySpan=Math.max(preferredYSpan || 0,sceneYSpan);
     let scaleX=box.w/(Math.max(1,bounds.xmax-bounds.xmin)*1.04),scaleY=box.h/ySpan;
     if (this.state.aspectMode==='equal') scaleX=scaleY=Math.min(scaleX,scaleY);
     if (xRange) {
-      const span=xRange[1]-xRange[0],fitScale=box.h/ySpan;
-      const w=this.state.comparePlotWidth ? Math.min(box.w,this.state.comparePlotWidth) : Math.min(box.w,fitScale*span);
+      const span=xRange[1]-xRange[0];
+      const targetWidth=Math.min(box.w,this.state.comparePlotWidth ?? box.w);
       if (this.state.comparePlotWidth && target===this.canvas) {
-        // Size from world bounds, independent of the previous canvas height.
-        const canvasHeight=Math.ceil(w*ySpan/span)+62;
+        // Let the card request its natural height even when the dashboard gives it less space.
+        const canvasHeight=Math.ceil(targetWidth*ySpan/span)+62;
         if (canvasHeight!==this.compareCanvasHeight) {
           this.compareCanvasHeight=canvasHeight;
           this.canvas.style.setProperty?.('--compare-canvas-height',canvasHeight+'px');
         }
       }
-      box.x+=(box.w-w)/2;box.w=w;scaleX=scaleY=Math.min(w/span,fitScale);
+      // Comparison cards can give up extra vertical margin before reducing the plot width.
+      const minimumYSpan=this.state.comparePlotWidth ? sceneYSpan : ySpan;
+      const w=Math.min(targetWidth,box.h/minimumYSpan*span);
+      box.x+=(box.w-w)/2;box.w=w;scaleX=scaleY=w/span;
       // On narrow cards fit the plot height too, retaining equal metres and the full wall.
       if(preferredYSpan)box.h=Math.min(box.h,ySpan*scaleY);
     }
@@ -717,7 +721,7 @@ export function drawComparisonHistory(canvas,evaluations,selection='mapF1',snaps
   const metricLabels={surfacePrecision:['Surface precision [%]','Precision [%]'],mapF1:['Map $F_1$ [%]','Map $F_1$ [%]'],missing:['Missed wall samples','Missed samples'],count:['Gaps joined','Gaps joined'],lengthM:['Added length [m]','Added [m]'],offWallM:['Off-wall added [m]','Off-wall [m]'],falseBridges:['Off-wall joins','Off-wall joins'],mapRecall:['Map recall [%]','Map recall [%]'],precision:['Centre precision [%]','Precision [%]'],recall:['Observed recall [%]','Recall [%]'],firstSupportPrecision:['First support [%]','First support [%]'],holdRate:['Held / unselected [%]','Held [%]'],p95:['P95 distance [m]','P95 [m]'],offwall:['Off-wall centres [%]','Off-wall [%]']};
   const labelKey = single && selection === 'recall' ? 'mapRecall' : selection;
   const yLabel=((single && ['centre','checked'].includes(kind) && centreMetricNames[selection] ? centreMetricNames[selection] : metricLabels[labelKey])?.[surface.height<170?1:0] ?? (percent?'[%]':'[m]')).replace('[%]',String.raw`$[\%]$`).replace('[m]',String.raw`$[\mathrm{m}]$`);
-  const tight=single && surface.width<=560;
+  const tight=surface.width<=560;
   const axes=chartAxes(surface,{xLabel:tight ? 'Snapshot' : '',yLabel,xmin:0,xmax,ymin,ymax,compact:true,xTicks,yTicks,hideXZero:true,showYLabel:true,tight,topInset:tight ? 9 : 16,bottomInset:tight ? 30 : 26});
   // Keep the interpolated trace visible when both histories coincide.
   for (const i of single ? [1,0] : [0,1])
