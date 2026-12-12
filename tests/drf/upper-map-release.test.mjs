@@ -59,9 +59,12 @@ test('rugged wall recovery reconstructs the steep wall in the reported ten-vehic
     splineInitializer:'spatial-tangent-20261204',rightMethod:'spline-cnn-fast',
     upperMapRevision:'upper-map-speed-fit-20261208',computeDevice:'cpu'});
   const scene=await generateScenario(input);
-  const {guarded}=await estimateFinalMaps(input,scene.domain,scene.wire);
-  const frame={t:input.snapshots,...guarded,curveMethod:'spline-cnn-fast'};
-  const {mapF1}=createPSPTEvaluator(scene).step(frame,{diagnostics:{}}).interpolation.rawMap;
-  // The original multiscale receiver scored 0.79, the narrow residual-only readout 0.20.
-  assert.ok(mapF1>.60,`Whole-wall F1 was ${mapF1}`);
+  const maps=await estimateFinalMaps(input,scene.domain,scene.wire);
+  // Earlier release replay on this identical wire: basic 0.21578, rugged 0.79022.
+  // The Dec 8 compact fit scored 0.18728 and 0.19971 respectively.
+  for(const [side,id,floor] of [['echoSpline','echoSpline',.21],['guarded','spline-cnn-fast',.77]]){
+    const frame={t:input.snapshots,...maps[side],curveMethod:id};
+    const {mapF1}=createPSPTEvaluator(scene).step(frame,{diagnostics:{}}).interpolation.rawMap;
+    assert.ok(mapF1>floor,`${id} whole-wall F1 was ${mapF1}`);
+  }
 });

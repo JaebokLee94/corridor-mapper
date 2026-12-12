@@ -1,3 +1,4 @@
+import {EchoMultiplicity} from './echo-multiplicity.mjs';
 import policy from './known-spline-policy.mjs?v=20261208-upper-map-speed';
 import {wallConfiguration} from './map-calibration.mjs';
 export {compactWall} from './compact-wall.mjs?v=20261209-shared-compute';
@@ -10,10 +11,13 @@ export function knownSplineRecipe(input,id){
       (input.splineInitializer && input.splineInitializer!=='spatial-tangent-20261204'))return null;
   return policy[id];
 }
-// The fit still observes every packet and returns a new wall at its normal update times.
-export function configureKnownSpline(spline,recipe){
+// Keep both grids so a change of readout also changes the knot basis. A previously
+// used grid is cached only for its own knot spacing and measured trajectory limits.
+export function configureKnownSpline(spline,recipe,sigmaD){
   if(!recipe)return;
-  spline.fixedSupport=recipe.support;
-  Object.assign(spline.grid,{support:recipe.support,spacing:recipe.spacing,iterations:recipe.iterations,
-    refineStride:recipe.stride,initialBending:recipe.bending,physical:recipe.physical});
+  spline.echoMultiplicity=new EchoMultiplicity(sigmaD);
+  spline.referenceGrid=spline.grid;
+  spline.compactGrid={...spline.grid,support:recipe.support,spacing:recipe.spacing,iterations:recipe.iterations,
+    refineStride:recipe.stride,initialBending:recipe.bending,physical:recipe.physical};
+  spline.grid=spline.compactGrid;
 }

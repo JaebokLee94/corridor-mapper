@@ -121,6 +121,9 @@ test('a measured prefix switches recovery heads equally for shared, standalone a
     assert.equal(final.guarded.recoveryReadout,'multiscale');
     assert.deepEqual(final.guarded.curves,last.guarded.curves);
     assert.deepEqual(final.echoSpline.curves,last.echoSpline.curves);
+    const reference=await estimateFinalMaps({...opts,upperMapRevision:undefined},domain,wires);
+    assert.deepEqual(final.echoSpline.curves,reference.echoSpline.curves);
+    assert.deepEqual(final.guarded.curves,reference.guarded.curves);
   }finally{both.close();solo.close();}
 });
 

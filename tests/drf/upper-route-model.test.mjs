@@ -1,4 +1,4 @@
-import {nearEchoRevision,independentPoseRevision,previousIndependentPoseRevision} from '../../drf/near-echo-revision.mjs';
+import {denseEchoPoseRevision,nearEchoRevision,independentPoseRevision,previousIndependentPoseRevision} from '../../drf/near-echo-revision.mjs';
 import {workerMethod} from '../../drf/method-client.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,6 +17,7 @@ test('new upper curved runs and their isolated worker use the same refitted mode
     const worker={rightMethod,vehicles:3,snapshots:100,slamForwardOnly:true,
       layeredSlamMode:'random',slamRouteModel:upperRouteRevision,fleetMotionRevision};
     assert.equal(live.fleetMotionRevision,closeFleetMotionRevision);
+    const revision=rightMethod==='spline-slam'?denseEchoPoseRevision:independentPoseRevision;
     assert.equal(model(live).revision,independentPoseRevision);
     assert.equal(model(live).baseRevision,current);
     const archived=experimentSettings({...live,independentPoseRevision:previousIndependentPoseRevision});
@@ -26,7 +27,7 @@ test('new upper curved runs and their isolated worker use the same refitted mode
     assert.equal(model(worker).revision,upperEstimatorRevision);
     assert.equal(model({...live,fleetMotionRevision:undefined}).revision,previousUpperEstimatorRevision);
     const straight=simulatorSettings({...options,route:'straight'});
-    assert.equal(model(straight).revision,independentPoseRevision);
+    assert.equal(model(straight).revision,revision);
     assert.equal(model(straight).baseRevision,current);
     assert.equal(model({...worker,layeredSlamMode:'straight',slamRouteModel:undefined}).revision,upperEstimatorRevision);
     assert.notEqual(model({...straight,fleetMotionRevision:undefined}).revision,upperEstimatorRevision);
@@ -47,7 +48,8 @@ test('all spaced simulator configurations can load their full inference module g
         const engine=new EchoComparison(input,[0,100],'guarded');
         try {
           const lateral=rightMethod==='spline-slam' && vehicles===10 && route!=='straight';
-          assert.equal(engine.protocol.guarded.revision,independentPoseRevision);
+          const dense=rightMethod==='spline-slam' && route==='straight';
+          assert.equal(engine.protocol.guarded.revision,dense?denseEchoPoseRevision:independentPoseRevision);
           assert.equal(engine.protocol.guarded.baseRevision,rightMethod==='spline-slam-range'?nearDirectRevision:lateral?nearEchoRevision:upperEstimatorRevision);
           assert.equal(engine.upperTrained.closeFleet,lateral);
           await engine.loadModel({useGpu:false});

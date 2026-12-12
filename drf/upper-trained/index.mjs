@@ -1,3 +1,4 @@
+import {hasDenseInitialEcho} from './general/dense-initial-echo.mjs';
 import {slamWallReadout} from '../slam-wall-continuity.mjs';
 import {receiverWire} from '../slam-measurements.mjs';
 
@@ -22,7 +23,7 @@ function validatePairs(rows, vehicles, direct) {
 
 // Surveyed starts and current bistatic ranges (m) -> world poses [vehicles,2]
 // and supported wall polylines. No post-start world poses enter this receiver.
-export async function createUpperTrained({vehicles, direct, forward = false, general = false, independent = false, refitted = false, spaced = false, directRefit = false, randomTenRefit = true, closeFleet = false, independentMotionFit = false, temporalRangeFit = false, jointRangeFit = false, wallMode = null, sigmaD = .4, finalT = 100}) {
+export async function createUpperTrained({vehicles, direct, forward = false, general = false, independent = false, refitted = false, spaced = false, directRefit = false, randomTenRefit = true, closeFleet = false, independentMotionFit = false, temporalRangeFit = false, denseEchoRecovery = null, jointRangeFit = false, wallMode = null, sigmaD = .4, finalT = 100}) {
   if (vehicles !== 3 && vehicles !== 10) throw new RangeError('Upper-wall training supports 3 or 10 vehicles.');
   if (!Number.isInteger(finalT) || finalT < 1 || finalT > 100) throw new RangeError('Upper-wall training supports 1–100 snapshots.');
   if (!Number.isFinite(sigmaD) || sigmaD < 0) throw new RangeError('Invalid range standard deviation.');
@@ -73,8 +74,13 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
     };
   }
   let estimator = await module.createRecovery({buildWall:!temporalRangeFit || direct, vehicles, mode:curveMethod, wallMode, directRefit, randomTenCorrection, lateralCorrection, independentObserver, sigmaD:Math.max(1e-6,sigmaD), finalT});
+  let makeIndependentRecovery;
   if (independentMotionFit && !direct) {
     const {refineIndependentEcho} = await import('./general/independent-echo/receiver.mjs?v=20261209-joint-direct');
+    if (temporalRangeFit && denseEchoRecovery === 'independent-pose-wall') {
+      const native = estimator;
+      makeIndependentRecovery = () => refineIndependentEcho(native, {vehicles, wallMode, finalT, echoFrame});
+    }
     estimator = refineIndependentEcho(estimator, {vehicles, wallMode, finalT, buildWall:!temporalRangeFit, echoFrame});
     if (temporalRangeFit) {
       const {refinePairEcho} = await import('./general/pair-echo/receiver.mjs?v=20261209-shared-compute');
@@ -83,10 +89,10 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
   }
   // Archived and mixed-hypothesis readouts do not declare a single source per side.
   const readWall = wallMode ? slamWallReadout(wallMode) : null;
-  const temporalWall = temporalRangeFit
+  let temporalWall = temporalRangeFit
     ? await (await import('./general/temporal-wall/index.mjs?v=20261209-joint-direct')).createTemporalWall({vehicles,wallMode,direct})
     : null;
-  let lastT = 0, anchor, starts, lastCurves;
+  let lastT = 0, anchor, starts, lastCurves, echoRecovery;
   return {step(input) {
     const t = input.t;
     if (t !== lastT + 1 || t > finalT) throw new RangeError('Expected a consecutive snapshot in the configured horizon.');
@@ -111,6 +117,15 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
     if (t === 1) {
       starts = wire.slamKnownStarts;
       anchor = direct ? wire.slamAnchorStart : starts[0];
+      if (denseEchoRecovery && temporalRangeFit && independentMotionFit && !direct) {
+        echoRecovery = 'temporal';
+        if (hasDenseInitialEcho(wire, sigmaD)) {
+          if (makeIndependentRecovery) estimator = makeIndependentRecovery();
+          temporalWall = null;
+          echoRecovery = denseEchoRecovery;
+        }
+        makeIndependentRecovery = undefined;
+      }
     }
     const estimate = estimator.step(wire);
     const continuous = readWall?.(estimate) ?? estimate;
@@ -119,7 +134,7 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
     const mapUpdated = raw.curves !== lastCurves && (t > 1 || raw.curves.length > 0);
     lastCurves = raw.curves;
     lastT = t;
-    return {t, curveMethod, candidates: [], posePopulation: 'all', ...raw, mapUpdated,
+    return {t, curveMethod, candidates: [], posePopulation: 'all', ...raw, mapUpdated, ...(echoRecovery ? {echoRecovery} : {}),
       anchorWorld: anchor.slice(), ...(direct ? {ambiguous: true} : {knownStartsWorld: starts.map(p => p.slice())})};
   }};
 }

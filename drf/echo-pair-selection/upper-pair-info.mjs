@@ -5,5 +5,5 @@ export function upperPairRecipe(input,id){
       input.scene!=='layered' || input.mapCalibration!=='entrance-wall100-20261207' || input.fleetMotionRevision!=='independent-motion-v3' ||
       ![3,10].includes(input.vehicles) || !['upper','upper-straight','upper-random'].includes(wallConfiguration(input)) ||
       (input.splineInitializer!=null && input.splineInitializer!=='spatial-tangent-20261204'))return null;
-  return {...policies[id],echoKnotM:input.echoKnotM,echoSupportM:input.echoSupportM};
+  return {...policies[id],sigmaD:input.sigmaD,echoKnotM:input.echoKnotM,echoSupportM:input.echoSupportM};
 }

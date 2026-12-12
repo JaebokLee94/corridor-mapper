@@ -406,6 +406,7 @@ export class EchoSpline {
     }
     for(const c of wire.configs){
       const key=c.i+','+c.j,rs=c.paths.map(p=>p.dHat),a=c.pHat_i,b=c.pHat_j;
+      this.echoMultiplicity?.addRanges(a,b,rs);
       if(!this.pairs.has(key))this.pairs.set(key,{frames:[],active:[]});
       const pair=this.pairs.get(key),frames=pair.frames,prev=frames.at(-1),p={t:wire.t,a,b,rs,va:[0,0],vb:[0,0]};
       if(this.initializer!=='range-rate' && prev && wire.t!==prev.t+1){
@@ -481,11 +482,12 @@ export class EchoSpline {
     return step.value;
   }
   *estimateMaps(details,stationaryCandidates){
+    if(this.echoMultiplicity)this.grid=this.echoMultiplicity.multiple?this.referenceGrid:this.compactGrid;
     let best=null,ambiguous=false;
     const candidates=[];
     const signs=this.side==='lower'?[-1]:this.upper || this.side==='upper'?[1]:[1,-1],sides=signs.map(()=>[]);
     if(this.initializer!=='range-rate'){
-      if(this.spatial && this.fixedSupport===null)
+      if(this.spatial && this.fixedSupport===null && this.grid!==this.compactGrid)
         this.grid.support=this.stepDistances.length?exactMedian(this.stepDistances.slice()):0;
       tangentSupports(this.tracks,signs,this.limits,sides,this.spatial?trackNoise(this.tracks):undefined);
     }
