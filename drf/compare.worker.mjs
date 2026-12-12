@@ -1,9 +1,9 @@
-import { EchoComparison } from './echo-comparison.mjs?v=20261209-joint-direct&accuracy=dec8-fit-v2&pose=echo-gru1';
+import { EchoComparison } from './echo-comparison.mjs?v=20261209-joint-direct&accuracy=dec8-fit-v2&pose=echo-gru1&wall=random-wall1';
 // Only declared sensor noise and measured snapshots cross the inference boundary.
 let estimator,side;
 globalThis.onmessage=async ({data})=>{
   try {
-    const allowed=data.type==='init' ? ['type','requestId','sigmaR','sigmaP','vehicles','domain','scene','splineInitializer','cnnMapStride','cnnResidualWeight','pairMapStride','pairWarmupFrames','slamMapStride','slamPoseSteps','slamInitialHeading','slamForwardOnly','exitPriorFrame','slamModel','layeredSlamMode','slamRouteModel','randomPoseReadoutRevision','independentPoseRevision','echoPoseRevision','upperMapRevision','mapCalibration','routeRevision','fleetMotionRevision','wallConfiguration','echoKnotM','echoSupportM','echoBackend','computeDevice','rightMethod','side','snapshots'] : ['type','requestId','snapshot'];
+    const allowed=data.type==='init' ? ['type','requestId','sigmaR','sigmaP','vehicles','domain','scene','splineInitializer','cnnMapStride','cnnResidualWeight','pairMapStride','pairWarmupFrames','slamMapStride','slamPoseSteps','slamInitialHeading','slamForwardOnly','exitPriorFrame','slamModel','layeredSlamMode','slamRouteModel','randomWallReadoutRevision','randomPoseReadoutRevision','independentPoseRevision','echoPoseRevision','upperMapRevision','mapCalibration','routeRevision','fleetMotionRevision','wallConfiguration','echoKnotM','echoSupportM','echoBackend','computeDevice','rightMethod','side','snapshots'] : ['type','requestId','snapshot'];
     if (Object.keys(data).some(k=>!allowed.includes(k))) throw new Error('Non-measurement worker input');
     if (data.type==='init') {
       side=data.side;

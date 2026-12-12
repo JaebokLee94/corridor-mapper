@@ -8,6 +8,10 @@ export const previousIndependentPoseRevision = 'upper-independent-range-fit-2026
 export const temporalPoseRevision = 'upper-temporal-range-fit-20261208';
 export const independentPoseRevision = 'upper-joint-direct-20261209';
 export const randomPoseReadoutRevision = 'upper-random-echo-gru-20261212';
+export const randomWallReadoutRevision = 'upper-random-wall-20261212';
+export function randomWallReadoutFor(input) {
+  return input.rightMethod === 'spline-slam-range' && input.vehicles === 10 ? 'cross-dominant' : null;
+}
 export const denseEchoPoseRevision = 'upper-dense-echo-20261212';
 // These operating conditions showed repeatable loss on multi-return packets.
 export function denseEchoRecovery(vehicles, wallMode, sigmaD) {
