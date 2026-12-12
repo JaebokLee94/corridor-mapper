@@ -1032,7 +1032,10 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
     delete state.scenario.fleetCameraBounds;
     for(const rightMethod of ['wmp','spline-cnn-fast']){
       $('rightMethod').value=rightMethod;context.renderSelected();
-      for(const map of [maps.map,maps.baselineMap])assert.deepEqual(map.state.wallRange,[0,80]);
+      for(const map of [maps.map,maps.baselineMap]){
+        assert.deepEqual(map.state.wallRange,[0,80]);
+        assert.equal(map.state.fillPanel,false);
+      }
       assert.equal($('previousCnnNote').hidden,true);assert.equal($('rightMethod').hidden,false);
     }
     await t.test('SLAM pose key, per-vehicle rows and camera follow the SLAM snapshot in both views',()=>{
@@ -1048,6 +1051,9 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
             state.replayPosition=t*12;
             context.renderSelected();
             const shown=(method==='compare'?maps.baselineMap:maps.map).state;
+            assert.equal(shown.fillPanel,true);
+            if(method==='compare')assert.equal(maps.map.state.fillPanel,true,'EchoSpline and SLAM use matching comparison axes');
+            for(const heatmap of [maps.densityMap,maps.contrastMap])assert.ok(!heatmap.state.fillPanel);
             assert.equal(shown.slamOverlay.t,t);
             assert.deepEqual(shown.slamOverlay.estimated,[[t,2],[t+8,7]]);
             assert.deepEqual(shown.slamOverlay.reference,[[t,2],[t+5,3]]);
@@ -1092,6 +1098,7 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       }
       state.protocol=savedProtocol;
       state.method='echoSpline';context.renderSelected();assert.equal($('slamVehicleDetails').hidden,true);
+      assert.equal(maps.map.state.fillPanel,false,'EchoSpline on its own returns to the original map scale');
       state.method='compare';state.replay=false;state.scenario.truth=originalTruth;state.methodFrames.guarded=originalRight;
       $('slamVehicleDetails').open=false;$('rightMethod').value='wmp';
     });

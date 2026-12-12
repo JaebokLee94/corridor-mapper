@@ -156,7 +156,7 @@ export class DrfMap {
     for (const name of ["pointerup","pointercancel","lostpointercapture"]) canvas.addEventListener(name,() => { this.pointer=null; });
   }
   set(state, paintNow = false) {
-    if (state.mode==='geometry') state={...state,aspectMode:'equal'};
+    if (state.mode==='geometry') state={...state,aspectMode:state.fillPanel?'fill':'equal'};
     const previous=this.state;
     this.state=state;
     if (state.aspectMode !== previous.aspectMode) {this.auto=true;this.camera=null;}
@@ -268,12 +268,16 @@ export class DrfMap {
           this.canvas.style.setProperty?.('--compare-canvas-height',canvasHeight+'px');
         }
       }
-      // Comparison cards can give up extra vertical margin before reducing the plot width.
-      const minimumYSpan=this.state.comparePlotWidth ? sceneYSpan : ySpan;
-      const w=Math.min(targetWidth,box.h/minimumYSpan*span);
-      box.x+=(box.w-w)/2;box.w=w;scaleX=scaleY=w/span;
-      // On narrow cards fit the plot height too, retaining equal metres and the full wall.
-      if(preferredYSpan)box.h=Math.min(box.h,ySpan*scaleY);
+      if (this.state.fillPanel) {
+        // SLAM uses the whole panel for the same wall and vehicle extents on both maps.
+        scaleX=box.w/span;
+      } else {
+        // Equal-scale comparisons give up extra vertical margin before reducing the width.
+        const minimumYSpan=this.state.comparePlotWidth ? sceneYSpan : ySpan;
+        const w=Math.min(targetWidth,box.h/minimumYSpan*span);
+        box.x+=(box.w-w)/2;box.w=w;scaleX=scaleY=w/span;
+        if(preferredYSpan)box.h=Math.min(box.h,ySpan*scaleY);
+      }
     }
     this.defaultScale={scaleX,scaleY};
     if (!this.camera) {
