@@ -10,12 +10,12 @@ if __package__:
     from ._receiver import DEVICE, LOCK, bank, choose, expert, mixtures, wallx_pick
     from ._receiver.forecast import correct_poses
     from ._receiver.update import adjust
-    from ._receiver import prop_update, prop_guard, robust_pose, att_joint
+    from ._receiver import prop_update, prop_guard, robust_pose, att_joint, motion_head
 else:
     from _receiver import DEVICE, LOCK, bank, choose, expert, mixtures, wallx_pick
     from _receiver.forecast import correct_poses
     from _receiver.update import adjust
-    from _receiver import prop_update, prop_guard, robust_pose, att_joint
+    from _receiver import prop_update, prop_guard, robust_pose, att_joint, motion_head
 
 torch.set_num_threads(1)
 
@@ -81,17 +81,18 @@ def predict(payload, *, forecast=False):
         published = p
         measurement = LOCK['measurement_update']
         p = att_joint.pose(published, s['d'], s['r'], h, measurement)
-    if not torch.equal(p[:, 0, 0], s['anchor']) or not p.isfinite().all():
-        raise ArithmeticError('Invalid Direct pose')
     if forecast:
         base_wall = att_joint.mapped(initial if settings['origin']=='initial' else before, published, p, s['r'], settings['warp'], measurement)
         wall = att_joint.postwall(p, s['r'], base_wall, measurement['wall'])[0]
+        p = motion_head.apply(p, s['d'], s['r'], h, LOCK['formation_motion'])
     else:
         wall = wallx_pick.map(p, s['r'])[0]
+    if not torch.equal(p[:, 0, 0], s['anchor']) or not p.isfinite().all():
+        raise ArithmeticError('Invalid Direct pose')
     supported = wall.isfinite().all(-1).tolist()
     result = dict(positions=p[0].tolist(),
                   wall=[q if ok else None for q, ok in zip(wall.tolist(), supported)])
     if forecast:
         result['model'] = 'Direct-Predict'
-        result['revision'] = 'measurement-history-5'
+        result['revision'] = 'facet-dwell-6'
     return result
