@@ -1,4 +1,4 @@
-import { EchoComparison } from './echo-comparison.mjs?v=20261209-joint-direct&accuracy=20261212';
+import { EchoComparison } from './echo-comparison.mjs?v=20261209-joint-direct&accuracy=dec8-fit-v2';
 // Only declared sensor noise and measured snapshots cross the inference boundary.
 let estimator,side;
 globalThis.onmessage=async ({data})=>{
@@ -16,7 +16,7 @@ globalThis.onmessage=async ({data})=>{
       if (!estimator) throw new Error('Comparison worker must be initialized');
       const methods=await (side?estimator.stepSide(side,data.snapshot):estimator.step(data.snapshot));
       if(side)methods.device=estimator.deviceInfo();
-      else if(estimator.sharedCompact){
+      else{
         methods.echoSpline.device=estimator.deviceInfo('echoSpline');
         methods.guarded.device=estimator.deviceInfo('guarded');
       }

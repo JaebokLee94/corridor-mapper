@@ -18,31 +18,22 @@ function wireAt(t){
 }
 
 for(const method of ['pair-ridge','pair-gbdt','pair-extra-trees'])
-  test(method+' retains both measured histories when the active readout changes',async()=>{
+  test(method+' uses the December 8 fit for both single and separated echoes',async()=>{
     const input=simulatorSettings({scene:'layered',wallSide:'upper',route:'random',vehicles:3,snapshots:14,
       sigmaP:0,sigmaD:.4,roughness:0,lambda0:0,specular:true,computeDevice:'cpu',rightMethod:method,pairMapStride:3,pairWarmupFrames:0});
     const domain=[0,30,-6,20],packets=Array.from({length:14},(_,i)=>wireAt(i+1));
     const active=new EchoComparison(input,domain,'guarded'),legacy={...input,upperMapRevision:undefined};
-    const historical=new EchoComparison(legacy,domain,'guarded'),reduced=new EchoComparison(legacy,domain,'guarded');
+    const reduced=new EchoComparison(legacy,domain,'guarded');
     try{
-      await Promise.all([active,historical,reduced].map(e=>e.loadModel()));
+      await Promise.all([active.loadModel(),reduced.loadModel()]);
       configureUpperPair(reduced,upperPairRecipe(input,method));
-      let last,branch;
+      let last;
       for(const wire of packets){
-        const [actual,old,fast]=await Promise.all([active,historical,reduced].map(e=>e.stepSide('guarded',wire)));
-        // At t=6 and t=10 exactly half the history has two resolved ranges.
-        // A held map stays with the model that produced the last fit.
-        if(active.mapDue(wire.t))branch=wire.t>=7 && wire.t<=9?'historical':'reduced';
-        assert.equal(actual.pairReadout,branch);
-        assert.deepEqual(actual.curves,(branch==='historical'?old:fast).curves,'frame '+wire.t);
-        last=actual;
+        const [actual,expected]=await Promise.all([active,reduced].map(e=>e.stepSide('guarded',wire)));
+        assert.deepEqual(actual.curves,expected.curves,'frame '+wire.t);
+        last=expected;
       }
       const final=await estimateFinalMaps(input,domain,packets);
-      assert.equal(final.guarded.pairReadout,last.pairReadout);
       assert.deepEqual(final.guarded.curves,last.curves);
-      const short=await estimateFinalMaps(input,domain,packets.slice(0,8));
-      assert.equal(short.guarded.pairReadout,'historical');
-      const shortReference=await estimateFinalMaps(legacy,domain,packets.slice(0,8));
-      assert.deepEqual(short.guarded.curves,shortReference.guarded.curves);
-    }finally{active.close();historical.close();reduced.close();}
+    }finally{active.close();reduced.close();}
   });

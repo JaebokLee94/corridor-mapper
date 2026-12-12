@@ -1,9 +1,9 @@
 export {needsMultiscaleRecovery} from './echo-multiplicity.mjs';
-import {upperPairRecipe} from './echo-pair-selection/upper-pair-info.mjs?v=20261208-upper-map-speed&accuracy=20261212';
+import {upperPairRecipe} from './echo-pair-selection/upper-pair-info.mjs?v=20261208-upper-map-speed&accuracy=dec8-fit-v2';
 import {UpperWallTracker} from './upper-wmp.mjs?v=20261212-measured-patches';
 import {UpperPatchEvidence,upperPatchRows} from './upper-wmp-evidence.mjs?v=20261208-upper-map-speed';
 import {wallConfiguration} from './map-calibration.mjs';
-import {knownSplineRecipe,configureKnownSpline,compactWall} from './known-spline.mjs?v=20261209-shared-compute&accuracy=20261212';
+import {knownSplineRecipe,configureKnownSpline,compactWall} from './known-spline.mjs?v=20261209-shared-compute&accuracy=dec8-fit-v2';
 import {denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261209-joint-direct&accuracy=20261212';
 import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261209-joint-direct';
 import {upperRouteRevision,upperEstimatorRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261208-echo-lateral';
@@ -200,16 +200,19 @@ export function echoProtocol(input={}) {
     const recipe=knownSplineRecipe(input,id);
     if(recipe){
       const base=protocol[side];
-      const rugged=id==='spline-cnn-fast';
-      protocol[side]={...base,revision:base.revision+'-known-pose-full-fit-20261212',
-        training:rugged?'The compact CNN was trained on 32 upper-wall seeds. Multiple resolved echoes select the original full fit and frozen 23-channel CNN with spatial residual correction.':
-          'The compact B-spline was fitted on upper-wall vehicle paths. Multiple resolved echoes select the original full fit.',
-        parameters:{...base.parameters,distinctEchoGapSigma:3*Math.SQRT2,multiEchoFractionThreshold:.5,
-          ...(rugged?{wallReadout:'compact or multiscale CNN according to measured echo multiplicity'}:{}),
-          knotSpacingM:recipe.spacing,supportDistanceM:recipe.support,initialBending:recipe.bending,
-          maximumFitIterations:recipe.iterations,refinementFrameStride:recipe.stride,
-          multiEchoFit:{knotSpacingM:2,supportDistanceM:calibrationFor(input,id)?.reach,
-            initialBending:physicalDesign.initialBending,maximumFitIterations:10,refinementFrameStride:1}}};
+      const common={...base.parameters,knotSpacingM:recipe.spacing,supportDistanceM:recipe.support,
+        initialBending:recipe.bending,maximumFitIterations:recipe.iterations,refinementFrameStride:recipe.stride};
+      if(id==='spline-cnn-fast'){
+        protocol[side]={...base,revision:base.revision+'-known-pose-full-fit-20261212',
+          training:'The compact CNN was trained on 32 upper-wall seeds. Multiple resolved echoes select the original full fit and frozen 23-channel CNN with spatial residual correction.',
+          parameters:{...common,distinctEchoGapSigma:3*Math.SQRT2,multiEchoFractionThreshold:.5,
+            wallReadout:'compact or multiscale CNN according to measured echo multiplicity',
+            multiEchoFit:{knotSpacingM:2,supportDistanceM:calibrationFor(input,id)?.reach,
+              initialBending:physicalDesign.initialBending,maximumFitIterations:10,refinementFrameStride:1}}};
+      }else{
+        protocol[side]={...base,revision:base.revision+'-known-pose-20261208',
+          training:'Physical B-spline parameters fitted on upper-wall vehicle paths',parameters:common};
+      }
     }
   }
   if (usesUpperWmp(input)) {
@@ -227,12 +230,12 @@ export function echoProtocol(input={}) {
   }
   const pairRecipe=upperPairRecipe(input,input.rightMethod);
   if(pairRecipe){
-    const base=protocol.guarded;
-    protocol.guarded={...base,revision:base.revision+'-measured-pair-readout-20261212',
-      training:[base.training,'For predominantly single echoes, the reduced upper-wall policy was fitted on 32 training seeds and selected on 12 separate development seeds.'].filter(Boolean).join(' '),
-      parameters:{...base.parameters,selectionInterval:10,readoutSelection:'A strict majority of echo-bearing links with ranges separated by more than 3 sqrt(2) sigmaD uses the historical scorer, spline and height correction.',
-        reducedReadout:{trainedFleets:[3,10],knotSpacingM:input.echoKnotM??pairRecipe.spacing,
-          supportDistanceM:input.echoSupportM??pairRecipe.reach,heightReadout:pairRecipe.kind}}};
+    const learnt=pairRecipe.arm!=='base';
+    protocol.guarded={...protocol.guarded,revision:'upper-map-speed-fit-20261208',
+      training:learnt?'Pair-subset ranking was fitted on 32 independent upper-wall training seeds on NVIDIA H200. One policy was selected across three routes and both fleet sizes using 12 separate development seeds.':'The original subset ranking is retained. The current map parameters were selected across the three routes and both fleet sizes using 12 separate development seeds.',
+      parameters:{...protocol.guarded.parameters,maxSelectedPairs:10,selectionInterval:pairRecipe.arm==='swift'?20:pairRecipe.arm==='responsive'?5:10,
+        trainedFleets:learnt?[3,10]:protocol.guarded.parameters.trainedFleets,knotSpacingM:input.echoKnotM??pairRecipe.spacing,supportDistanceM:input.echoSupportM??pairRecipe.reach,
+        retainedPairsAtThree:pairRecipe.arm==='all'?'all surveyed pairs':'scored',withinPairRangeSeparationSigma:pairRecipe.merge,heightReadout:pairRecipe.kind}};
   }
   if(input.directBank)protocol.guarded={
     id:'spline-slam-range',name:input.directPredict?'Direct Predict · V1 heading (local)':'Direct Bank C · V1 heading (local)',
@@ -254,16 +257,6 @@ function usesUpperWmp(input) {
 function usesTemporalGat(input) {
   return input.upperMapRevision==='upper-map-speed-fit-20261208' && ['upper','upper-random','upper-straight'].includes(wallConfiguration(input)) &&
     (input.vehicles===3 || input.vehicles===10) && isGatMethod(input.rightMethod);
-}
-
-// Only co-locate known-position receivers with identical measured inputs and spline objectives.
-export function sharesKnownSpline(input) {
-  if(input.rightMethod!=='spline-cnn-fast')return false;
-  const left=knownSplineRecipe(input,'echoSpline'),right=knownSplineRecipe(input,input.rightMethod);
-  return Boolean(left && right &&
-    ['spacing','support','iterations','stride','bending'].every(key=>left[key]===right[key]) &&
-    calibrationFor(input,'echoSpline')?.side==='upper' && calibrationFor(input,input.rightMethod)?.side==='upper' &&
-    computationDevice(input,'echoSpline').spline===computationDevice(input,input.rightMethod).spline);
 }
 
 export class EchoComparison {
@@ -316,13 +309,10 @@ export class EchoComparison {
     if(this.pairMethod){
       this.pairEstimator=new EchoComparison({...input,mapCalibration:undefined,echoSupportM:rightPolicy?.reach??input.echoSupportM,rightMethod:'wmp',echoBackend:this.echoBackend},domain,'echoSpline',stationaryCandidates);
       this.pairEstimator.spline.side=rightPolicy?.side;
-      if(this.upperPairSettings)this.reducedPairSpline=new EchoSpline({...splineOptions,side:rightPolicy?.side,support:rightPolicy?.reach??input.echoSupportM});
     }
-    this.sharedCompact=!side && sharesKnownSpline(input);
-    if(this.sharedCompact)this.fixedSpline=this.spline;
-    else if(this.isSplineCnn)this.fixedSpline=this.spline && this.spline.initializer===learnedInitializer && this.leftDeviceChoice.spline===this.deviceChoice.spline && (input.echoKnotM??2)===2 && this.spline.fixedSupport===(learnedSupport??null) && this.spline.side===rightPolicy?.side && !rightPolicy?.reach
+    if(this.isSplineCnn)this.fixedSpline=!this.compactCnn && this.spline && this.spline.initializer===learnedInitializer && this.leftDeviceChoice.spline===this.deviceChoice.spline && (input.echoKnotM??2)===2 && this.spline.fixedSupport===(learnedSupport??null) && this.spline.side===rightPolicy?.side && !rightPolicy?.reach
       ? this.spline : new EchoSpline({...splineOptions,side:rightPolicy?.side,fitAmbiguous:!!rightPolicy?.reach,initializer:learnedInitializer,spacing:2,support:learnedSupport});
-    if(this.fixedSpline && !this.sharedCompact)configureKnownSpline(this.fixedSpline,this.compactCnn,input.sigmaD);
+    if(this.fixedSpline)configureKnownSpline(this.fixedSpline,this.compactCnn,input.sigmaD);
     if(this.id==='wmp'){
       // PSPT validates its solver options. Audit fields in the reported protocol
       // belong to the outer selection step.
@@ -356,9 +346,9 @@ export class EchoComparison {
       if(this.closed)return;
       this.pairSelector=createPairSelector(this.pairMethod,this.vehicles,this.rightPolicy?.pairRefit?'wall100':this.currentSpatial);
       if(this.upperPairSettings){
-        const {configureAdaptiveUpperPair}=await import('./echo-pair-selection/upper-map-policy.mjs?v=20261209-shared-compute&accuracy=20261212');
+        const {configureUpperPair}=await import('./echo-pair-selection/upper-map-policy.mjs?v=20261209-shared-compute&accuracy=dec8-fit-v2');
         if(this.closed)return;
-        configureAdaptiveUpperPair(this,this.upperPairSettings,this.reducedPairSpline);
+        configureUpperPair(this,this.upperPairSettings);
       }
       await this.pairEstimator.loadModel({useGpu});
       return;
@@ -519,7 +509,6 @@ export class EchoComparison {
       const compactOrHeld=this.compactCnn && (map.recoveryReadout!=='multiscale' || map.mapSnapshot!=null);
       const plainCpu=compactOrHeld || this.temporalGat;
       return {...(this.rightCorrection?.apply(map)??map),ms:performance.now()-start,
-        ...(this.sharedCompact && sharedFit?{sharedSplineOwner:'echoSpline'}:{}),
         ...(this.pairEstimator?{selectedPairCount:this.pairSelector.selectedCount,availablePairCount:wire.configs.length}:{}),
         ...(!this.pairEstimator && (['spline-cnn-fast','arc'].includes(this.id)||calls||this.deviceChoice.requested==='gpu')?{
           backend:gpuCallsThisStep?'WebGPU + CPU':plainCpu?'CPU':isGatMethod(this.id)||['spline-cnn-fast','arc'].includes(this.id)?'CPU WASM':'CPU',
@@ -534,7 +523,7 @@ export class EchoComparison {
   }
   correctedMap(result,pairCount) {
     if(this.compactCnn && (!result.fit || !this.fixedSpline.echoMultiplicity.multiple)){
-      return {...compactWall(result,this.compactCnn.head,undefined,this.sharedCompact),recoveryReadout:'compact'};
+      return {...compactWall(result,this.compactCnn.head),recoveryReadout:'compact'};
     }
     if(result.sideFits){
       const maps=result.sideFits.map(f=>this.correctedMap(f,pairCount));
@@ -610,8 +599,7 @@ export class EchoComparison {
         includedInRightMs:false,includedInRightGpuCalls:false}}:{})});
       return guarded?.then?guarded.then(join):join(guarded);
     };
-    const details=this.sharedCompact?(this.mapDue(wire.t) && 'compact'):shared;
-    const left=this.stepLeft(wire,details);
+    const left=this.stepLeft(wire,shared);
     return left instanceof Promise?left.then(finish):finish(left);
   }
 }
@@ -643,8 +631,7 @@ export async function estimateFinalMaps(input,domain,wires,stationaryCandidates)
       }else if(isGatMethod(estimator.id)&&estimator.model.gpu)await estimator.model.observeAsync(wire);
       else estimator.model.observe(wire);
     }
-    const details=estimator.sharedCompact?'compact':shared;
-    const fit=estimator.splineGpu?await estimator.fitOnGpu(details):estimator.spline.estimate(details);
+    const fit=estimator.splineGpu?await estimator.fitOnGpu(shared):estimator.spline.estimate(shared);
     let guarded;
     if(estimator.wmp){
       const rows=estimator.patchRows(estimator.wmp.report());
