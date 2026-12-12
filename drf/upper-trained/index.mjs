@@ -98,7 +98,7 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
   // Project only reflected lengths into a second receiver. Its estimated
   // initial formation comes from the anchor-only Direct run at t=1.
   let crossWall;
-  if (randomWallReadout === 'cross-dominant' && direct && jointRangeFit &&
+  if (['cross-dominant','field-full'].includes(randomWallReadout) && direct && jointRangeFit &&
       wallMode === 'random' && vehicles === 10 && finalT === 100 && sigmaD === .4) {
     const {createCrossWall} = await import('./general/cross-wall.mjs');
     crossWall = createCrossWall(await createUpperTrained({
@@ -106,6 +106,10 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
       independentMotionFit:true, temporalRangeFit:true, wallMode, sigmaD, finalT
     }));
   }
+  const refineWall = randomWallReadout?.startsWith('field-') && wallMode === 'random' &&
+      finalT === 100 && sigmaD === .4 && (randomWallReadout !== 'field-full' || crossWall)
+    ? (await import('./general/random-field/receiver.mjs')).createRandomField(vehicles,direct,randomWallReadout)
+    : null;
   let lastT = 0, anchor, starts, lastCurves, echoRecovery;
   return {step(input) {
     const t = input.t;
@@ -145,12 +149,14 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
     const continuous = readWall?.(estimate) ?? estimate;
     const preliminary = temporalWall?.step(wire,continuous) ?? continuous;
     const native = jointPose?.step(wire, preliminary, learnedPose.chart) ?? preliminary;
-    const raw = crossWall ? crossWall(wire, native) : native;
+    const map = crossWall ? crossWall(wire, native) : native;
+    const reported = reportPositions ? {...map,estimatedPoses:reportPositions(map.estimatedPoses,wire.configs)} : map;
+    const raw = refineWall ? refineWall(wire,reported) : reported;
     const mapUpdated = raw.curves !== lastCurves && (t > 1 || raw.curves.length > 0);
     lastCurves = raw.curves;
     lastT = t;
     return {t, curveMethod, candidates: [], posePopulation: 'all', ...raw,
-      ...(reportPositions ? {estimatedPoses:reportPositions(raw.estimatedPoses, wire.configs)} : {}), mapUpdated, ...(echoRecovery ? {echoRecovery} : {}),
+      mapUpdated, ...(echoRecovery ? {echoRecovery} : {}),
       anchorWorld: anchor.slice(), ...(direct ? {ambiguous: true} : {knownStartsWorld: starts.map(p => p.slice())})};
   }};
 }

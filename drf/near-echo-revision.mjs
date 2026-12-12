@@ -8,9 +8,17 @@ export const previousIndependentPoseRevision = 'upper-independent-range-fit-2026
 export const temporalPoseRevision = 'upper-temporal-range-fit-20261208';
 export const independentPoseRevision = 'upper-joint-direct-20261209';
 export const randomPoseReadoutRevision = 'upper-random-echo-gru-20261212';
-export const randomWallReadoutRevision = 'upper-random-wall-20261212';
-export function randomWallReadoutFor(input) {
-  return input.rightMethod === 'spline-slam-range' && input.vehicles === 10 ? 'cross-dominant' : null;
+const crossRevision = 'upper-random-wall-20261212';
+export const randomWallReadoutRevision = 'upper-random-field-20261212';
+export function randomWallReadoutFor(input,revision=input.randomWallReadoutRevision) {
+  const direct = input.rightMethod === 'spline-slam-range';
+  if (revision === crossRevision) return direct && input.vehicles === 10 ? 'cross-dominant' : null;
+  if (revision !== randomWallReadoutRevision || ![3,10].includes(input.vehicles)) return null;
+  if (direct) return input.vehicles === 10 ? 'field-full' : 'field-bounded';
+  // The ten-vehicle echo model was fitted on GRU-corrected positions.
+  if (input.rightMethod !== 'spline-slam' ||
+      (input.vehicles === 10 && input.randomPoseReadoutRevision !== randomPoseReadoutRevision)) return null;
+  return 'field-adaptive';
 }
 export const denseEchoPoseRevision = 'upper-dense-echo-20261212';
 // These operating conditions showed repeatable loss on multi-return packets.
