@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DrfMap, linkMapCameras, mapToScreen, mapToWorld, zoomMap, drawMetricHistory, drawSweep, drawHistogram, drawProfile, drawCounts } from '../../drf/render.mjs';
+import { measureTex } from '../../drf/latex.mjs';
 import { SurfaceMap } from '../../surf/map.mjs';
 import { generateSnapshot, normalizeInput } from '../../drf/scenario.mjs';
 import { createWalls, sampleWalls } from '../../drf/wall.mjs';
@@ -181,7 +182,7 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
     assert.deepEqual([card.style,body.style],[{},{}],'RAW fitting must leave CSS frame and plot-body dimensions unchanged');
     const wideView=JSON.parse(canvas.dataset.view);
     assert.equal(insets.get('--plot-right-inset'),'16px','Timer aligns with the right plot border');
-    assert.equal(wideView.plotWidth,1632,'the graph must use the full available panel width');
+    assert.equal(wideView.plotWidth,1616,'the graph must use the full available panel width');
     assert.equal(wideView.plotHeight,288,'the graph must use the full available panel height');
     assert.equal(wideView.pixelsPerMetreX,wideView.pixelsPerMetreY,'RAW must remain isometric even when fill is requested');
     const origin=mapToScreen([30,15],map.camera,map.box),unitX=mapToScreen([31,15],map.camera,map.box),unitY=mapToScreen([30,16],map.camera,map.box);
@@ -301,7 +302,7 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
       }
     }
 
-    for (const [width,expectedWidth,shortHeight,tallHeight] of [[628,488,367,443],[800,488,367,443],[350,282,239,282]]) {
+    for (const [width,expectedWidth,shortHeight,tallHeight] of [[628,488,367,443],[800,488,367,443],[350,266,229,270]]) {
       const card=makeCanvas(),viewMap=new DrfMap(card);
       const style=new Map();
       card.clientWidth=width;card.style.setProperty=(name,value)=>style.set(name,value);
@@ -334,12 +335,14 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
         assert.equal(view.pixelsPerMetreX,view.pixelsPerMetreY);
         const titleGap=box.x-axisOrigin[0];
         assert.ok(titleGap>=30 && titleGap<=52,`y title must stay beside the tick labels (${titleGap} px to the plot)`);
+        const title=measureTex(String.raw`y\,[\mathrm{m}]`,14*1.08);
+        assert.ok(axisOrigin[0]-title.height+title.depth>=12,'rotated y title clears the left canvas edge');
         nearPoint([axisOrigin[1]],[box.y+box.h/2]);
       }
       if (width===800) {
         card.clientHeight=700;
         viewMap.set({...viewMap.state,comparePlotWidth:undefined},true);
-        assert.equal(viewMap.box.w,732,'single-map view can use the full panel width');
+        assert.equal(viewMap.box.w,716,'single-map view can use the full panel width');
       }
     }
 
@@ -399,7 +402,7 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
     const initialView=slamCanvas.dataset.view;
     const initialSlam=JSON.parse(initialView);
     assert.equal(initialSlam.aspectMode,'fill');
-    assert.equal(initialSlam.plotWidth,slamCanvas.clientWidth-68);
+    assert.equal(initialSlam.plotWidth,slamCanvas.clientWidth-84);
     assert.notEqual(initialSlam.pixelsPerMetreX,initialSlam.pixelsPerMetreY);
     nearPoint([initialSlam.xmin,initialSlam.xmax],slamState.xRange);
     for(const [x,y] of [...overlay.estimated,...overlay.reference]){
@@ -414,7 +417,7 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
     const fittedSlam=JSON.parse(fittedView);
     nearPoint([fittedSlam.xmin,fittedSlam.xmax],[-80,200]);
     assert.ok(fittedSlam.ymin<=-60 && fittedSlam.ymax>=130);
-    assert.equal(fittedSlam.plotWidth,slamCanvas.clientWidth-68);
+    assert.equal(fittedSlam.plotWidth,slamCanvas.clientWidth-84);
     slamMap.set(slamState,true);
     assert.equal(slamCanvas.dataset.view,fittedView,'replay seeking preserves the explicitly fitted view');
     const zoomAnchor=[110,95],anchorWorld=mapToWorld(zoomAnchor,slamMap.camera,slamMap.box);

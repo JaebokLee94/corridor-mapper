@@ -241,8 +241,9 @@ export class DrfMap {
     const trackColor=token("track","#1c5cab"),ellipseColor=token("ellipse","#1d9b79"),proxyColor=token("proxy","#b8237a"),truthColor=token("truth",ink);
     ctx.fillStyle=background; ctx.fillRect(0,0,width,height);
     ctx.font=uiFont(14);
-    // 52 px left margin keeps y tick labels clear of the rotated axis title.
-    const geometry=this.state.mode === "geometry",box={ x:52,y:16,w:Math.max(1,width-(geometry ? 68 : 116)),h:Math.max(1,height-62) }, g=this.state.grid;
+    // Geometry maps need room for signed tick labels and the rotated y title.
+    const geometry=this.state.mode === "geometry",left=geometry ? 68 : 52,right=geometry ? 16 : 64;
+    const box={x:left,y:16,w:Math.max(1,width-left-right),h:Math.max(1,height-62)},g=this.state.grid;
     const domain=g?.domain ?? this.state.domain ?? (g ? [g.xmin,g.xmax,g.ymin,g.ymax] : [0,60,0,30]);
     // Static scene bounds keep all spatial views fixed as vehicles leave the visible map.
     // Wall candidates and measured poses affect overlays only, never the camera or inference.
