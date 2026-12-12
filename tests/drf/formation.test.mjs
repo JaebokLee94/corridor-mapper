@@ -4,6 +4,9 @@ import {formation,compose} from '../../drf/upper-trained/general/formation/state
 import {scan} from '../../drf/upper-trained/general/formation/scan.mjs';
 import {createTransport} from '../../drf/upper-trained/general/formation/transport.mjs';
 import {createFormationUpdate} from '../../drf/upper-trained/general/formation/receiver.mjs';
+import {fuseMotion} from '../../drf/upper-trained/general/formation/direction.mjs';
+import {createFormationFilter} from '../../drf/upper-trained/general/formation/infer.mjs';
+import motion from '../../drf/upper-trained/general/formation/motion-weights.mjs';
 
 test('proper rotation and translation are independent of the body deformation',()=>{
   const step=formation(),echoes=[[],[],[]];
@@ -63,4 +66,45 @@ test('ordered and permuted range packets give identical forward-only pose update
   assert.deepEqual(second,reverse(2));
   assert(second.estimatedPoses.every(([x],i)=>x>i));
   assert.deepEqual(report.estimatedPoses[0],[0,0]);
+});
+
+test('position and displacement use direction-dependent precision, including correlation',()=>{
+  // Absolute (0,0) vs propagated (5,5). The first covariance is diag(4,1),
+  // the second diag(1,4), so the two independent weighted means are 4 and 1.
+  const v=[0,0,.3,2,1,Math.log(2),0,0,0,Math.log(2),0];
+  assert.deepEqual(fuseMotion(v,[3,4]),[4,1,.3]);
+  // With R=[[1,.5],[.5,1]], Q=I, R(R+I)^-1 [15,0] = [7,2].
+  const b=[0,0,0,15,0,0,0,Math.atanh(.5/.92),0,0,0];
+  const [x,y]=fuseMotion(b,[0,0]);
+  assert(Math.hypot(x-7,y-2)<1e-12);
+});
+
+test('a flat wall contributes no local tangent information after eliminating heading',()=>{
+  const p=[[40,1],[44,1],[48,1]],r=[4,8,4].map(d=>[Math.hypot(d,40)]);
+  const u=scan(p,r,[[[0,20],[50,20]]],true);
+  assert.equal(u.length,19);
+  assert(Math.abs(u[12])+Math.abs(u[13])<1e-10 && u[14]>0);
+  assert.deepEqual(u.slice(0,12),scan(p,r,[[[0,20],[50,20]]]));
+});
+
+test('refitting the observed prefix never changes issued positions or the forward state',()=>{
+  for(const ranges of [[4,8,4],null]){
+    const make=()=>createFormationFilter(motion,{forward:true});
+    const a=make(),b=make(),issued=[];
+    const r=[4,8,4].map(v=>[Math.hypot(v,40)]);
+    for(let t=0;t<6;t++){
+      const p=[[40+t,1],[44+t,1],[48+t,1]],lines=t?[[[0,20],[65,20]]]:[];
+      const q=a(p,r,ranges,lines);
+      issued.push(q);
+      assert.deepEqual(q,b(p,r,ranges,lines));
+      const before=structuredClone(issued),rows=a.mapPoses();
+      assert.equal(rows.length,t+1);
+      assert.deepEqual(rows[0],issued[0]);
+      assert.deepEqual(rows,a.mapPoses());
+      assert.deepEqual(issued,before);
+      assert(rows.flat(2).every(Number.isFinite));
+      for(let j=1;j<rows.length;j++)assert(rows[j].every(([x],i)=>x>rows[j-1][i][0]));
+    }
+    assert.deepEqual(a.mapPoses(),b.mapPoses());
+  }
 });

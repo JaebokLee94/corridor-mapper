@@ -106,10 +106,15 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
       independentMotionFit:true, temporalRangeFit:true, wallMode, sigmaD, finalT
     }));
   }
-  const formation = randomWallReadout === 'field-formation' && crossWall
-    ? (await import('./general/formation/receiver.mjs')).createFormationUpdate(vehicles)
-    : null;
-  const fieldArm = formation ? 'field-full' : randomWallReadout;
+  const directional = randomWallReadout === 'field-directional' &&
+    ((direct && vehicles === 3 && jointRangeFit) || (!direct && vehicles === 10 && reportPositions));
+  let formation,fieldArm=randomWallReadout;
+  if (directional || (randomWallReadout === 'field-formation' && crossWall)) {
+    const {createFormationUpdate} = await import('./general/formation/receiver.mjs?v=direction1');
+    const model = directional ? (await import('./general/formation/motion-weights.mjs')).default : undefined;
+    formation = createFormationUpdate(vehicles,model,direct);
+    fieldArm = directional ? (direct ? 'field-bounded' : 'field-adaptive') : 'field-full';
+  }
   const refineWall = fieldArm?.startsWith('field-') && wallMode === 'random' &&
       finalT === 100 && sigmaD === .4 && (fieldArm === 'field-adaptive' || fieldArm === 'field-bounded' || crossWall)
     ? (await import('./general/random-field/receiver.mjs?v=formation1')).createRandomField(vehicles,direct,fieldArm,formation)

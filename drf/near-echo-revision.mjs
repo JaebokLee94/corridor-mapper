@@ -11,8 +11,18 @@ export const randomPoseReadoutRevision = 'upper-random-echo-gru-20261212';
 const crossRevision = 'upper-random-wall-20261212';
 export const randomWallReadoutRevision = 'upper-random-field-20261212';
 export const randomFormationRevision = 'upper-random-formation-20261212';
+export const randomDirectionalRevision = 'upper-random-directional-20261212';
+// Restricted to cells that improved held-out full-wall F1.
+export function supportsDirectionalMotion(rightMethod, vehicles) {
+  return (rightMethod === 'spline-slam-range' && vehicles === 3) ||
+    (rightMethod === 'spline-slam' && vehicles === 10);
+}
 export function randomWallReadoutFor(input,revision=input.randomWallReadoutRevision) {
   const direct = input.rightMethod === 'spline-slam-range';
+  if (revision === randomDirectionalRevision) {
+    if (!direct && input.vehicles === 10 && input.randomPoseReadoutRevision !== randomPoseReadoutRevision) return null;
+    return supportsDirectionalMotion(input.rightMethod,input.vehicles) ? 'field-directional' : null;
+  }
   if (revision === randomFormationRevision) return direct && input.vehicles === 10 ? 'field-formation' : null;
   if (revision === crossRevision) return direct && input.vehicles === 10 ? 'cross-dominant' : null;
   if (revision !== randomWallReadoutRevision || ![3,10].includes(input.vehicles)) return null;

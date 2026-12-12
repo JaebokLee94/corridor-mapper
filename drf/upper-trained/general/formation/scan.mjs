@@ -4,6 +4,8 @@
 // temporary storage, N vehicles, P pairs, G grid samples, E echoes/pair.
 // Results: dx,dy,yaw, matched fraction, inlier RMS (m), shortest score,
 // directional diversity, hypothesis SD x,y,yaw, peak mass, entropy/log(9).
+// Directional model also uses the yaw-marginalized translation information
+// (xx,xy,yy), three cross-moments and the diversity-weighted x shift.
 const clamp=(a,r)=>Math.max(-r,Math.min(r,a));
 function grid(lines){
   const xs=[],ys=[];
@@ -21,8 +23,8 @@ function grid(lines){
   }
   return [Float64Array.from(xs),Float64Array.from(ys)];
 }
-export function scan(poses,echoes,lines){
-  const empty=()=>Array(12).fill(0);
+export function scan(poses,echoes,lines,directional=false){
+  const empty=()=>Array(directional?19:12).fill(0);
   if(!lines?.length || !poses?.length)return empty();
   const n=poses.length,edges=[];
   let cx=0,cy=0,total=0;
@@ -108,7 +110,11 @@ export function scan(poses,echoes,lines){
         const fit=short/edges.length,frac=matched/total;
         const score=8*explained/total+4*fit+2*frac+.6*diverse
           -.5*((dx/8)**2+(dy/3)**2+(yaw/.22)**2);
-        starts.push({score,values:[dx,dy,yaw,frac,Math.sqrt(err/matched),fit,diverse]});
+        // Eliminate the unknown yaw by a Schur complement. This
+        // expresses local sensitivity, not an absolute position covariance.
+        const a=zz>1e-10?1/zz:0;
+        const H=[xx-xz*xz*a,xy-xz*yz*a,yy-yz*yz*a];
+        starts.push({score,H,values:[dx,dy,yaw,frac,Math.sqrt(err/matched),fit,diverse]});
         break;
       }
       // Ridge on incremental motion. Preserve weakly constrained directions.
@@ -130,7 +136,17 @@ export function scan(poses,echoes,lines){
     for(let k=0;k<7;k++)out[k]+=p*values[k];
     out[10]=Math.max(out[10],p);out[11]-=p*Math.log(p)/Math.log(9);
   }
-  for(const {w,values} of starts)for(let k=0;k<3;k++)out[7+k]+=w/mass*(values[k]-out[k])**2;
+  for(const {w,values,H} of starts){
+    const p=w/mass;
+    for(let k=0;k<3;k++)out[7+k]+=p*(values[k]-out[k])**2;
+    if(!directional)continue;
+    for(let k=0;k<3;k++)out[12+k]+=p*H[k];
+    out[15]+=p*(values[0]-out[0])*(values[1]-out[1]);
+    // Signed cross terms couple the shift of the fleet and its heading.
+    out[16]+=p*(values[0]-out[0])*(values[2]-out[2]);
+    out[17]+=p*(values[1]-out[1])*(values[2]-out[2]);
+    out[18]+=p*values[6]*values[0];
+  }
   for(let k=7;k<=9;k++)out[k]=Math.sqrt(out[k]);
   // A restricted field of view can remove starts asymmetrically even on
   // a flat wall. Do not infer tangent translation from missing map coverage.
