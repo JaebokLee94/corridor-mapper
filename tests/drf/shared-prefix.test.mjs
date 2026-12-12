@@ -4,7 +4,7 @@ import {simulatorSettings} from '../../drf/experiment-settings.mjs';
 import {Worker} from 'node:worker_threads';
 import {workerMethod} from '../../drf/method-client.mjs';
 import {createRunEngine} from '../../drf/run-engine.mjs';
-import { EchoComparison, estimateFinalMaps, needsMultiscaleRecovery, sharesKnownSpline } from '../../drf/echo-comparison.mjs';
+import { EchoComparison, estimateFinalMaps, needsMultiscaleRecovery } from '../../drf/echo-comparison.mjs';
 
 function comparison(shared=true){
   const estimator=Object.create(EchoComparison.prototype);
@@ -59,20 +59,19 @@ function echoPacket(t){
   return {t,configs};
 }
 
-test('one fit feeds both current upper-wall readouts and preserves every standalone curve',async()=>{
+test('basic and rugged wall estimators keep separate knot bases and match their standalone curves',async()=>{
   for(const route of [undefined,'straight','random'])for(const vehicles of [3,10]){
-    const opts=simulatorSettings({...current,route,vehicles});
-    assert.equal(sharesKnownSpline(opts),true);
-    assert.equal(sharesKnownSpline({...opts,echoSupportM:5}),false);
-    assert.equal(sharesKnownSpline({...opts,rightMethod:'spline-slam'}),false);
+    const estimator=new EchoComparison(simulatorSettings({...current,route,vehicles}),[0,30,-6,20]);
+    assert.notEqual(estimator.fixedSpline,estimator.spline);
+    assert.equal(estimator.spline.fixedSupport,3);
+    assert.equal(estimator.spline.grid.spacing,2.5);
+    assert.equal(estimator.spline.echoMultiplicity,undefined);
+    assert.equal(estimator.fixedSpline.referenceGrid.spacing,2);
+    estimator.close();
   }
   const opts=simulatorSettings(current),domain=[0,30,-6,20];
   const both=new EchoComparison(opts,domain),left=new EchoComparison(opts,domain,'echoSpline'),
     right=new EchoComparison(opts,domain,'guarded');
-  assert.equal(both.sharedCompact,true);
-  assert.equal(both.fixedSpline,both.spline);
-  const seen=[],estimate=both.spline.estimate.bind(both.spline);
-  both.spline.estimate=details=>{seen.push(details);return estimate(details);};
   let nonempty=0;
   try{
     for(let t=1;t<=9;t++){
@@ -83,7 +82,6 @@ test('one fit feeds both current upper-wall readouts and preserves every standal
       if(pair.guarded.curves.length)nonempty++;
     }
     assert.ok(nonempty);
-    assert.deepEqual(seen,['compact',false,false,false,'compact',false,false,false,'compact']);
   }finally{both.close();left.close();right.close();}
 });
 
@@ -97,7 +95,7 @@ test('multiscale recovery requires a strict majority of physically distinct retu
   assert.equal(needsMultiscaleRecovery([packet(8,8)],0),false);
 });
 
-test('a measured prefix switches recovery heads equally for shared, standalone and final maps',async()=>{
+test('a measured prefix switches recovery heads equally for combined, standalone and final maps',async()=>{
   const opts=simulatorSettings(current),domain=[0,30,-6,20];
   const wires=Array.from({length:9},(_,i)=>{
     const wire=echoPacket(i+1);
@@ -122,7 +120,8 @@ test('a measured prefix switches recovery heads equally for shared, standalone a
     assert.deepEqual(final.guarded.curves,last.guarded.curves);
     assert.deepEqual(final.echoSpline.curves,last.echoSpline.curves);
     const reference=await estimateFinalMaps({...opts,upperMapRevision:undefined},domain,wires);
-    assert.deepEqual(final.echoSpline.curves,reference.echoSpline.curves);
+    assert.equal(both.spline.grid.spacing,2.5);
+    assert.equal(both.fixedSpline.grid.spacing,2);
     assert.deepEqual(final.guarded.curves,reference.guarded.curves);
   }finally{both.close();solo.close();}
 });
@@ -141,7 +140,7 @@ test('shared device metadata attributes neural initialization and failure only t
   }finally{both.close();}
 });
 
-test('shared live worker steps exactly once per prefix through single step, resume and close',async()=>{
+test('both live workers step exactly once per prefix through single step, resume and close',async()=>{
   const input=simulatorSettings({...current,snapshots:3}),messages=[],opened=[],steps=[],closed=[];
   const wire=[1,2,3].map(echoPacket),domain=[0,25,-6,20];
   const scene={input,wire,domain,walls:[[[0,8],[25,8]]],truth:wire.map(()=>({configs:[]}))};
@@ -150,8 +149,8 @@ test('shared live worker steps exactly once per prefix through single step, resu
     createMethod:side=>{
       opened.push(side);
       return {step:packet=>{
-        steps.push(packet.t);
-        return {echoSpline:{candidates:[],curves:[],ms:2},guarded:{candidates:[],curves:[],ms:1}};
+        steps.push([side,packet.t]);
+        return {candidates:[],curves:[],ms:1};
       },close:()=>closed.push(side)};
     }});
   await engine.command({type:'start',requestId:1,input,single:true});
@@ -160,12 +159,13 @@ test('shared live worker steps exactly once per prefix through single step, resu
   assert.equal(messages.at(-1).next,2);
   await engine.command({type:'resume',requestId:1});
   assert.equal(messages.at(-1).mode,'done');
-  assert.deepEqual(opened,[undefined]);
+  assert.deepEqual(opened,['echoSpline','guarded']);
   assert.deepEqual(closed,opened);
-  assert.deepEqual(steps,[1,2,3]);
-  for(const side of ['echoSpline','guarded'])
-    assert.deepEqual(messages.filter(m=>m.type==='method-frame' && m.side===side).map(m=>m.t),steps);
-  assert.deepEqual(messages.filter(m=>m.type==='frame').map(m=>m.next),steps);
+  for(const side of opened){
+    assert.deepEqual(steps.filter(([name])=>name===side).map(([,t])=>t),[1,2,3]);
+    assert.deepEqual(messages.filter(m=>m.type==='method-frame' && m.side===side).map(m=>m.t),[1,2,3]);
+  }
+  assert.deepEqual(messages.filter(m=>m.type==='frame').map(m=>m.next),[1,2,3]);
 });
 
 
@@ -180,7 +180,7 @@ test('node comparison worker and final-only sweep preserve both distinct wall ou
       live=await client.step(wire);
       standalone=await solo.stepSide('guarded',wire);
       assert.deepEqual(live.guarded.curves,standalone.curves);
-      assert.equal(live.guarded.sharedSplineOwner,'echoSpline');
+      assert.equal(live.guarded.sharedSplineOwner,undefined);
       assert.equal(live.guarded.device.requested,'cpu');
     }
     const final=await estimateFinalMaps(opts,domain,wires);

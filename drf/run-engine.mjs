@@ -4,7 +4,7 @@ import { experimentSettings as normalizeInput } from './experiment-settings.mjs?
 import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261209-joint-direct';
 import { createGrid } from './field.mjs?v=20261127-field-prefetch';
 import { createDisplayField } from './display-field.mjs?v=20261127-field-prefetch';
-import { EchoComparison, echoProtocol, sharesKnownSpline } from './echo-comparison.mjs?v=20261209-joint-direct&bank=8&accuracy=20261212';
+import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261209-joint-direct&bank=8&accuracy=dec8-fit-v2';
 import { createPSPTEvaluator, createWallEvaluationReference } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 
 /** Yield within the worker so pause/cancel commands run between snapshots.
@@ -148,11 +148,6 @@ export function createRunEngine({emit,yieldTask=yieldWorkerTask,prepare=generate
         lane.pending.set(t,{field:result,at});
         if(run.ready && run.lanes.echoSpline.pending.has(t)&&!run.lanes.guarded.pending.has(t))
           send(run,'field-frame',{t,at,field:result});
-      }else if(run.shared){
-        run.lanes.guarded.next=t;
-        recordMethod(run,'echoSpline',t,at,result.echoSpline);
-        recordMethod(run,'guarded',t,at,result.guarded);
-        run.wakeField?.();
       }else{
         recordMethod(run,side,t,at,result);
         if(side==='echoSpline')run.wakeField?.();
@@ -167,7 +162,7 @@ export function createRunEngine({emit,yieldTask=yieldWorkerTask,prepare=generate
     run.busy=true;run.started=performance.now();
     send(run,'compute-clock',{elapsedMs:run.elapsed,running:true});
     try{
-      const lanes=Object.keys(run.lanes).filter(side=>!run.shared || side!=='guarded');
+      const lanes=Object.keys(run.lanes);
       // A resume can arrive while a paused lane still has a request in flight.
       do {
         await Promise.all(lanes.map(side=>advance(run,side)));
@@ -184,7 +179,7 @@ export function createRunEngine({emit,yieldTask=yieldWorkerTask,prepare=generate
     if(active&&current(active))throw new Error('Cancel the current run before starting another');
     const input=normalizeInput(message.input);
     if(input.sigmaD===0)throw new Error('Both methods require range SD σd > 0.');
-    const run=active={requestId:message.requestId,input,shared:sharesKnownSpline(input),next:0,target:'running',lanes:{},elapsed:0,
+    const run=active={requestId:message.requestId,input,next:0,target:'running',lanes:{},elapsed:0,
       viewBounds:message.viewBounds,limit:message.single?1:input.snapshots,
       method:!input.rightMethod||input.rightMethod==='wmp'?'guarded-tuned':input.rightMethod};
     status(run,'running');
@@ -201,10 +196,9 @@ export function createRunEngine({emit,yieldTask=yieldWorkerTask,prepare=generate
       prefetchView(run,scenario.wire,scenario.domain);
       const evaluationReference=createWallEvaluationReference(scenario);
       await Promise.all(sides.map(async side=>{
-        // A shared worker owns both maps. Each still has its own evaluation and replay stream.
         const client=side==='guarded' && input.directBank
           ? directBankClient(input.vehicles,limit=>scenario.wire.slice(0,limit).map(s=>receiverWire(s,input.rightMethod,input)),fetch,input.directPredict)
-          : run.shared?(side==='echoSpline'?createMethod(undefined,input,scenario.domain):null):createMethod(side,input,scenario.domain);
+          : createMethod(side,input,scenario.domain);
         const lane=run.lanes[side]={client,pending:new Map(),next:0,limit:run.limit};
         await client?.ready;
         if(current(run))lane.evaluator=createPSPTEvaluator(scenario,grid,evaluationReference);

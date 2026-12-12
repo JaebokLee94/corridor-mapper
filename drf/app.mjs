@@ -15,15 +15,15 @@ import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
 import { rightMethods, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-short-gaps&bank=8';
-import { echoProtocol } from './echo-comparison.mjs?v=20261209-joint-direct&bank=8&accuracy=20261212';
+import { echoProtocol } from './echo-comparison.mjs?v=20261209-joint-direct&bank=8&accuracy=dec8-fit-v2';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261209-joint-direct&accuracy=20261212';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261209-joint-direct&accuracy=dec8-fit-v2';
 import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261212-compare-width';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261209-joint-direct&accuracy=20261212';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261209-joint-direct&accuracy=dec8-fit-v2';
 import { createRunPreloader } from './run-preloader.mjs?v=20261209-joint-direct';
 
 renderMath();
@@ -165,7 +165,7 @@ function settings() {
 }
 function createLocalWorker(name) {
   const revision = '20261209-joint-direct';
-  return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}&bank=8&accuracy=20261212`, import.meta.url), { type: 'module' });
+  return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}&bank=8&accuracy=dec8-fit-v2`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
   // Download/decode one selected raw bank record, never generate measurements or

@@ -11,13 +11,17 @@ export function knownSplineRecipe(input,id){
       (input.splineInitializer && input.splineInitializer!=='spatial-tangent-20261204'))return null;
   return policy[id];
 }
-// Keep both grids so a change of readout also changes the knot basis. A previously
-// used grid is cached only for its own knot spacing and measured trajectory limits.
 export function configureKnownSpline(spline,recipe,sigmaD){
   if(!recipe)return;
-  spline.echoMultiplicity=new EchoMultiplicity(sigmaD);
-  spline.referenceGrid=spline.grid;
-  spline.compactGrid={...spline.grid,support:recipe.support,spacing:recipe.spacing,iterations:recipe.iterations,
+  const grid={...spline.grid,support:recipe.support,spacing:recipe.spacing,iterations:recipe.iterations,
     refineStride:recipe.stride,initialBending:recipe.bending,physical:recipe.physical};
-  spline.grid=spline.compactGrid;
+  if(recipe.head){
+    // Only Rugged Wall Recovery switches knot bases when measured echoes separate.
+    spline.echoMultiplicity=new EchoMultiplicity(sigmaD);
+    spline.referenceGrid=spline.grid;
+    spline.compactGrid=grid;
+  }else{
+    spline.fixedSupport=recipe.support;
+  }
+  spline.grid=grid;
 }

@@ -60,11 +60,24 @@ test('rugged wall recovery reconstructs the steep wall in the reported ten-vehic
     upperMapRevision:'upper-map-speed-fit-20261208',computeDevice:'cpu'});
   const scene=await generateScenario(input);
   const maps=await estimateFinalMaps(input,scene.domain,scene.wire);
-  // Earlier release replay on this identical wire: basic 0.21578, rugged 0.79022.
-  // The Dec 8 compact fit scored 0.18728 and 0.19971 respectively.
-  for(const [side,id,floor] of [['echoSpline','echoSpline',.21],['guarded','spline-cnn-fast',.77]]){
-    const frame={t:input.snapshots,...maps[side],curveMethod:id};
-    const {mapF1}=createPSPTEvaluator(scene).step(frame,{diagnostics:{}}).interpolation.rawMap;
-    assert.ok(mapF1>floor,`${id} whole-wall F1 was ${mapF1}`);
+  // On this wire the original multiscale CNN scored 0.79022 and the December 8 compact CNN scored 0.19971.
+  const frame={t:input.snapshots,...maps.guarded,curveMethod:'spline-cnn-fast'};
+  const {mapF1}=createPSPTEvaluator(scene).step(frame,{diagnostics:{}}).interpolation.rawMap;
+  assert.ok(mapF1>.77,`rugged wall recovery whole-wall F1 was ${mapF1}`);
+});
+
+test('ordinary upper wall retains the December 8 basic and pair fits and the released WM-P fit',async()=>{
+  const input=simulatorSettings({scene:'layered',wallSide:'upper',route:'random',vehicles:10,snapshots:100,
+    seed:4131178699,sigmaP:0,sigmaD:.4,sigmaM:7.8,deltaM:7,sigmaDGeometry:2.45,deltaD:6,
+    roughness:0,lambda0:0,cellStep:.02,resolution:.6,specular:true,grid:150,band:4,perimeter:'exact',
+    computeDevice:'cpu',rightMethod:'pair-ridge'});
+  const scene=await generateScenario(input);
+  // References from caa1961 for EchoSpline/pair selection and dbb4aa8 for WM-P on the same wire.
+  const score=(map,id)=>createPSPTEvaluator(scene).step({t:100,...map,curveMethod:id},{diagnostics:{}}).interpolation.rawMap.mapF1;
+  for(const [id,reference] of [['pair-ridge',.67465],['pair-gbdt',.60445],['pair-extra-trees',.61649],['wmp',.3782]]){
+    const maps=await estimateFinalMaps({...input,rightMethod:id},scene.domain,scene.wire);
+    if(id==='pair-ridge')assert.ok(Math.abs(score(maps.echoSpline,'echoSpline')-.64941)<.005,'basic EchoSpline F1');
+    const f1=score(maps.guarded,id);
+    assert.ok(Math.abs(f1-reference)<.005,`${id} whole-wall F1 was ${f1}`);
   }
 });
