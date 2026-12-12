@@ -167,7 +167,9 @@ export function echoProtocol(input={}) {
       if (usesTemporalRangeFit(input.independentPoseRevision)) {
         protocol.guarded.parameters.poseUpdate=direct
           ? 'Temporal signatures of reflected and direct ranges with rotation and reflection registration of the measured fleet'
-          : 'Pairwise echo history and a forward-speed model, with lateral scan registration for ten vehicles on the corridor-following route';
+          : wallMode==='upper' && input.vehicles===10
+            ? 'Pairwise echo history and a forward-speed model with lateral scan registration'
+            : 'Pairwise echo history and a forward-speed model';
         protocol.guarded.parameters.wallReadout='Upper-wall readout selected on separate development seeds from measured reflections and estimated vehicle positions';
         if (!direct && input.independentPoseRevision === denseEchoPoseRevision) {
           protocol.guarded.parameters.denseInitialEchoRecovery = denseEchoRecovery(input.vehicles,wallMode,input.sigmaD);

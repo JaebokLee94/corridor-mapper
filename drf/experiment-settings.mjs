@@ -9,6 +9,13 @@ import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261209-joint-d
 import { rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261207-short-gaps';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
+// Links to the removed upper-wall corridor route open the random route with the same seed.
+export function simulatorPageSettings(raw={}) {
+  if ((raw.scene ?? 'layered') === 'layered' && raw.wallSide === 'upper' && !raw.route)
+    raw={...raw,route:'random'};
+  return simulatorSettings(raw);
+}
+
 // Shared links and new UI runs use 100 m. Unversioned recorded inputs retain their original geometry.
 export function simulatorSettings(raw={}) {
   // Shared research links open the browser Direct estimator. Archived runs retain their recorded protocol in experimentSettings.

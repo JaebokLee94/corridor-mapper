@@ -2,7 +2,7 @@ import {upperRouteRevision,upperEstimatorRevision} from './upper-route-revision.
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
 import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261204-echo-only-joint';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { simulatorSettings as normalizeInput } from './experiment-settings.mjs?v=20261209-joint-direct&bank=8&accuracy=20261212';
+import { simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261209-joint-direct&bank=8&accuracy=20261212-route-menu';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
 import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261209-joint-direct';
 import { wallXRange } from './wall-extent.mjs';
@@ -136,23 +136,17 @@ function fillSettings(input) {
     if (field) field.type === 'checkbox' ? field.checked = value : field.value = String(value);
     else state.unshownSettings[key]=value;
   }
-  $('wallConfiguration').value = input.route === 'straight' ? 'upper-straight' : input.route === 'random' ? 'upper-random' : input.wallSide;
-  updateSceneRoute(isSplineSlam($('rightMethod').value));
+  // Historical runs keep their recorded geometry. Their controls select a route for the next run.
+  if(input.wallSide==='upper' && !input.route)state.unshownSettings.route='random';
+  $('wallConfiguration').value = input.wallSide === 'upper' ? 'upper-'+state.unshownSettings.route : input.wallSide;
+  updateSpeedControl();
   $('wallGapNote').hidden = input.wallSide !== 'both';
   if (!state.protocol) renderThresholdProtocol(echoProtocol({...input,rightMethod:canonicalRightMethod(input.rightMethod)}));
 }
-function updateSceneRoute(curved) {
-  const route=state.unshownSettings.route;
+function updateSpeedControl() {
   const upper=$('wallConfiguration').value.startsWith('upper');
   $('speedProfileField').hidden=!upper;
   form.elements.speedProfile.disabled=!upper;
-  $('slamRouteNote').hidden=!curved;
-  $('slamRouteNote').textContent=route==='straight'?'Vehicles start at different positions and travel straight to the right.':route==='random'?
-    'Each vehicle has its own random curve and speed profile.':
-    $('wallConfiguration').value==='upper'?'Vehicles adjust their paths using the upper wall they have passed, with individual bends and speeds.':
-    'Vehicles advance from left to right through the corridor.';
-  $('regularRouteHelp').hidden=curved;
-  $('slamRouteHelp').hidden=!curved;
 }
 function sceneFormInput() {
   const values = Object.fromEntries(new FormData(form)); values.specular = form.elements.namedItem('specular').checked;
@@ -1044,17 +1038,13 @@ $('wallConfiguration').onchange = event => {
   form.elements.wallSide.value=selected.startsWith('upper')?'upper':selected;
   if(selected==='upper-random' || selected==='upper-straight')state.unshownSettings.route=selected.slice(6);
   else delete state.unshownSettings.route;
+  updateSpeedControl();
   $('wallGapNote').hidden = selected !== 'both';
 };
 $('rightMethod').addEventListener('change', () => {
   const rerun=state.frames.length>0;
-  updateSceneRoute(isSplineSlam($('rightMethod').value));
   form.dispatchEvent(new Event('change'));
   if(rerun)void prepare();
-});
-form.addEventListener('change', event => {
-  if(['vehicles','snapshots','trajectory'].includes(event.target.name) || event.target.id==='wallConfiguration')
-    updateSceneRoute(isSplineSlam($('rightMethod').value));
 });
 $('computeDevice').addEventListener('change', () => form.dispatchEvent(new Event('change')));
 form.addEventListener('change', () => { state.sweepRuns = []; notice('Parameters changed. Run again to compare methods.'); cancel(true); renderSweep(); $('sweepStatus').textContent = 'No results yet.'; try { const input = settings(); renderThresholdProtocol(echoProtocol(input)); location.hash = `v1=${encodeURIComponent(JSON.stringify(input))}`; } catch (e) { notice(e.message); } });
