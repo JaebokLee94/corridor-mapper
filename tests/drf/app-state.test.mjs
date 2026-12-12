@@ -351,22 +351,23 @@ test('method selectors expose only active methods and filling saved settings pre
   }finally{window.close();}
 });
 
-test('retired local Direct links reopen on the browser Direct estimator',async()=>{
+test('retired local Direct links reopen silently on the browser Direct estimator',async()=>{
   const {JSDOM}=await import('jsdom');
-  const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),{runScripts:'outside-only'});
+  const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),{url:'https://example.org/drf.html',runScripts:'outside-only'});
   try{
-    const $=id=>window.document.getElementById(id);
-    Object.assign(window,{$,form:$('settings'),state:{protocol:null},PAPER_SETTINGS,spatialInitializer,normalizeInput,
-      canonicalRightMethod,isSplineSlam,echoProtocol,renderThresholdProtocol(){}});
+    const $=id=>window.document.getElementById(id),notices=[];
+    Object.assign(window,{$,form:$('settings'),state:{protocol:null},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,
+      canonicalRightMethod,isSplineSlam,echoProtocol,renderThresholdProtocol(){},notice(message){notices.push(message);}});
     window.eval(section('function fillSettings(','function createLocalWorker('));
     const scene={...PAPER_SETTINGS,scene:'layered',vehicles:3,route:'random',splineInitializer:spatialInitializer};
     const current=normalizeInput({...scene,rightMethod:'spline-slam-range'});
     for(const old of [{rightMethod:'spline-slam-bank'},{rightMethod:'spline-slam-predict'},
       {rightMethod:'spline-slam-range',directBank:true},
       {rightMethod:'spline-slam-range',directBank:true,directPredict:true}]){
-      const migrated=normalizeInput({...scene,...old});
-      assert.deepEqual(migrated,current);
-      window.fillSettings(migrated);
+      window.history.replaceState(null,'','#v1='+encodeURIComponent(JSON.stringify({...scene,...old,slamInitialHeading:true})));
+      window.eval(section('const pageDefaults =','(globalThis.__drfOffline ?'));
+      assert.deepEqual(JSON.parse(decodeURIComponent(window.location.hash.slice(4))),current);
+      assert.deepEqual(notices,[]);
       assert.equal($('rightMethod').value,'spline-slam-range');
       assert.doesNotMatch($('slamRouteNote').textContent,/9174/);
       assert.deepEqual({...window.settings()},current);

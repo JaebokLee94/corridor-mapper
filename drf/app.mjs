@@ -1346,10 +1346,6 @@ let initialInput = normalizeInput(pageDefaults);
 try {
   const hasSharedInput=location.hash.startsWith('#v1='),raw=hasSharedInput ? JSON.parse(decodeURIComponent(location.hash.slice(4))) : pageDefaults;
   initialInput=normalizeInput({...raw,splineInitializer:raw.splineInitializer??'common-tangent',scene:raw.scene === PAPER_SETTINGS.scene ? raw.scene : 'layered'});
-  if(initialInput.rightMethod==='spline-slam-range' && (raw.directBank===true || raw.rightMethod!==initialInput.rightMethod))
-    notice('이전 연구용 Direct 링크를 현재 EchoSpline-SLAM (Direct Ranges) 설정으로 열었습니다.');
-  else if(raw.slamInitialHeading && !initialInput.slamInitialHeading)
-    notice('현재 SLAM 설정에서는 V1 초기 진행각을 사용하지 않습니다.');
   if(raw.rightMethod==='spline-cnn')notice('이전 EchoSpline-CNN 설정을 현재 EchoSpline-CNN으로 전환했습니다.');
   if(raw.rightMethod==='gbdt')notice('EchoSpline-GBDT 벽 높이 모델이 종료되어 비교 기법을 WM-P로 설정했습니다.');
   // Keep shared experiments reproducible. Bare visits use the precomputed bank.
