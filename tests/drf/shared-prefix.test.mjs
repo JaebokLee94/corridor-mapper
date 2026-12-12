@@ -4,7 +4,7 @@ import {simulatorSettings} from '../../drf/experiment-settings.mjs';
 import {Worker} from 'node:worker_threads';
 import {workerMethod} from '../../drf/method-client.mjs';
 import {createRunEngine} from '../../drf/run-engine.mjs';
-import { EchoComparison, estimateFinalMaps, sharesKnownSpline } from '../../drf/echo-comparison.mjs';
+import { EchoComparison, estimateFinalMaps, needsMultiscaleRecovery, sharesKnownSpline } from '../../drf/echo-comparison.mjs';
 
 function comparison(shared=true){
   const estimator=Object.create(EchoComparison.prototype);
@@ -85,6 +85,57 @@ test('one fit feeds both current upper-wall readouts and preserves every standal
     assert.ok(nonempty);
     assert.deepEqual(seen,['compact',false,false,false,'compact',false,false,false,'compact']);
   }finally{both.close();left.close();right.close();}
+});
+
+test('multiscale recovery requires a strict majority of physically distinct returned ranges',()=>{
+  const packet=(...rs)=>({a:[0,0],b:[3,4],rs});
+  const single=packet(4,5,8),multiple=packet(8,12),near=packet(8,9);
+  for(const obs of [[],[packet(4,5)],[single],[near],[single,multiple]])
+    assert.equal(needsMultiscaleRecovery(obs,.4),false);
+  assert.equal(needsMultiscaleRecovery([packet(4),single,multiple,multiple],.4),true);
+  assert.equal(needsMultiscaleRecovery([multiple],1),false);
+  assert.equal(needsMultiscaleRecovery([packet(8,8)],0),false);
+});
+
+test('a measured prefix switches recovery heads equally for shared, standalone and final maps',async()=>{
+  const opts=simulatorSettings(current),domain=[0,30,-6,20];
+  const wires=Array.from({length:9},(_,i)=>{
+    const wire=echoPacket(i+1);
+    if(i>=1)for(const c of wire.configs)c.paths.push({...c.paths[0],dHat:c.paths[0].dHat+8});
+    return wire;
+  });
+  const both=new EchoComparison(opts,domain),solo=new EchoComparison(opts,domain,'guarded');
+  try{
+    await Promise.all([both.loadModel(),solo.loadModel()]);
+    assert.equal(both.cnn.weights['start.weight'].shape[2],23);
+    let last;
+    for(const wire of wires){
+      last=await both.step(wire);
+      const separate=await solo.stepSide('guarded',wire);
+      assert.equal(last.guarded.recoveryReadout,wire.t>=5?'multiscale':'compact');
+      assert.equal(last.guarded.backend,[5,9].includes(wire.t)?'CPU WASM':'CPU');
+      assert.equal(last.guarded.recoveryReadout,separate.recoveryReadout);
+      assert.deepEqual(last.guarded.curves,separate.curves);
+    }
+    const final=await estimateFinalMaps(opts,domain,wires);
+    assert.equal(final.guarded.recoveryReadout,'multiscale');
+    assert.deepEqual(final.guarded.curves,last.guarded.curves);
+    assert.deepEqual(final.echoSpline.curves,last.echoSpline.curves);
+  }finally{both.close();solo.close();}
+});
+
+test('shared device metadata attributes neural initialization and failure only to recovery',()=>{
+  const both=new EchoComparison(simulatorSettings(current),[0,30,-6,20]);
+  try{
+    both.cnn={gpu:{adapterInfo:{vendor:'neural'},close(){}}};
+    both.splineGpu={adapterInfo:{vendor:'spline'},destroy(){}};
+    both.gpuFallbackReason='neural stage';
+    assert.deepEqual(both.deviceInfo('echoSpline'),{requested:'cpu',splineGpu:true,neuralGpu:false,
+      densityGpu:false,adapter:{vendor:'spline'},fallbackReason:null});
+    assert.equal(both.deviceInfo('guarded').neuralGpu,true);
+    assert.equal(both.deviceInfo('guarded').adapter.vendor,'neural');
+    assert.equal(both.deviceInfo('guarded').fallbackReason,'neural stage');
+  }finally{both.close();}
 });
 
 test('shared live worker steps exactly once per prefix through single step, resume and close',async()=>{

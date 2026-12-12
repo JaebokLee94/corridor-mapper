@@ -3,7 +3,7 @@ import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20
 import { createGrid, createField } from './field.mjs?v=20261119-cnn-stride4';
 import { percentile } from './statistics.mjs';
 import { createPSPTEvaluator, createWallEvaluationReference } from './pspt-evaluate.mjs?v=20261209-shared-compute';
-import { EchoComparison } from './echo-comparison.mjs?v=20261209-joint-direct';
+import { EchoComparison } from './echo-comparison.mjs?v=20261209-joint-direct&rugged=1';
 
 function summarize(frame, evaluation) {
   const keys = ['precision', 'surfacePrecision', 'recall', 'holdRate', 'firstSupportPrecision',
@@ -107,7 +107,7 @@ export function startSweep(jobs, onProgress, workerCount = Math.min(4, Math.max(
   }
   const count = Math.min(jobs.length, workerCount);
   for (let k = 0; k < count; k++) {
-    const worker = new Worker(new URL('./sweep.worker.mjs?v=20261209-joint-direct', import.meta.url), { type: 'module' }); workers.push(worker);
+    const worker = new Worker(new URL('./sweep.worker.mjs?v=20261209-joint-direct&rugged=1', import.meta.url), { type: 'module' }); workers.push(worker);
     worker.onmessage = ({ data }) => {
       if (cancelled || settled) return;
       if (data.type === 'error') { settled = true; stop(); fail(new Error(data.message)); return; }

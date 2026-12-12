@@ -1,4 +1,4 @@
-import { EchoComparison } from './echo-comparison.mjs?v=20261209-joint-direct';
+import { EchoComparison } from './echo-comparison.mjs?v=20261209-joint-direct&rugged=1';
 // Only declared sensor noise and measured snapshots cross the inference boundary.
 let estimator,side;
 globalThis.onmessage=async ({data})=>{
@@ -17,9 +17,8 @@ globalThis.onmessage=async ({data})=>{
       const methods=await (side?estimator.stepSide(side,data.snapshot):estimator.step(data.snapshot));
       if(side)methods.device=estimator.deviceInfo();
       else if(estimator.sharedCompact){
-        const device=estimator.deviceInfo();
-        methods.echoSpline.device=device;
-        methods.guarded.device=device;
+        methods.echoSpline.device=estimator.deviceInfo('echoSpline');
+        methods.guarded.device=estimator.deviceInfo('guarded');
       }
       globalThis.postMessage({type:'candidates',requestId:data.requestId,t:data.snapshot.t,methods});
     } else throw new Error('Unknown comparison message');
