@@ -16,7 +16,7 @@ import { trajectoryMarginM } from './trajectory-domain.mjs';
 import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-short-gaps';
 import { createUpperTrained } from './upper-trained/index.mjs?v=20261209-joint-direct';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261207-general-wall100';
-import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4';
+import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4&rugged=1';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
 import { correctFit, residualValue } from './echospline-gbdt.mjs?v=20261204-derived';
 import { GatGpr } from './gat-gpr.mjs?v=20261207-general-wall100';
@@ -195,8 +195,8 @@ export function echoProtocol(input={}) {
     const recipe=knownSplineRecipe(input,id);
     if(recipe){
       const base=protocol[side];
-      protocol[side]={...base,revision:base.revision+'-known-pose-20261208',training:id==='echoSpline'?'Physical B-spline parameters fitted on upper-wall vehicle paths':'Spatial residual convolution trained on measured-position EchoSpline prefix maps from 32 upper-wall training seeds',
-        parameters:{...base.parameters,knotSpacingM:recipe.spacing,supportDistanceM:recipe.support,initialBending:recipe.bending,maximumFitIterations:recipe.iterations,refinementFrameStride:recipe.stride}};
+      protocol[side]={...base,revision:base.revision+'-known-pose-20261208'+(id==='spline-cnn-fast'?'-multiscale-20261212':''),training:id==='echoSpline'?'Physical B-spline parameters fitted on upper-wall vehicle paths':'The compact CNN was trained on 32 upper-wall seeds. Multiple resolved echoes trigger the frozen 23-channel CNN and its spatial residual correction',
+        parameters:{...base.parameters,...(id==='spline-cnn-fast'?{wallReadout:'compact or multiscale CNN according to measured echo multiplicity',distinctEchoGapSigma:3*Math.SQRT2,multiEchoFractionThreshold:.5}:{}),knotSpacingM:recipe.spacing,supportDistanceM:recipe.support,initialBending:recipe.bending,maximumFitIterations:recipe.iterations,refinementFrameStride:recipe.stride}};
     }
   }
   if (usesUpperWmp(input)) {
@@ -243,6 +243,25 @@ function usesTemporalGat(input) {
     (input.vehicles===3 || input.vehicles===10) && isGatMethod(input.rightMethod);
 }
 
+// More than one distinct range on most echo-bearing links indicates multiple
+// reflection branches. The 3-sigma separation uses Var(d1 - d2) = 2 sigmaD².
+// Each update scans only echoes received so far, in O(received echoes) time and O(1) extra memory.
+export function needsMultiscaleRecovery(observations,sigmaD) {
+  const separation=3*Math.SQRT2*sigmaD;
+  let heard=0,multiple=0;
+  for(const {a,b,rs} of observations){
+    const focal=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    let lo=Infinity,hi=-Infinity;
+    for(const r of rs)if(r>focal){
+      lo=Math.min(lo,r);hi=Math.max(hi,r);
+      if(hi-lo>separation)break;
+    }
+    if(hi>=lo)heard++;
+    if(hi-lo>separation)multiple++;
+  }
+  return 2*multiple>heard;
+}
+
 // Only co-locate known-position receivers with identical measured inputs and spline objectives.
 export function sharesKnownSpline(input) {
   if(input.rightMethod!=='spline-cnn-fast')return false;
@@ -275,6 +294,7 @@ export class EchoComparison {
     if(side!=='guarded')this.spline=new EchoSpline({...splineOptions,side:leftPolicy?.side, support:leftPolicy?.reach??splineOptions.support});
     if(this.spline)configureKnownSpline(this.spline,knownSplineRecipe(input,'echoSpline'));
     this.compactCnn=knownSplineRecipe(input,this.id);
+    this.sigmaD=input.sigmaD??.4;
     if(side==='echoSpline')return;
     if(input.directBank)throw new Error('Use Run comparison for local Direct models. The browser-only estimator cannot run this model.');
     const initializer=this.protocol.echoSpline.parameters.initializer;
@@ -351,7 +371,6 @@ export class EchoComparison {
       await this.pairEstimator.loadModel({useGpu});
       return;
     }
-    if(this.isSplineCnn && this.compactCnn)return;
     if(this.isSplineCnn){
       [this.tree,this.cnn,this.cnnResidual]=await Promise.all([modelData('gbdt'),neuralRuntime(this.id,this.rightPolicy?.cnnHead),
         this.currentSpatial?modelData('cnn-spatial-residual'):null]);
@@ -384,14 +403,17 @@ export class EchoComparison {
       if(this.useGpu&&!this.closed)await this.model.enableGpu();
     }
   }
-  deviceInfo(){
-    if(this.pairEstimator)return this.pairEstimator.deviceInfo();
-    const gpu=this.cnn?.gpu??this.model?.gpu??this.fixedSplineGpu??this.splineGpu;
-    return {requested:this.deviceChoice.requested,splineGpu:!!(this.fixedSplineGpu??this.splineGpu),
-      neuralGpu:!!(this.cnn?.gpu??this.model?.gpu),densityGpu:false,
+  deviceInfo(side=this.side){
+    if(this.pairEstimator && side!=='echoSpline')return this.pairEstimator.deviceInfo();
+    const left=side==='echoSpline';
+    const spline=left?this.splineGpu:this.fixedSplineGpu??this.splineGpu;
+    const neural=left?null:this.cnn?.gpu??this.model?.gpu;
+    const gpu=neural??spline;
+    return {requested:this.deviceChoice.requested,splineGpu:!!spline,
+      neuralGpu:!!neural,densityGpu:false,
       adapter:gpu?.adapterInfo??null,
-      ...(isGatMethod(this.id)?{maxGraphRows:this.model?.maxGraphRows??0}:{}),
-      fallbackReason:this.gpuFallbackReason??this.model?.gpuFallbackReason??null};
+      ...(!left && isGatMethod(this.id)?{maxGraphRows:this.model?.maxGraphRows??0}:{}),
+      fallbackReason:(left?this.splineFallbackReason:this.gpuFallbackReason??this.cnn?.gpuFallbackReason??this.model?.gpuFallbackReason)??null};
   }
   close(){
     this.closed=true;
@@ -406,7 +428,7 @@ export class EchoComparison {
     catch(error){
       if(this.closed)throw error;
       this.gpuFallbackReason=error.message;
-      if(spline===this.spline){this.gpuCallsBeforeLoss=gpu.completedCalls;this.splineGpu=null;}
+      if(spline===this.spline){this.splineFallbackReason=error.message;this.gpuCallsBeforeLoss=gpu.completedCalls;this.splineGpu=null;}
       else {this.fixedGpuCallsBeforeLoss=gpu.completedCalls;this.fixedSplineGpu=null;}
       gpu.destroy();
       // The observation has already been recorded. Refit this same prefix on the CPU.
@@ -474,7 +496,7 @@ export class EchoComparison {
       }else if(this.fixedSpline && !this.mapDue(wire.t)){
         // A shared fit already observed this snapshot on the left side.
         if(!sharedFit)this.fixedSpline.observe(wire);
-        result={curves:this.heldCurves,candidates:[],mapSnapshot:this.mapSnapshot};
+        result={curves:this.heldCurves,candidates:[],mapSnapshot:this.mapSnapshot,...(this.heldReadout?{recoveryReadout:this.heldReadout}:{})};
       }else if(this.fixedSpline){
         let f=sharedFit;
         if(!f && this.fixedSplineGpu){
@@ -482,7 +504,7 @@ export class EchoComparison {
           f=this.fitOnGpu(this.compactCnn?'compact':true,this.fixedSpline,this.fixedSplineGpu);
         }
         f??=this.fixedSpline.step(wire,this.compactCnn?'compact':true);
-        const hold=map=>{this.heldCurves=map.curves;this.mapSnapshot=wire.t;return map;};
+        const hold=map=>{this.heldCurves=map.curves;this.heldReadout=map.recoveryReadout;this.mapSnapshot=wire.t;return map;};
         const materialize=fit=>{const map=this.correctedMap(fit,wire.configs.length);return map?.then?map.then(hold):hold(map);};
         result=f?.then?f.then(materialize):materialize(f);
       }else if(isGatMethod(this.id)&&this.model.gpu){
@@ -502,11 +524,13 @@ export class EchoComparison {
     this.lastT=wire.t;
     const finish=map=>{
       const calls=this.rightGpuCalls(),gpuCallsThisStep=calls-before;
+      const compactOrHeld=this.compactCnn && (map.recoveryReadout!=='multiscale' || map.mapSnapshot!=null);
+      const plainCpu=compactOrHeld || this.temporalGat;
       return {...(this.rightCorrection?.apply(map)??map),ms:performance.now()-start,
         ...(this.sharedCompact && sharedFit?{sharedSplineOwner:'echoSpline'}:{}),
         ...(this.pairEstimator?{selectedPairCount:this.pairSelector.selectedCount,availablePairCount:wire.configs.length}:{}),
         ...(!this.pairEstimator && (['spline-cnn-fast','arc'].includes(this.id)||calls||this.deviceChoice.requested==='gpu')?{
-          backend:gpuCallsThisStep?'WebGPU + CPU':(this.compactCnn||this.temporalGat)?'CPU':isGatMethod(this.id)||['spline-cnn-fast','arc'].includes(this.id)?'CPU WASM':'CPU',
+          backend:gpuCallsThisStep?'WebGPU + CPU':plainCpu?'CPU':isGatMethod(this.id)||['spline-cnn-fast','arc'].includes(this.id)?'CPU WASM':'CPU',
           gpuCalls:calls,gpuCallsThisStep}: {})};
     };
     return result?.then?result.then(finish):finish(result);
@@ -517,7 +541,9 @@ export class EchoComparison {
       (this.fixedSplineGpu?.completedCalls??this.fixedGpuCallsBeforeLoss??0);
   }
   correctedMap(result,pairCount) {
-    if(this.compactCnn)return compactWall(result,this.compactCnn.head,undefined,this.sharedCompact);
+    if(this.compactCnn && (!result.fit || !needsMultiscaleRecovery(this.fixedSpline.obs,this.sigmaD))){
+      return {...compactWall(result,this.compactCnn.head,undefined,this.sharedCompact),recoveryReadout:'compact'};
+    }
     if(result.sideFits){
       const maps=result.sideFits.map(f=>this.correctedMap(f,pairCount));
       const join=parts=>({curves:parts.flatMap(p=>p.curves),candidates:[]});
@@ -564,7 +590,7 @@ export class EchoComparison {
         }
         if(segment.length>1)corrected.push(segment);
       }
-      return {curves:corrected,candidates:[]};
+      return {curves:corrected,candidates:[],...(this.compactCnn?{recoveryReadout:'multiscale'}:{})};
     };
     const proposal=splineCnnProposal(this.cnn,fit,curves,evidence);
     return proposal?.then?proposal.then(map):map(proposal);

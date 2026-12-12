@@ -146,6 +146,7 @@ export function splineCnnProposal(rt,fit,gbdtCurves,evidence) {
   const range=channels===26?splineRangeImage(rt,x,anchor,evidence.configs,evidence.links,evidence.sign):null;
   if(rt.gpu)return Promise.resolve(range).then(infer).catch(error=>{
     if(rt.closed)throw error;
+    rt.gpuFallbackReason=error.message;
     rt.gpuCallsBeforeLoss=rt.gpu?.completedCalls??0;rt.gpu?.close();rt.gpu=null;
     return splineCnnProposal(rt,fit,gbdtCurves,evidence);
   });
