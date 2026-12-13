@@ -2,10 +2,10 @@ export {needsMultiscaleRecovery} from './echo-multiplicity.mjs';
 import {upperPairRecipe} from './echo-pair-selection/upper-pair-info.mjs?v=20261208-upper-map-speed&accuracy=dec8-fit-v2';
 import {UpperWallTracker} from './upper-wmp.mjs?v=20261212-measured-patches';
 import {UpperPatchEvidence,upperPatchRows} from './upper-wmp-evidence.mjs?v=20261208-upper-map-speed';
-import {wallConfiguration} from './map-calibration.mjs?v=20261213-free-range';
+import {wallConfiguration} from './map-calibration.mjs?v=20261213-wide-bends';
 import {knownSplineRecipe,configureKnownSpline,compactWall} from './known-spline.mjs?v=20261209-shared-compute&accuracy=dec8-fit-v2';
-import {signalWallArm, supportsDriftMotion, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-free-range&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
-import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261213-free-range';
+import {signalWallArm, supportsDriftMotion, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-wide-bends&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261213-wide-bends';
 import {upperRouteRevision,upperEstimatorRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261208-echo-lateral';
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
 import {receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
@@ -14,11 +14,11 @@ import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261208-upper-ma
 import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?v=20261204-survey-remap';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261204-derived';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
-import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261213-free-range&geom=2';
+import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261213-wide-bends&geom=2';
 import {geometryProtocol,makeGeometrySlam} from './geometry-slam.mjs?v=20261213-geometry&geom=2';
-import {slamReceiverSettings} from './experiment-settings.mjs?v=20261213-free-range&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
-import { isGeometrySlam, slamVariantName, isFreeSlam, rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261213-free-range&geom=2';
-import { createUpperTrained } from './upper-trained/index.mjs?v=20261213-free-range&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {slamReceiverSettings} from './experiment-settings.mjs?v=20261213-wide-bends&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import { isGeometrySlam, slamVariantName, isFreeSlam, rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261213-wide-bends&geom=2';
+import { createUpperTrained } from './upper-trained/index.mjs?v=20261213-wide-bends&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261207-general-wall100';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4&accuracy=20261212';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -32,7 +32,7 @@ import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261205-v1-heading
 import { protocolForFleet, selectGuarded, wmpFrame } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
-import {calibrationFor,createMapCorrection,wall100Revision} from './map-calibration.mjs?v=20261213-free-range';
+import {calibrationFor,createMapCorrection,wall100Revision} from './map-calibration.mjs?v=20261213-wide-bends';
 
 const paperSettings = new Map([
   [3, {threshold:6, parameters:{K:8, ext:1.1}}],

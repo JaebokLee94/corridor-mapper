@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {simulatorSettings,experimentSettings} from '../../drf/experiment-settings.mjs';
 import {createSceneGeometry,generateSnapshot,normalizeInput,truePoses} from '../../drf/scenario.mjs';
 import {evaluateWall} from '../../drf/wall.mjs';
-import {matchesPhysicalSettings} from '../../drf/paper-preset.mjs';
+import {freeRouteRevision,matchesPhysicalSettings} from '../../drf/paper-preset.mjs';
 import {truthCacheKey} from '../../drf/truth-cache.mjs';
 import {receiverWire} from '../../drf/slam-measurements.mjs';
 
@@ -12,6 +12,16 @@ const free=(options={})=>simulatorSettings({scene:'layered',wallSide:'upper',rou
 
 test('free keeps the same accepted wall as archived random and a distinct physical key',()=>{
   const input=free(),legacy=free({route:'random'}),g=createSceneGeometry(input),old=createSceneGeometry(legacy);
+  const archived=free({routeRevision:'vehicle-paths-v3'}),walk=createSceneGeometry(archived);
+  assert.equal(input.freeRouteRevision,freeRouteRevision);
+  assert.equal(archived.freeRouteRevision,undefined);
+  assert.equal(matchesPhysicalSettings(input,walk),false);
+  assert.equal(matchesPhysicalSettings(archived,g),false);
+  assert.notEqual(truthCacheKey(input),truthCacheKey(archived));
+  assert.deepEqual(walk.spans,g.spans);
+  assert.notDeepEqual(truePoses(80,3,walk.wallModel),truePoses(80,3,g.wallModel));
+  assert.deepEqual(simulatorSettings(archived),archived);
+  assert.throws(()=>normalizeInput({...input,freeRouteRevision:'unknown'}),/revision/);
   assert.equal(input.trajectory,'slam-layered-free');
   assert.deepEqual(experimentSettings(input),input);
   assert.deepEqual(g.spans,old.spans);
@@ -33,9 +43,9 @@ test('free keeps the same accepted wall as archived random and a distinct physic
   }
 });
 
-test('independent starts, stops, restarts, reversals, overtaking and large lateral excursions',()=>{
+test('archived free links retain their random walk, stops and reversals',()=>{
   for(const speedProfile of ['native','variable']){
-    const {wallModel:m}=createSceneGeometry(free({speedProfile,seed:1}));
+    const {wallModel:m}=createSceneGeometry(free({speedProfile,seed:1,routeRevision:'vehicle-paths-v3'}));
     let prev=truePoses(1,20,m),reverse=false,restarted=false,pass=false,cross=false;
     const paused=new Set(),lo=prev.map(p=>p[1]),hi=lo.slice();
     for(let t=2;t<=100;t++){
@@ -57,6 +67,32 @@ test('independent starts, stops, restarts, reversals, overtaking and large later
   }
 });
 
+test('random drives progress right with a mix of small and wide turns and independent stops',()=>{
+  for(const speedProfile of ['native','variable']){
+    const spans=[];
+    let passes=0,stops=0;
+    for(const seed of [1,17,938,0xffffffff]){
+      const {wallModel}=createSceneGeometry(free({seed,speedProfile}));
+      const frames=Array.from({length:120},(_,t)=>truePoses(t+1,20,wallModel));
+      for(let i=0;i<20;i++){
+        const ys=frames.slice(0,100).map(p=>p[i][1]);
+        spans.push(Math.max(...ys)-Math.min(...ys));
+        assert(frames[0][i][0]<=10 && frames.at(-1)[i][0]>=90);
+        let paused=false;
+        for(let t=1;t<120;t++){
+          const [x,y]=frames[t][i],[a,b]=frames[t-1][i];
+          assert(x>=a && Math.hypot(x-a,y-b)<=5);
+          if(paused && x>a)stops++;
+          paused=x===a && y===b;
+          if(i && (x-frames[t][0][0])*(a-frames[t-1][0][0])<0)passes++;
+        }
+      }
+    }
+    assert(Math.min(...spans)<20 && Math.max(...spans)>40);
+    assert(passes>0 && stops>0);
+  }
+});
+
 test('swept vehicle separation and upper wall clearance hold between snapshots',()=>{
   for(const settings of [{seed:1},{seed:118,speedProfile:'variable'},{seed:9831,deltaD:1,sigmaDGeometry:2}]){
     const {wallModel:m,cameraBounds}=createSceneGeometry(free({...settings,vehicles:20,snapshots:120}));
@@ -71,7 +107,7 @@ test('swept vehicle separation and upper wall clearance hold between snapshots',
         assert.ok(min>=1.2-1e-10);
       }
       for(const u of [0,.25,.5,.75,1])for(const [x,y] of truePoses(t-1+u,20,m)){
-        assert.ok(x>=.6 && x<=99.4 && y>=-19.4 && y>=cameraBounds[2] && y<=cameraBounds[3]);
+        assert.ok(x>=.6 && x<=99.4 && Math.abs(y)<=30 && y>=cameraBounds[2] && y<=cameraBounds[3]);
         for(const dx of [-.6,0,.6])assert.ok(evaluateWall(m,x+dx,1).value-y>=1-1e-9);
       }
       last=next;

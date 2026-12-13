@@ -8,7 +8,7 @@ import { activeRightMethods, wallMatchingRevision, geometrySlamRevision, freeSla
 import { experimentSettings as normalizeInput } from '../drf/experiment-settings.mjs';
 import { viewGridLayout } from '../drf/display-field.mjs';
 import { createGrid } from '../drf/field.mjs';
-import { candidateDomain, fleetMotionRevision, closeFleetMotionRevision, previousCloseFleetRevision } from '../drf/paper-preset.mjs';
+import { candidateDomain, freeRouteRevision, fleetMotionRevision, closeFleetMotionRevision, previousCloseFleetRevision } from '../drf/paper-preset.mjs';
 import { layeredDomain } from '../drf/scenario.mjs';
 /** Loopback-only computation service. Workers own jobs independently of clients.
  * SSE carries small availability notices; lossless binary packets are spooled to
@@ -266,7 +266,7 @@ export async function createSimulationServer({ root = defaultRoot, cacheDirector
         && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document';
       if (request.headers['sec-fetch-site'] === 'cross-site' && !enteringViewer) throw fail(403, 'Cross-site requests are not allowed');
       if (path === '/api/health' && request.method === 'GET') return json(response, 200,
-        { schema: 'echomap-server/1', service: 'echomap-local', mapCalibration:wall100Revision, upperMapRevision, independentMethods:true, wallMatchingRevision, geometrySlamRevision, freeSlamRevision, fleetMotionRevision, fleetMotionRevisions:[fleetMotionRevision,previousCloseFleetRevision,closeFleetMotionRevision], routeRevision:upperRouteRevision, upperEstimatorRevision, nearDirectRevision, nearEchoRevision, independentPoseRevision, randomPoseReadoutRevision, randomWallReadoutRevision, randomWallReadoutRevisions:[randomWallReadoutRevision,randomFormationRevision,randomDirectionalRevision,randomDriftRevision,randomOmitRevision,randomSignalsRevision,randomJointCovRevision], driveFromEntrance:true, layeredWallLengthM:100, driveToWallEnd:true, slamEchoOnly:true, slamRangeOnly:true, slamInitialHeading:true, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperTrainedRevision, rightMethods:activeRightMethods, maxConcurrent: 1, sweepWorkers, retentionHours: completedTtlMs / 3600000 });
+        { schema: 'echomap-server/1', service: 'echomap-local', mapCalibration:wall100Revision, upperMapRevision, independentMethods:true, wallMatchingRevision, geometrySlamRevision, freeSlamRevision, fleetMotionRevision, fleetMotionRevisions:[fleetMotionRevision,previousCloseFleetRevision,closeFleetMotionRevision], routeRevision:upperRouteRevision, freeRouteRevision, upperEstimatorRevision, nearDirectRevision, nearEchoRevision, independentPoseRevision, randomPoseReadoutRevision, randomWallReadoutRevision, randomWallReadoutRevisions:[randomWallReadoutRevision,randomFormationRevision,randomDirectionalRevision,randomDriftRevision,randomOmitRevision,randomSignalsRevision,randomJointCovRevision], driveFromEntrance:true, layeredWallLengthM:100, driveToWallEnd:true, slamEchoOnly:true, slamRangeOnly:true, slamInitialHeading:true, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperTrainedRevision, rightMethods:activeRightMethods, maxConcurrent: 1, sweepWorkers, retentionHours: completedTtlMs / 3600000 });
       if (path === '/api/jobs') {
         if (request.method === 'GET') { await cleanup(); return json(response, 200, { jobs: [...jobs.values()].map(view).reverse() }); }
         if (request.method === 'POST') {

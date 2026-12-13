@@ -2,29 +2,29 @@ import {upperRouteRevision,upperEstimatorRevision} from './upper-route-revision.
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
 import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261204-echo-only-joint';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261213-free-range&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=reflectors1';
+import { simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261213-wide-bends&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=reflectors1';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
-import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261213-free-range';
+import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261213-wide-bends';
 import { wallXRange } from './wall-extent.mjs';
 import { renderMath } from './latex.mjs';
 import { setMathText } from './dom-math.mjs';
 import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261207-upper-forward';
 import { sweepCsv } from './sweep-export.mjs';
-import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261213-free-range';
+import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261213-wide-bends';
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
-import { rightMethods, supportsWallMatching, slamVariantName, geometrySlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261213-free-range&geom=2';
-import { echoProtocol } from './echo-comparison.mjs?v=20261213-free-range&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
+import { rightMethods, supportsWallMatching, slamVariantName, geometrySlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261213-wide-bends&geom=2';
+import { echoProtocol } from './echo-comparison.mjs?v=20261213-wide-bends&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261213-free-range&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261213-wide-bends&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
 import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261212-map-axis-inset';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261213-free-range&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
-import { createRunPreloader } from './run-preloader.mjs?v=20261213-free-range';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261213-wide-bends&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
+import { createRunPreloader } from './run-preloader.mjs?v=20261213-wide-bends';
 
 renderMath();
 const $ = id => document.getElementById(id), form = $('settings');
@@ -140,9 +140,9 @@ function fillSettings(input) {
     if (field) field.type === 'checkbox' ? field.checked = value : field.value = String(value);
     else state.unshownSettings[key]=value;
   }
-  // Historical runs keep their recorded geometry. Their controls select a route for the next run.
+  // Both archived random routes share the same label but retain their recorded geometry.
   if(input.wallSide==='upper' && !input.route)state.unshownSettings.route='random';
-  $('wallConfiguration').value = input.wallSide === 'upper' ? 'upper-'+state.unshownSettings.route : input.wallSide;
+  $('wallConfiguration').value = input.wallSide==='upper' ? (input.route==='straight'?'upper-straight':'upper-free') : input.wallSide;
   updateSpeedControl();
   updateSlamControl();
   $('wallGapNote').hidden = input.wallSide !== 'both';
@@ -165,6 +165,14 @@ function updateSpeedControl() {
   $('speedProfileField').hidden=!upper;
   form.elements.speedProfile.disabled=!upper;
 }
+function useSelectedRoute() {
+  const selected=$('wallConfiguration').value;
+  if(selected.startsWith('upper-'))state.unshownSettings.route=selected.slice(6);
+  else delete state.unshownSettings.route;
+  delete state.unshownSettings.routeRevision;
+  delete state.unshownSettings.freeRouteRevision;
+  updateSlamControl();
+}
 function sceneFormInput() {
   const values = Object.fromEntries(new FormData(form)); values.specular = form.elements.namedItem('specular').checked;
   // The single menu encodes two fields in the shared link and recorded experiment.
@@ -177,7 +185,7 @@ function settings() {
   return sceneFormInput();
 }
 function createLocalWorker(name) {
-  const revision = '20261213-free-range';
+  const revision = '20261213-wide-bends';
   return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
@@ -278,6 +286,7 @@ function serverSupportsMethod(input) {
   if(input?.fleetMotionRevision && state.server?.fleetMotionRevision!==input.fleetMotionRevision &&
       !state.server?.fleetMotionRevisions?.includes(input.fleetMotionRevision))return false;
   if(input?.routeRevision && state.server?.routeRevision!==input.routeRevision)return false;
+  if(input?.freeRouteRevision && state.server?.freeRouteRevision!==input.freeRouteRevision)return false;
   if(input?.wallLengthM && state.server?.layeredWallLengthM!==input.wallLengthM)return false;
   const method=input?.rightMethod;
   if(!method)return true;
@@ -382,7 +391,7 @@ function replaceSeed() {
   const draw = crypto.getRandomValues(new Uint32Array(1))[0];
   const seed = draw === Number(field.value) ? (draw + 1) >>> 0 : draw;
   field.value = String(seed);
-  return seed;
+  field.dispatchEvent(new Event('change'));
 }
 function randomizeWallGeometry(input) {
   const ruggedBands = { sigmaM:[9,12], deltaM:[4,10], sigmaDGeometry:[2.4,3], deltaD:[1,2] };
@@ -426,9 +435,10 @@ async function prepare({single = false, newMap = false} = {}) {
     finally { state.connecting = false; controls(); }
   }
   try {
-    const input = settings();
+    let input = settings();
     if (newMap) {
-      input.seed = replaceSeed();
+      replaceSeed();
+      input = settings();
       randomizeWallGeometry(input);
     }
     cancel(true); state.pendingInput=input; state.mode = 'running'; state.busy = true;
@@ -681,7 +691,7 @@ function updateHeatmapViewport() {
 }
 densityMap.onViewBoundsChange=contrastMap.onViewBoundsChange=updateHeatmapViewport;
 function sceneViewKey(input) {
-  return JSON.stringify([input.scene, input.wallSide, input.wallLengthM, input.driveToWallEnd, input.driveFromEntrance, input.fleetMotionRevision, input.routeRevision, input.route, input.speedProfile, input.trajectory, input.vehicles, input.seed, input.sigmaM, input.deltaM, input.sigmaDGeometry, input.deltaD]);
+  return JSON.stringify([input.scene, input.wallSide, input.wallLengthM, input.driveToWallEnd, input.driveFromEntrance, input.fleetMotionRevision, input.routeRevision, input.freeRouteRevision, input.route, input.speedProfile, input.trajectory, input.vehicles, input.seed, input.sigmaM, input.deltaM, input.sigmaDGeometry, input.deltaD]);
 }
 let previewKey='',preview=[],previewBounds,previewFleetBounds,previewDomain;
 function previewWalls() {
@@ -1063,12 +1073,11 @@ $('wallConfiguration').onchange = event => {
   const selected=event.target.value;
   form.elements.scene.value='layered';
   form.elements.wallSide.value=selected.startsWith('upper')?'upper':selected;
-  if(selected.startsWith('upper-'))state.unshownSettings.route=selected.slice(6);
-  else delete state.unshownSettings.route;
+  useSelectedRoute();
   updateSpeedControl();
-  updateSlamControl();
   $('wallGapNote').hidden = selected !== 'both';
 };
+form.elements.seed.addEventListener('change',useSelectedRoute);
 for(const event of ['input','change'])form.elements.vehicles.addEventListener(event,updateSlamControl);
 $('rightMethod').addEventListener('change', () => {
   const rerun=state.frames.length>0;

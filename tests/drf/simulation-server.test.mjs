@@ -70,6 +70,7 @@ test('local service rejects foreign origins, DNS rebinding, non-JSON and private
   const { base } = await ready(t);
   const health=await (await fetch(base + '/api/health')).json();
   assert.equal(health.schema, 'echomap-server/1');
+  assert.equal(health.freeRouteRevision, 'wide-bends-v1');
   assert.equal(health.freeSlamRevision, 'free-range-20261213');
   assert.equal(health.geometrySlamRevision, 'geometry-range-20261213');
   assert.equal(health.slamEchoOnly, true);
@@ -148,6 +149,7 @@ test('both trained SLAM variants survive server normalization, worker setup and 
     const messages=await readMessages(base,job,state.seq);
     const {scenario,protocol}=messages.find(m=>m.type==='prepared');
     assert.equal(scenario.input.trajectory,'slam-layered-'+route);
+    assert.equal(scenario.input.freeRouteRevision,request.freeRouteRevision);
     assert.equal(scenario.input.speedProfile,'variable');
     assert.equal(scenario.input.slamVariant,slamVariant);
     assert(protocol.guarded.training && protocol.guarded.training!=='None');

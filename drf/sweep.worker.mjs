@@ -1,5 +1,5 @@
-import { preparePublicScenario } from './public-measure.mjs?v=20261213-free-range';
-import { runExperiment } from './sweep.mjs?v=20261213-free-range&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
+import { preparePublicScenario } from './public-measure.mjs?v=20261213-wide-bends';
+import { runExperiment } from './sweep.mjs?v=20261213-wide-bends&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'run') return;
   try {

@@ -1,6 +1,6 @@
 import {UPPER_VARIED_ROUTE} from './upper-varied-route.mjs';
-import {UPPER_FORWARD_ROUTE} from './upper-forward-route.mjs?v=20261213-free-range';
-import {nativeInitialV1Heading,truePoses} from './scenario.mjs?v=20261213-free-range';
+import {UPPER_FORWARD_ROUTE} from './upper-forward-route.mjs?v=20261213-wide-bends';
+import {nativeInitialV1Heading,truePoses} from './scenario.mjs?v=20261213-wide-bends';
 
 // Called only while assembling a freshly requested native DGX run. A legacy
 // server can omit the heading measurement. Its declared route and observed V1

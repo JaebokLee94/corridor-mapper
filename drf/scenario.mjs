@@ -10,14 +10,14 @@ import { specularPoints } from './specular.mjs?v=20261002-model8';
 import { diffuseProfile, sampleDiffuse } from './diffuse.mjs?v=20261002-model8';
 import { createRng } from './rng.mjs';
 import { createUpperVariedRoute, UPPER_VARIED_ROUTE } from './upper-varied-route.mjs';
-import {freePoses} from './free-route.mjs?v=20261213-free-range';
-import {layeredForwardPose} from './layered-forward-route.mjs?v=20261213-free-range';
+import {freePoses} from './free-route.mjs?v=20261213-wide-bends';
+import {layeredForwardPose} from './layered-forward-route.mjs?v=20261213-wide-bends';
 import {createGeneralForwardRoute, GENERAL_FORWARD_ROUTE} from './general-forward-route.mjs';
-import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261213-free-range';
+import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261213-wide-bends';
 import { makeWire } from './wire.mjs';
 import { measureSlamWire } from './slam-measurements.mjs?v=20261205-v1-heading';
 
-import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress, fleetMotionRevision, closeFleetMotionRevision, usesCloseFleet } from './paper-preset.mjs?v=20261213-free-range';
+import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress, freeRouteRevision, fleetMotionRevision, closeFleetMotionRevision, usesCloseFleet } from './paper-preset.mjs?v=20261213-wide-bends';
 
 export const DEFAULT_INPUT = Object.freeze({
   scene: 'layered', wallSide: 'both', vehicles: 10, snapshots: 120, sigmaP: 0, sigmaD: 0.4,
@@ -65,6 +65,10 @@ export function normalizeInput(raw = {}) {
       throw new Error('These routes are available for the layered upper wall');
     p.route = raw.route;
     if(p.route==='free'){
+      if(raw.freeRouteRevision!=null){
+        if(raw.freeRouteRevision!==freeRouteRevision)throw new RangeError('Unknown free route revision');
+        p.freeRouteRevision=freeRouteRevision;
+      }
       p.wallLengthM=100;
       p.fleetMotionRevision=closeFleetMotionRevision;
       p.routeRevision=upperRouteRevision;
@@ -208,6 +212,7 @@ export function createSceneGeometry(input) {
     if(input.fleetMotionRevision)wallModel.fleetMotionRevision=input.fleetMotionRevision;
     if(input.routeRevision || input.fleetMotionRevision){
       if(input.routeRevision)wallModel.routeRevision=input.routeRevision;
+      if(input.freeRouteRevision)wallModel.freeRouteRevision=input.freeRouteRevision;
       if(input.route==='random' || input.route==='free' || independentFleet && straight)wallModel.route=input.route;
       if(independentFleet && input.speedProfile==='variable')wallModel.speedProfile='variable';
       minVehicleClearance=Infinity;

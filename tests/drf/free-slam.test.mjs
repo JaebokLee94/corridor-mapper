@@ -70,7 +70,7 @@ test('motion uses the archived random model on the same free-drive measurements'
     assert.equal(init.layeredSlamMode,'random');
     assert(init.randomWallReadoutRevision);
     assert.deepEqual(init,{...await initPacket(archived),slamVariant:'motion'});
-    for(const key of ['seed','route','trajectory','domain','wallModel','poses','truth'])assert(!Object.hasOwn(init,key));
+    for(const key of ['seed','route','freeRouteRevision','trajectory','domain','wallModel','poses','truth'])assert(!Object.hasOwn(init,key));
     const packets=[geometry,input].map(settings=>{
       const {spans,wallModel}=createSceneGeometry(settings);
       return [1,39,96].map(t=>receiverWire(generateSnapshot(settings,spans,t,wallModel).wire,rightMethod,settings));

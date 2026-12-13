@@ -1,4 +1,4 @@
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261213-free-range';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261213-wide-bends';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'generate') return;
   try {

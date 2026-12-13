@@ -1,12 +1,12 @@
 import {upperMapRevision} from './upper-map-revision.mjs?v=20261208-upper-map-speed';
-import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-free-range&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-wide-bends&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
-import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision} from './paper-preset.mjs?v=20261213-free-range';
-import {wall100Revision} from './map-calibration.mjs?v=20261213-free-range';
+import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261213-wide-bends';
+import {wall100Revision} from './map-calibration.mjs?v=20261213-wide-bends';
 import {isSpatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261213-free-range';
+import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261213-wide-bends';
 
-import { supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261213-free-range&geom=2';
+import { supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261213-wide-bends&geom=2';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
 // Links to the removed upper-wall corridor route open the random route with the same seed.
@@ -27,6 +27,9 @@ export function simulatorSettings(raw={}) {
   // Shared links to the retired reference open the independent upper-wall route.
   // Recorded research replays still use their original experimentSettings.
   if(raw.scene==='paper-upper')raw={...PAPER_SETTINGS,...raw,scene:'layered',wallSide:'upper',route:'random',trajectory:undefined};
+  // Previously saved free drives have a route revision but no separate path version.
+  if(raw.route==='free' && !raw.routeRevision && raw.freeRouteRevision==null)
+    raw={...raw,freeRouteRevision};
   const layered=(raw.scene??'layered')==='layered';
   const independent=layered && raw.wallSide==='upper' && raw.route!=='straight';
   const fleetRevision=raw.wallSide==='upper'?closeFleetMotionRevision:fleetMotionRevision;

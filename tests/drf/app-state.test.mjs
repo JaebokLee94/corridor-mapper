@@ -1,5 +1,5 @@
 import {nearEchoRevision} from '../../drf/near-echo-revision.mjs';
-import {closeFleetMotionRevision} from '../../drf/paper-preset.mjs';
+import {closeFleetMotionRevision,freeRouteRevision} from '../../drf/paper-preset.mjs';
 import {nearDirectRevision} from '../../drf/near-direct-revision.mjs';
 import {upperEstimatorRevision,upperRouteRevision} from '../../drf/upper-route-revision.mjs';
 import { slamMapFrame, slamMapBounds } from '../../drf/slam-map.mjs';
@@ -53,7 +53,10 @@ test('shared URLs preserve the exact seed and snapshot count across reloads; onl
     assert.equal(calls,hash ? 0 : 1);
     assert.equal(value.seed,hash.includes('invalid') ? DEFAULT_INPUT.seed : hash ? initial.seed : 1234567);
     assert.equal(value.snapshots,hash && !hash.includes('invalid') ? 80 : PAPER_SETTINGS.snapshots);
-    if(!hash)assert.equal(value.route,'free');
+    if(!hash){
+      assert.equal(value.route,'free');
+      assert.equal(value.freeRouteRevision,freeRouteRevision);
+    }
     assert.equal(value.vehicles,hash && !hash.includes('invalid') ? 7 : hostname==='jaeboklee94.github.io' ? 10 : 3);
     assert.equal(notices.length,hash.includes('invalid') ? 1 : 0);
     vm.runInNewContext(section('const pageDefaults =','(globalThis.__drfOffline ?'),{...context,location});
@@ -114,6 +117,12 @@ test('new SLAM runs require the matching solver revision and the selected sensor
   state.server.freeSlamRevision=freeSlamRevision;
   assert.equal(context.supportsServerRun(straight),true);
   assert.equal(context.supportsServerRun(free),true);
+  const latest={...free,freeRouteRevision};
+  assert.equal(context.supportsServerRun(latest),false);
+  state.server.freeRouteRevision='outdated';
+  assert.equal(context.supportsServerRun(latest),false);
+  state.server.freeRouteRevision=freeRouteRevision;
+  assert.equal(context.supportsServerRun(latest),true);
   for (const slamVariant of ['geometry','motion']) {
     const trained={...free,slamVariant};
     state.server.geometrySlamRevision='stale';
@@ -194,13 +203,16 @@ test('switching wall configurations preserves the current measurement and estima
     delete retired.route;
     window.fillSettings(retired);
     const selector=$('wallConfiguration');
-    assert.equal(selector.value,'upper-random');
+    assert.equal(selector.value,'upper-free');
     assert.deepEqual({...window.settings()},input);
-    for(const [value,scene,wallSide] of [['upper-straight','layered','upper'],['upper-random','layered','upper'],['both','layered','both'],['lower','layered','lower']]){
+    for(const [value,scene,wallSide] of [['upper-straight','layered','upper'],['upper-free','layered','upper'],['both','layered','both'],['lower','layered','lower']]){
       selector.value=value;
       selector.dispatchEvent(new window.Event('change',{bubbles:true}));
-      const expected={...input,scene,wallSide,fleetMotionRevision:wallSide==='upper'?closeFleetMotionRevision:'spaced-curves-v1',...(value==='upper-straight'?{route:'straight'}:value==='upper-random'?{route:'random'}:{})};
-      if(value!=='upper-random')delete expected.routeRevision;
+      const expected={...input,scene,wallSide,fleetMotionRevision:wallSide==='upper'?closeFleetMotionRevision:'spaced-curves-v1',...(value==='upper-straight'?{route:'straight'}:{})};
+      if(value==='upper-free'){
+        expected.route='free';expected.freeRouteRevision=freeRouteRevision;
+        delete expected.driveFromEntrance;delete expected.driveToWallEnd;
+      }else delete expected.routeRevision;
       if(wallSide!=='upper')delete expected.route;
       assert.deepEqual(JSON.parse(decodeURIComponent(window.location.hash.slice(4))),expected);
       window.fillSettings(normalizeInput(expected));
@@ -215,7 +227,7 @@ test('switching wall configurations preserves the current measurement and estima
     method.dispatchEvent(new window.Event('change'));
     assert.equal(selector.value,'upper-straight');
     assert.equal(selector.selectedOptions[0].textContent,'Upper wall · straight route');
-    assert.equal([...selector.options].filter(o=>!o.hidden && !o.disabled).length,5);
+    assert.equal([...selector.options].filter(o=>!o.hidden && !o.disabled).length,4);
     const slam={...input,rightMethod:'spline-slam',trajectory:'slam-layered-straight',route:'straight',slamVariant:'geometry',slamModel:geometrySlamRevision};
     delete slam.routeRevision;
     assert.deepEqual({...window.settings()},slam);
@@ -228,6 +240,56 @@ test('switching wall configurations preserves the current measurement and estima
     assert.equal(selector.value,'upper-straight');
     const {routeRevision,...regular}=input;
     assert.deepEqual({...window.settings()},{...regular,route:'straight'});
+  }finally{window.close();}
+});
+
+test('archived random links keep their paths until a route, seed or new map is chosen',async()=>{
+  const {JSDOM}=await import('jsdom');
+  const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),{url:'http://localhost/drf.html',runScripts:'outside-only'});
+  try{
+    const $=id=>window.document.getElementById(id),form=$('settings'),starts=[];
+    Object.assign(window,{$,form,state:{frames:[],workers:[]},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,
+      echoProtocol,canonicalRightMethod,supportsWallMatching,isSplineSlam,renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){},
+      controls(){},currentHeatmapBounds:()=>null,createWorker:()=>({postMessage:msg=>starts.push(msg.input)}),fail:err=>{throw err;}});
+    window.eval(section('function fillSettings(','function createLocalWorker(')+section('function replaceSeed()', 'function fail(')
+      +section('function sceneViewKey(','let previewKey')+section("$('wallConfiguration').onchange", "form.addEventListener('change', () => warmSelectedInput")
+      +section("$('newSeed').onclick","$('shareButton').onclick"));
+    const change=field=>field.dispatchEvent(new window.Event('change',{bubbles:true}));
+    const start=section('const pageDefaults =','(globalThis.__drfOffline ?');
+    for(const route of ['free','random']){
+      const archived=normalizeInput({...PAPER_SETTINGS,scene:'layered',route,routeRevision:upperRouteRevision,vehicles:3,seed:135,
+        rightMethod:'spline-slam',slamVariant:'motion',splineInitializer:spatialInitializer});
+      const restore=()=>{
+        window.location.hash='v1='+encodeURIComponent(JSON.stringify(archived));
+        window.eval(start);
+        assert.equal($('wallConfiguration').value,'upper-free');
+        assert.deepEqual({...window.settings()},archived);
+        assert.equal(window.settings().freeRouteRevision,undefined);
+      };
+      const checkCurrent=input=>{
+        assert.equal(input.route,'free');
+        assert.equal(input.freeRouteRevision,freeRouteRevision);
+        assert.equal(input.slamVariant,'motion');
+        assert.deepEqual(JSON.parse(decodeURIComponent(window.location.hash.slice(4))),{...input});
+        assert.equal($('wallMatchingMethod').disabled,false);
+      };
+      restore();
+      change($('wallConfiguration'));
+      checkCurrent(window.settings());
+      assert.notEqual(window.sceneViewKey(archived),window.sceneViewKey(window.settings()));
+      restore();
+      form.elements.seed.value='10';change(form.elements.seed);
+      checkCurrent(window.settings());
+      restore();
+      $('newSeed').click();
+      checkCurrent(window.settings());
+      assert.notEqual(window.settings().seed,archived.seed);
+      restore();
+      window.state.mode='idle';
+      await window.prepare({newMap:true});
+      checkCurrent(starts.at(-1));
+      assert.notEqual(starts.at(-1).seed,archived.seed);
+    }
   }finally{window.close();}
 });
 
@@ -363,7 +425,7 @@ test('wall matching is offered only for three vehicles on a free drive and keeps
     assert.deepEqual({...window.settings()},{...input});
     const options=[...$('deviceBenchmarkMethods').options].filter(o=>isSplineSlam(o.value));
     assert.deepEqual(options.map(o=>o.text),[slamVariantName('spline-slam','matching'),slamVariantName('spline-slam-range')]);
-    fire($('wallConfiguration'),'upper-random');
+    fire($('wallConfiguration'),'upper-straight');
     assert.equal($('rightMethod').value,'spline-slam');
     assert.equal(window.settings().slamVariant,'geometry');
     assert($('wallMatchingMethod').disabled);
@@ -394,7 +456,7 @@ test('switching comparison methods preserves the random route without route comm
       const settings=window.settings(),curved=isSplineSlam(id);
       assert.equal(settings.trajectory,curved?'slam-layered-random':undefined);
       assert.equal(settings.seed,15);
-      assert.equal($('wallConfiguration').selectedOptions[0].textContent,'Upper wall · random (legacy)');
+      assert.equal($('wallConfiguration').selectedOptions[0].textContent,'Upper wall · random');
       assert.equal($('slamRouteNote'),null);
       assert.equal($('regularRouteHelp'),null);
       assert.equal($('slamRouteHelp'),null);
