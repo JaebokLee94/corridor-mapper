@@ -99,6 +99,19 @@ test('benchmark shares physical measurements but passes each SLAM worker only it
   }
 });
 
+test('matching stays on eligible No Direct trials when the common measurement source is Direct',async()=>{
+  const cases=benchmarkCases({...base,scene:'layered',wallSide:'upper',route:'free',rightMethod:'spline-slam',slamVariant:'matching'},'matrix');
+  const methods=['spline-slam-range','spline-slam'], f=fixture();
+  const record=await startDeviceBenchmark({cases,methods,repeats:1,warmup:false,
+    prepare:async()=>({...scene,truth:[{p:[[0,0],[1,2],[3,4]]}],wire:scene.wire.map((w,k)=>({...w,slamDirectRanges:[],...(k?{}:{slamAnchorStart:[0,0]})}))}),
+    makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
+  assert.equal(record.status,'complete');
+  assert.deepEqual(f.calls.map(c=>c.input.slamVariant),['geometry','matching','geometry','geometry','geometry','matching','geometry','geometry']);
+  for(const row of benchmarkDisplayRows(record)){
+    assert.equal(row.slamVariant,row.method==='spline-slam'&&row.caseId.endsWith('-3')?'matching':'geometry');
+  }
+});
+
 test('archived benchmark inputs preserve their recorded initial course while new cases omit it',async()=>{
   const {generateScenario}=await import('../../drf/scenario.mjs');
   const publicCases=benchmarkCases({...base,rightMethod:'wmp',trajectory:'slam-curved',slamInitialHeading:true});

@@ -32,10 +32,15 @@ export function isSplineSlam(id) {
 }
 
 export const geometrySlamRevision='geometry-range-20261213';
+export const wallMatchingRevision='wall-matching-20261213';
+export const supportsWallMatching=input=>input.rightMethod==='spline-slam' && Number(input.vehicles)===3 &&
+  input.wallSide==='upper' && input.route==='free';
+export const usesWallMatching=input=>input.slamVariant==='matching' ||
+  (input.slamVariant==null && input.slamModel===wallMatchingRevision);
 export const isGeometrySlam=input=>isSplineSlam(input.rightMethod) &&
-  (input.slamVariant==='geometry' || (input.slamVariant==null && input.slamModel===geometrySlamRevision));
+  (usesWallMatching(input) || input.slamVariant==='geometry' || (input.slamVariant==null && input.slamModel===geometrySlamRevision));
 export const slamVariantName=(id,variant='geometry')=>
-  `EchoSpline-SLAM (${id==='spline-slam-range'?'Direct':'No Direct'} · ${variant==='motion'?'Motion prior':'Geometry only'})`;
+  `EchoSpline-SLAM (${id==='spline-slam-range'?'Direct':'No Direct'} · ${variant==='motion'?'Motion prior':variant==='matching'?'Wall matching':'Geometry only'})`;
 
 // Only a recorded revision selects the retired physical receiver.
 export const freeSlamRevision='free-range-20261213';

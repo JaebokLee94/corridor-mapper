@@ -1,6 +1,7 @@
 import layers from './geometry-weights.mjs?v=20261213-geometry';
-import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261213-free-range&geom=1';
-import {geometrySlamRevision,slamVariantName} from './right-methods.mjs?v=20261213-free-range&geom=1';
+import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261213-free-range&geom=2';
+import {wallMatcher} from './wall-matching.mjs?v=20261213-match';
+import {usesWallMatching,wallMatchingRevision,geometrySlamRevision,slamVariantName} from './right-methods.mjs?v=20261213-free-range&geom=2';
 
 function linear(x,index){
   const [w,b]=layers[index];
@@ -90,11 +91,21 @@ function clearanceProposal(side){
 }
 
 export function geometryProtocol(input){
-  const base=freeProtocol(input);
-  return {...base,name:slamVariantName(base.id),revision:geometrySlamRevision,slamVariant:'geometry',
+  const base=freeProtocol(input),match=usesWallMatching(input),slamVariant=match?'matching':'geometry';
+  return {...base,name:slamVariantName(base.id,slamVariant),revision:match?wallMatchingRevision:geometrySlamRevision,slamVariant,
     training:'A shared range graph was trained on 29,952 static sensor layouts across 2,496 single walls on H200. No trajectories were used.',
     description:'Static wall distances guide physical range registration. Common motion along a flat wall can remain unobservable.',
     parameters:{...base.parameters,poseUpdate:'Wall clearance changes and their uncertainty set the starting point and regularization centre for range registration',
-      distanceModel:'single-snapshot range graph',learnedMotion:false}};
+      distanceModel:'single-snapshot range graph',learnedMotion:false,
+      ...(match?{commonMotion:'Pair reflections registered against the last four scans using two robust rigid-transform steps',
+        wallReadout:'Accumulated supported ellipse envelopes with physical EchoSpline fallback'}:{})},
+    ...(match?{mapUpdateStride:1,description:'Wall tangent matching estimates a common shift and rotation from measured reflections.'}:{})};
 }
-export const makeGeometrySlam=input=>makeFreeSlam(input,clearanceProposal(input.wallSide??'upper'));
+export function makeGeometrySlam(input){
+  const solver=makeFreeSlam(input,clearanceProposal(input.wallSide??'upper'));
+  if(usesWallMatching(input)){
+    if(input.rightMethod!=='spline-slam'||input.vehicles!==3||input.wallSide!=='upper')throw new RangeError('Unsupported wall matching receiver');
+    solver.wallMatcher=wallMatcher(input.sigmaD);
+  }
+  return solver;
+}

@@ -60,3 +60,26 @@ test('a sparse first packet can initialize a wall later without another pose sur
   assert(next.mapUpdated&&next.curves.length);
   assert.deepEqual(next.knownStartsWorld,starts);
 });
+
+import {wallMatcher} from '../../drf/wall-matching.mjs';
+
+test('causal wall matching recovers the observable normal shift and preserves the shape',()=>{
+  const truth=[[0,4],[7,6],[14,2]],wallY=22;
+  const links=readEchoLinks(scene(wallY,truth).configs,3);
+  const reg=wallMatcher(.4);
+  assert.deepEqual(reg.register(truth,links),truth);
+  const dy=1.5,shifted=truth.map(([x,y])=>[x,y+dy]);
+  const fitted=reg.register(shifted,links);
+  const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  for(let i=0;i<3;i++){
+    assert(Math.abs(fitted[i][1]-truth[i][1])<dy/2);
+    for(let j=0;j<i;j++)assert(Math.abs(d(fitted[i],fitted[j])-d(truth[i],truth[j]))<1e-10);
+  }
+  // A global translation along a flat reflector produces exactly the same links.
+  const along=truth.map(([x,y])=>[x+5,y]);
+  assert.deepEqual(readEchoLinks(scene(wallY,along).configs,3),links);
+  const frozen=reg.curves();
+  for(let i=0;i<4;i++)assert.deepEqual(reg.register(shifted,[]),shifted);
+  assert.deepEqual(reg.curves(),frozen);
+  assert.deepEqual(reg.register(shifted,links),shifted);
+});

@@ -140,3 +140,23 @@ test('a flat reflector leaves arbitrary common tangential motion unobservable',(
   }
   for(const offset of [0,3,6,6,4,1,-2])assert.deepEqual(ranges(offset),ranges(0));
 });
+
+test('wall matching has a dedicated range-only worker and no trajectory inputs',async()=>{
+  const raw={wallSide:'upper',route:'free',rightMethod:'spline-slam',vehicles:3,snapshots:100,slamVariant:'matching'};
+  const cfg=simulatorPageSettings(raw);
+  assert.equal(experimentSettings(cfg).slamVariant,'matching');
+  assert.equal(echoProtocol(cfg).guarded.name,'EchoSpline-SLAM (No Direct · Wall matching)');
+  const packet=await initPacket(cfg);
+  assert.deepEqual(Object.keys(packet).sort(),['type','side','vehicles','rightMethod','snapshots','sigmaR','slamModel','wallSide'].sort());
+  assert.equal(packet.slamModel,echoProtocol(cfg).guarded.revision);
+  const m=new EchoComparison({...packet,sigmaD:packet.sigmaR},undefined,'guarded');
+  await m.loadModel();
+  assert(m.slam.wallMatcher && !m.upperTrained);
+  assert.deepEqual(m.protocol.guarded,echoProtocol(cfg).guarded);
+  m.close();
+  for(const override of [{route:'random'},{vehicles:10},{rightMethod:'spline-slam-range'}]){
+    const other=simulatorPageSettings({...raw,...override});
+    assert.equal(other.slamVariant,'geometry');
+    assert.equal(other.slamModel,geometrySlamRevision);
+  }
+});

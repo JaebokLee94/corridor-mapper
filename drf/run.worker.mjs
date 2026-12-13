@@ -1,6 +1,6 @@
-import { workerDisplayField, workerMethod } from './method-client.mjs?v=20261208-upper-map-speed&pose=echo-gru1&wall=static-geometry1';
+import { workerDisplayField, workerMethod } from './method-client.mjs?v=20261208-upper-map-speed&pose=echo-gru1&wall=reflectors1';
 import { preparePublicScenario } from './public-measure.mjs?v=20261213-free-range';
-import { createRunEngine } from './run-engine.mjs?v=20261213-free-range&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=static-geometry1';
+import { createRunEngine } from './run-engine.mjs?v=20261213-free-range&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1';
 import { warmTruthCache } from './prepare-scenario.mjs?v=20261213-free-range';
 import { normalizeInput } from './scenario.mjs?v=20261213-free-range';
 import { truthCacheKey } from './truth-cache.mjs?v=20261213-free-range';
@@ -19,7 +19,7 @@ const engine = createRunEngine({ prepare:preparePublicScenario,
   },
   createMethod(side,input,domain){
     const worker=globalThis.__echoMethodUrl?new Worker(globalThis.__echoMethodUrl):
-      new Worker(new URL('./compare.worker.mjs?v=20261213-free-range&accuracy=dec8-fit-v2&pose=echo-gru1&wall=static-geometry1',import.meta.url),{type:'module'});
+      new Worker(new URL('./compare.worker.mjs?v=20261213-free-range&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1',import.meta.url),{type:'module'});
     return workerMethod(worker,side,input,domain);
   },
   emit(message) {

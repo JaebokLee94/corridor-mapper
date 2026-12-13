@@ -319,6 +319,7 @@ export class EchoOnlySlam{
         throw new RangeError('Invalid range-constrained poses');
       this.poses=copy(constrained);
     }
+    if(this.wallMatcher)this.poses=this.wallMatcher.register(this.poses,links);
     // A sparse startup packet may have fewer than three usable pairs. Retry
     // only on the current estimated formation, without reusing the survey.
     if(geometry&&t>1&&!this.walls.length)initialized=this.initializeReflectors(this.poses,links);
@@ -337,9 +338,12 @@ export class EchoOnlySlam{
         this.walls=curveReflectors(this.curves,this.poses,this.spacing);
       }
     }
+    // The physical spline remains an independent registration input. The
+    // accumulated ellipse envelope is the reported map when supported.
+    const matched=this.wallMatcher?.curves();
     this.t=t;
     return {estimatedPoses:copy(this.poses),knownStartsWorld:copy(this.starts),anchorWorld:this.starts[0].slice(),
-      curves:this.curves,candidates:[],mapUpdated:initialized||update,ambiguous:this.mapAmbiguous,
+      curves:matched?.length?matched:this.curves,candidates:[],mapUpdated:!!matched?.length||initialized||update,ambiguous:this.mapAmbiguous,
       poseEvidence:{matchedEchoes:registration.count,conditionalRank:registration.rank,poseDimensions:2*this.n,
         ...(geometry?{clearanceUpdates:geometry.count}:{}),
         observedVehicles:observed.size,priorOnly:t>1&&!registration.count&&!geometry?.count}};

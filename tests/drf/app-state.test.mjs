@@ -21,7 +21,7 @@ import { percentile } from '../../drf/statistics.mjs';
 import { aggregateRuns } from '../../drf/sweep.mjs';
 
 import { setMethodLabel } from '../../drf/method-label.mjs';
-import { generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, upperTrainedRevision, usesUpperTrainedSlam, slamAlgorithmRevision, rightMethods,slamVariantName,geometrySlamRevision,freeSlamRevision,isFreeSlam,recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam } from '../../drf/right-methods.mjs';
+import { generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, upperTrainedRevision, usesUpperTrainedSlam, slamAlgorithmRevision, rightMethods,slamVariantName,geometrySlamRevision,freeSlamRevision,isFreeSlam,recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, supportsWallMatching, isSplineSlam } from '../../drf/right-methods.mjs';
 
 const source=readFileSync(process.env.DRF_APP_SOURCE || new URL('../../drf/app.mjs',import.meta.url),'utf8');
 const section=(start,end)=>{
@@ -185,7 +185,7 @@ test('switching wall configurations preserves the current measurement and estima
   try{
     const $=id=>window.document.getElementById(id),form=$('settings');
     Object.assign(window,{$,form,state:{frames:[]},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,
-      echoProtocol,canonicalRightMethod,isSplineSlam,usesUpperTrainedSlam,renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){}});
+      echoProtocol,canonicalRightMethod,supportsWallMatching,isSplineSlam,usesUpperTrainedSlam,renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){}});
     window.eval(section('function fillSettings(','function createLocalWorker('));
     window.eval(section("$('wallConfiguration').onchange", "form.addEventListener('change', () => warmSelectedInput"));
     const input=normalizeInput({...DEFAULT_INPUT,wallSide:'upper',seed:234067508,snapshots:113,
@@ -237,7 +237,7 @@ test('both SLAM modes keep free motion on startup, method changes and link repla
   try{
     const $=id=>window.document.getElementById(id),form=$('settings');
     Object.assign(window,{$,form,state:{frames:[]},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,
-      echoProtocol,canonicalRightMethod,isSplineSlam,usesUpperTrainedSlam,renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){}});
+      echoProtocol,canonicalRightMethod,supportsWallMatching,isSplineSlam,usesUpperTrainedSlam,renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){}});
     window.eval(section('function fillSettings(','function createLocalWorker('));
     window.eval(section("$('wallConfiguration').onchange", "form.addEventListener('change', () => warmSelectedInput"));
     const start=section('const pageDefaults =','(globalThis.__drfOffline ?');
@@ -302,7 +302,7 @@ test('SLAM model changes rerun completed measurements with the same seed and upd
   try{
     const $=id=>window.document.getElementById(id),form=$('settings'),runs=[];
     Object.assign(window,{$,form,state:{frames:[{t:1}]},PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,
-      canonicalRightMethod,isSplineSlam,activeRightMethods,rightMethods,slamVariantName,
+      canonicalRightMethod,supportsWallMatching,isSplineSlam,activeRightMethods,rightMethods,slamVariantName,
       renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){},prepare:()=>runs.push(window.settings())});
     window.eval(section('function fillSettings(','function createLocalWorker('));
     window.eval(section("$('wallConfiguration').onchange", "form.addEventListener('change', () => warmSelectedInput"));
@@ -310,16 +310,76 @@ test('SLAM model changes rerun completed measurements with the same seed and upd
     window.fillSettings(normalizeInput({...PAPER_SETTINGS,rightMethod:'spline-slam',seed:735,scene:'layered',wallSide:'upper',route:'free'}));
     const fire=(id,value)=>{$(id).value=value;$(id).dispatchEvent(new window.Event('change',{bubbles:true}));};
     fire('slamVariant','motion');
-    fire('rightMethod','spline-slam-range');
+    assert.equal($('rightMethod').value,'spline-slam:motion');
+    fire('rightMethod','spline-slam-range:motion');
     const options=[...$('deviceBenchmarkMethods').options].filter(o=>isSplineSlam(o.value));
     assert.deepEqual(options.map(o=>o.text),['EchoSpline-SLAM (No Direct · Motion prior)','EchoSpline-SLAM (Direct · Motion prior)']);
     assert.equal($('slamVariant').value,'motion');
     fire('rightMethod','wmp');
     assert.equal($('slamVariantField').hidden,true);
     assert.deepEqual(options.map(o=>o.text),options.map(o=>slamVariantName(o.value)));
+    for(const id of ['spline-slam','spline-slam-range']){
+      fire('rightMethod',id+':motion');
+      const input=window.settings();
+      assert.equal(input.rightMethod,id);
+      assert.equal(input.slamVariant,'motion');
+      assert.equal($('slamVariantField').hidden,false);
+      assert.equal($('slamVariant').value,'motion');
+      assert.equal($('rightMethod').selectedOptions[0].text,slamVariantName(id,'motion'));
+      assert.deepEqual(JSON.parse(decodeURIComponent(window.location.hash.slice(4))),JSON.parse(JSON.stringify(input)));
+      window.fillSettings(input);
+      assert.equal($('rightMethod').value,id+':motion');
+      fire('rightMethod',id);
+      assert.equal($('slamVariant').value,'geometry');
+    }
     assert.deepEqual(runs.map(r=>[r.rightMethod,r.slamVariant,r.seed,r.route]),[
-      ['spline-slam','motion',735,'free'],['spline-slam-range','motion',735,'free'],[undefined,undefined,735,'free']
+      ['spline-slam','motion',735,'free'],['spline-slam-range','motion',735,'free'],[undefined,undefined,735,'free'],
+      ['spline-slam','motion',735,'free'],['spline-slam','geometry',735,'free'],
+      ['spline-slam-range','motion',735,'free'],['spline-slam-range','geometry',735,'free']
     ]);
+  }finally{window.close();}
+});
+
+test('wall matching is offered only for three vehicles on a free drive and keeps the selected scene',async()=>{
+  const {JSDOM}=await import('jsdom');
+  const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),{url:'http://localhost/drf.html',runScripts:'outside-only'});
+  try{
+    const $=id=>window.document.getElementById(id),form=$('settings');
+    Object.assign(window,{$,form,state:{frames:[]},PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,
+      canonicalRightMethod,supportsWallMatching,isSplineSlam,activeRightMethods,rightMethods,slamVariantName,
+      renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){}});
+    window.eval(section('function fillSettings(','function createLocalWorker('));
+    window.eval(section("$('wallConfiguration').onchange", "form.addEventListener('change', () => warmSelectedInput"));
+    window.eval(section("for (const id of activeRightMethods) $('deviceBenchmarkMethods')","function renderDeviceBenchmark("));
+    const fire=(target,value,event='change')=>{target.value=value;target.dispatchEvent(new window.Event(event,{bubbles:true}));};
+    window.fillSettings(normalizeInput({...PAPER_SETTINGS,rightMethod:'wmp',seed:735,scene:'layered',wallSide:'upper',route:'free',vehicles:10}));
+    assert($('wallMatchingMethod').disabled);
+    fire(form.elements.vehicles,'3','input');
+    assert(!$('wallMatchingMethod').disabled);
+    fire($('rightMethod'),'spline-slam:matching');
+    const input=window.settings();
+    assert.deepEqual([input.rightMethod,input.slamVariant,input.route,input.seed,input.vehicles],['spline-slam','matching','free',735,3]);
+    assert.equal(echoProtocol(input).guarded.name,slamVariantName('spline-slam','matching'));
+    window.fillSettings(input);
+    assert.equal($('rightMethod').value,'spline-slam:matching');
+    assert.equal($('slamVariant').value,'matching');
+    const options=[...$('deviceBenchmarkMethods').options].filter(o=>isSplineSlam(o.value));
+    assert.deepEqual(options.map(o=>o.text),[slamVariantName('spline-slam','matching'),slamVariantName('spline-slam-range')]);
+    fire($('wallConfiguration'),'upper-random');
+    assert.equal($('rightMethod').value,'spline-slam');
+    assert.equal(window.settings().slamVariant,'geometry');
+    assert($('wallMatchingMethod').disabled && $('wallMatchingModel').disabled);
+    fire($('wallConfiguration'),'upper-free');
+    fire($('rightMethod'),'spline-slam-range:motion');
+    assert($('wallMatchingModel').disabled && !$('wallMatchingMethod').disabled);
+    fire($('rightMethod'),'spline-slam');
+    fire($('slamVariant'),'matching');
+    assert.equal($('rightMethod').value,'spline-slam:matching');
+    fire(form.elements.vehicles,'10');
+    assert($('wallMatchingMethod').disabled && $('wallMatchingModel').disabled);
+    assert.equal($('slamVariant').value,'geometry');
+    assert.equal($('rightMethod').value,'spline-slam');
+    assert.equal(window.settings().seed,735);
   }finally{window.close();}
 });
 
@@ -328,7 +388,7 @@ test('switching comparison methods preserves the random route without route comm
   const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),{runScripts:'outside-only'});
   try{
     const $=id=>window.document.getElementById(id),form=$('settings');
-    Object.assign(window,{$,form,state:{frames:[]},PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,canonicalRightMethod,isSplineSlam,usesUpperTrainedSlam,renderThresholdProtocol(){}});
+    Object.assign(window,{$,form,state:{frames:[]},PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,canonicalRightMethod,supportsWallMatching,isSplineSlam,usesUpperTrainedSlam,renderThresholdProtocol(){}});
     window.eval(section('function fillSettings(','function createLocalWorker('));
     window.eval(section("$('rightMethod').addEventListener('change'", "$('computeDevice').addEventListener"));
     window.fillSettings(normalizeInput({...PAPER_SETTINGS,rightMethod:'spline-slam-range',seed:15}));
@@ -352,7 +412,7 @@ test('shared SLAM links preserve the route without a forward motion or heading p
   try{
     const $=id=>window.document.getElementById(id),form=$('settings'),state={frames:[]};
     Object.assign(window,{$,form,state,PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,
-      canonicalRightMethod,isSplineSlam,isFreeSlam,usesUpperTrainedSlam,layeredSlamMode,notice(){},cancel(){},renderSweep(){},renderThresholdProtocol(){}});
+      canonicalRightMethod,supportsWallMatching,isSplineSlam,isFreeSlam,usesUpperTrainedSlam,layeredSlamMode,notice(){},cancel(){},renderSweep(){},renderThresholdProtocol(){}});
     window.eval(section('function fillSettings(','function createLocalWorker('));
     window.eval(section("$('wallConfiguration').onchange","form.addEventListener('change', () => warmSelectedInput"));
     window.eval(section("$('shareButton').onclick","$('closeShare').onclick"));
@@ -422,7 +482,7 @@ test('old CNN URLs migrate once to the current model without changing physical o
     {url:'http://localhost/drf.html#v1='+encodeURIComponent(JSON.stringify(previous)),runScripts:'outside-only'});
   try{
     const $=id=>window.document.getElementById(id),notices=[],protocols=[];
-    Object.assign(window,{$,form:$('settings'),state:{protocol:null},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,canonicalRightMethod,isSplineSlam,usesUpperTrainedSlam,echoProtocol,
+    Object.assign(window,{$,form:$('settings'),state:{protocol:null},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,canonicalRightMethod,supportsWallMatching,isSplineSlam,usesUpperTrainedSlam,echoProtocol,
       renderThresholdProtocol:value=>protocols.push(value),notice:message=>notices.push(message)});
     window.crypto.getRandomValues=()=>assert.fail('A shared seed must not be replaced');
     window.eval(section('function fillSettings(','function createLocalWorker(')+section('const pageDefaults =','(globalThis.__drfOffline ?'));
@@ -452,7 +512,7 @@ test('method selectors expose only active methods and filling saved settings pre
     const protocol=echoProtocol(input);protocol.guarded.name='EchoSpline-CNN';
     Object.freeze(protocol.guarded);Object.freeze(protocol);
     const before=JSON.stringify({input,protocol}),state={protocol,scenario:{input}};
-    Object.assign(window,{$,form:$('settings'),state,PAPER_SETTINGS,spatialInitializer,canonicalRightMethod,isSplineSlam,usesUpperTrainedSlam,activeRightMethods,rightMethods,slamVariantName,recordedMethodName,
+    Object.assign(window,{$,form:$('settings'),state,PAPER_SETTINGS,spatialInitializer,canonicalRightMethod,supportsWallMatching,isSplineSlam,usesUpperTrainedSlam,activeRightMethods,rightMethods,slamVariantName,recordedMethodName,
       renderThresholdProtocol:()=>assert.fail('Filling controls must not overwrite historical protocol metadata')});
     window.eval(section('function fillSettings(','function settings()'));
     window.fillSettings(input);
@@ -462,7 +522,7 @@ test('method selectors expose only active methods and filling saved settings pre
     version.value='range-rate';window.fillSettings(input);
     assert.equal(version.value,protocol.echoSpline.parameters.initializer);
     assert.equal(JSON.stringify({input,protocol}),before);
-    assert.deepEqual([...$('rightMethod').options].map(option=>option.value),activeRightMethods);
+    assert.deepEqual([...$('rightMethod').options].filter(option=>!option.value.includes(':')).map(option=>option.value),activeRightMethods);
     window.eval(section('for (const id of activeRightMethods)', 'function renderDeviceBenchmark('));
     assert.deepEqual([...$('deviceBenchmarkMethods').options].filter(option=>Object.hasOwn(rightMethods,option.value)).map(option=>option.value),activeRightMethods);
     for(const id of ['rightMethod','deviceBenchmarkMethods']){
@@ -478,7 +538,7 @@ test('retired local Direct links reopen silently on the browser Direct estimator
   try{
     const $=id=>window.document.getElementById(id),notices=[];
     Object.assign(window,{$,form:$('settings'),state:{protocol:null},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,
-      canonicalRightMethod,isSplineSlam,echoProtocol,renderThresholdProtocol(){},notice(message){notices.push(message);}});
+      canonicalRightMethod,supportsWallMatching,isSplineSlam,echoProtocol,renderThresholdProtocol(){},notice(message){notices.push(message);}});
     window.eval(section('function fillSettings(','function createLocalWorker('));
     const scene={...PAPER_SETTINGS,scene:'layered',vehicles:3,route:'random',splineInitializer:spatialInitializer};
     const current=normalizeInput({...scene,rightMethod:'spline-slam-range'});
@@ -1171,13 +1231,18 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       state.scenario.truth=snapshots.map(({t})=>({t,p:[[t,2],[t+5,3]]}));
       state.methodFrames.guarded=[1,2].map(t=>({...sample(t,t*12),result:{ms:1,anchorWorld:[1,2],estimatedPoses:[[t,2],[t+8,7]]},evaluation:{poseRmseM:5}}));
       $('slamVehicleDetails').open=true;
-      for(const rightMethod of ['spline-slam','spline-slam-range']){
-        $('rightMethod').value=rightMethod;
+      for(const rightMethod of ['spline-slam','spline-slam-range'])for(const variant of ['motion','geometry']){
+        $('rightMethod').value=rightMethod+(variant==='motion'?':motion':'');
+        $('slamVariant').value=variant;
         for(const method of ['compare','guarded']){
           state.method=method;state.replay=true;
           for(const t of [2,1]){
             state.replayPosition=t*12;
             context.renderSelected();
+            assert.equal($('rightMethod').selectedOptions[0].text,slamVariantName(rightMethod,variant));
+            assert.equal($('rightMethod').hidden,false);
+            assert.equal($('echoOnlyMethod').text,slamVariantName('spline-slam'));
+            assert.equal($('directRangeMethod').text,slamVariantName('spline-slam-range'));
             const shown=(method==='compare'?maps.baselineMap:maps.map).state;
             assert.equal(shown.fillPanel,true);
             if(method==='compare')assert.equal(maps.map.state.fillPanel,true,'EchoSpline and SLAM use matching comparison axes');
@@ -1749,7 +1814,7 @@ test('shared links retain the effective family settings and restore a saved rang
   try{
     const $=id=>window.document.getElementById(id),state={};
     const scene=normalizeInput({vehicles:3,scene:'paper-upper',rightMethod:'pair-extra-trees',seed:27});
-    Object.assign(window,{$,form:$('settings'),state,PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,canonicalRightMethod,isSplineSlam,usesUpperTrainedSlam,
+    Object.assign(window,{$,form:$('settings'),state,PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,canonicalRightMethod,supportsWallMatching,isSplineSlam,usesUpperTrainedSlam,
       renderThresholdProtocol:()=>{},notice:m=>assert.fail(m)});
     $('shareDialog').showModal=()=>{};
     window.eval(section('function fillSettings(','function createLocalWorker('));

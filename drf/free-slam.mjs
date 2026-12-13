@@ -1,9 +1,9 @@
 // No trajectory model or route parameters are passed to either solver.
 // Each packet contains measured echo paths and, for Direct, inter-vehicle
 // ranges. Survey coordinates are consumed once at the first snapshot.
-import {RangeOnlySlam} from './slam-range-only.mjs?v=20261213-free-range&geom=1';
-import {EchoOnlySlam} from './slam-echo-only.mjs?v=20261213-free-range&geom=1';
-import {freeSlamRevision,freeSlamName} from './right-methods.mjs?v=20261213-free-range&geom=1';
+import {RangeOnlySlam} from './slam-range-only.mjs?v=20261213-free-range&geom=2';
+import {EchoOnlySlam} from './slam-echo-only.mjs?v=20261213-free-range&geom=2';
+import {freeSlamRevision,freeSlamName} from './right-methods.mjs?v=20261213-free-range&geom=2';
 
 const fit={priorSd:1.5,rangePriorSd:2,poseSteps:4,mapStride:5,motionMemory:0};
 export function freeProtocol({rightMethod:id,wallSide='upper'}){

@@ -2,7 +2,7 @@ import {upperRouteRevision,upperEstimatorRevision} from './upper-route-revision.
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
 import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261204-echo-only-joint';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261213-free-range&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=static-geometry1';
+import { simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261213-free-range&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=reflectors1';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
 import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261213-free-range';
 import { wallXRange } from './wall-extent.mjs';
@@ -14,16 +14,16 @@ import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261213-fr
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
-import { rightMethods, slamVariantName, geometrySlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261213-free-range&geom=1';
-import { echoProtocol } from './echo-comparison.mjs?v=20261213-free-range&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=static-geometry1';
+import { rightMethods, supportsWallMatching, slamVariantName, geometrySlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261213-free-range&geom=2';
+import { echoProtocol } from './echo-comparison.mjs?v=20261213-free-range&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261213-free-range&accuracy=dec8-fit-v2&pose=echo-gru1&wall=static-geometry1';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261213-free-range&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1';
 import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261212-map-axis-inset';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261213-free-range&accuracy=dec8-fit-v2&pose=echo-gru1&wall=static-geometry1';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261213-free-range&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1';
 import { createRunPreloader } from './run-preloader.mjs?v=20261213-free-range';
 
 renderMath();
@@ -144,12 +144,24 @@ function fillSettings(input) {
   $('wallGapNote').hidden = input.wallSide !== 'both';
   if (!state.protocol) renderThresholdProtocol(echoProtocol({...input,rightMethod:canonicalRightMethod(input.rightMethod)}));
 }
-function updateSlamControl() {
-  const enabled=isSplineSlam($('rightMethod').value);
+function updateSlamControl(source) {
+  // The menu exposes both models directly. Saved runs keep the method and variant separate.
+  const menu=$('rightMethod'),model=$('slamVariant');
+  const [method,variant='geometry']=menu.value.split(':');
+  const enabled=isSplineSlam(method);
+  const eligible=supportsWallMatching({rightMethod:'spline-slam',vehicles:form.elements.vehicles.value,
+    wallSide:form.elements.wallSide.value,route:state.unshownSettings.route});
+  $('wallMatchingMethod').disabled=!eligible;
+  $('wallMatchingModel').disabled=!eligible || method!=='spline-slam';
+  if(enabled && source===menu)model.value=variant;
+  if(model.value==='matching' && $('wallMatchingModel').disabled)model.value='geometry';
+  if(enabled)menu.value=method+(model.value==='geometry'?'':':'+model.value);
   $('slamVariantField').hidden=!enabled;
   // A benchmark started from a non-SLAM method uses the default model.
   for (const option of $('deviceBenchmarkMethods').options) {
-    if(isSplineSlam(option.value))option.textContent=slamVariantName(option.value,enabled?$('slamVariant').value:undefined);
+    if(!isSplineSlam(option.value))continue;
+    const useModel=enabled && (model.value!=='matching' || option.value===method);
+    option.textContent=slamVariantName(option.value,useModel?model.value:undefined);
   }
 }
 function updateSpeedControl() {
@@ -159,6 +171,7 @@ function updateSpeedControl() {
 }
 function sceneFormInput() {
   const values = Object.fromEntries(new FormData(form)); values.specular = form.elements.namedItem('specular').checked;
+  if(values.rightMethod)values.rightMethod=values.rightMethod.split(':')[0];
   return normalizeInput({...state.unshownSettings,...values});
 }
 function settings() {
@@ -168,7 +181,7 @@ function settings() {
 }
 function createLocalWorker(name) {
   const revision = '20261213-free-range';
-  return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=static-geometry1`, import.meta.url), { type: 'module' });
+  return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
   // Download/decode one selected raw bank record, never generate measurements or
@@ -259,6 +272,7 @@ function supportsServerRun(input) {
 }
 function serverSupportsMethod(input) {
   const free=input?.rightMethod && isFreeSlam(input);
+  if(input?.slamVariant==='matching' && !state.server?.wallMatchingRevision)return false;
   if(input?.slamVariant && state.server?.geometrySlamRevision!==geometrySlamRevision)return false;
   if(input?.directBank || (!input?.slamVariant && (free || input?.route==='free') && state.server?.freeSlamRevision!==freeSlamRevision))return false;
   if(input?.mapCalibration && state.server?.mapCalibration!==input.mapCalibration)return false;
@@ -271,7 +285,7 @@ function serverSupportsMethod(input) {
   const method=input?.rightMethod;
   if(!method)return true;
   if(!state.server?.rightMethods?.includes(method))return false;
-  if(free || input.slamVariant==='geometry')return method==='spline-slam'?state.server.slamEchoOnly===true:state.server.slamRangeOnly===true;
+  if(free || input.slamVariant==='geometry' || input.slamVariant==='matching')return method==='spline-slam'?state.server.slamEchoOnly===true:state.server.slamRangeOnly===true;
   if(input.scene==='layered' && input.wallSide==='upper' && [3,10].includes(input.vehicles) &&
       (input.route==='straight' || input.routeRevision===upperRouteRevision) &&
       ['spline-slam','spline-slam-range','pair-gbdt','pair-extra-trees'].includes(method) &&
@@ -697,7 +711,7 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   const predict=isDirectPredictRecord(state.protocol?.guarded);
   const bank=predict || state.protocol?.guarded?.revision==='direct-bank-c-20261209';
   const localName=predict?'Direct Predict':'Direct Bank C';
-  const rightId=legacy?'wmf':state.protocol?.guarded?.id ?? form.elements.namedItem('rightMethod')?.value ?? 'wmp';
+  const rightId=legacy?'wmf':state.protocol?.guarded?.id ?? form.elements.namedItem('rightMethod')?.value.split(':')[0] ?? 'wmp';
   const right=rightMethods[rightId]??state.protocol?.guarded??rightMethods.wmp;
   const savedRight=state.protocol?.guarded;
   const variant=$('slamVariant').value;
@@ -819,7 +833,7 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   const title=rightPrimary?primaryTitle:secondaryTitle;
   if(selector.parentElement!==title.parentElement)title.parentElement.append(selector);
   for(const [id,option] of [['spline-slam',$('echoOnlyMethod')],['spline-slam-range',$('directRangeMethod')]]){
-    const displayName=id===rightId && !bank?rightName:slamVariantName(id,variant);
+    const displayName=id===rightId && !bank && variant==='geometry'?rightName:slamVariantName(id);
     if(option.textContent!==displayName)option.textContent=displayName;
   }
   selector.hidden=legacy || bank || !activeRightMethods.includes(rightId);
@@ -1055,13 +1069,15 @@ $('wallConfiguration').onchange = event => {
   if(selected.startsWith('upper-'))state.unshownSettings.route=selected.slice(6);
   else delete state.unshownSettings.route;
   updateSpeedControl();
+  updateSlamControl();
   $('wallGapNote').hidden = selected !== 'both';
 };
+for(const event of ['input','change'])form.elements.vehicles.addEventListener(event,updateSlamControl);
 $('rightMethod').addEventListener('change', comparisonChanged);
 $('slamVariant').addEventListener('change', comparisonChanged);
-function comparisonChanged() {
+function comparisonChanged(event) {
   const rerun=state.frames.length>0;
-  updateSlamControl();
+  updateSlamControl(event.currentTarget);
   form.dispatchEvent(new Event('change'));
   if(rerun)void prepare();
 }
