@@ -1,4 +1,4 @@
-import {EchoOnlySlam,readEchoLinks,initialReflectors} from './slam-echo-only.mjs?v=20261213-fixed-ap&geom=2';
+import {EchoOnlySlam,readEchoLinks,initialReflectors} from './slam-echo-only.mjs?v=20261213-adaptive&geom=2';
 import {rangeShape} from './slam-direct-ranges.mjs';
 import {solve} from './pspt-math.mjs';
 

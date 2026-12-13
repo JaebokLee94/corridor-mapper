@@ -31,7 +31,7 @@ export function isSplineSlam(id) {
   return id==='spline-slam' || id==='spline-slam-range';
 }
 
-export const geometrySlamRevision='geometry-range-20261213';
+export const geometrySlamRevision='geometry-pairs-20261213';
 export const wallMatchingRevision='wall-matching-20261213';
 export const supportsWallMatching=input=>input.rightMethod==='spline-slam' && Number(input.vehicles)===3 &&
   input.wallSide==='upper' && input.route==='free';

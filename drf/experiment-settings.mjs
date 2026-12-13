@@ -1,12 +1,12 @@
 import {upperMapRevision} from './upper-map-revision.mjs?v=20261208-upper-map-speed';
-import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-fixed-ap&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-adaptive&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
-import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261213-fixed-ap';
-import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261213-fixed-ap';
+import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261213-adaptive';
+import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261213-adaptive';
 import {echoFitRevision,isSpatialInitializer,spatialInitializer} from './echospline-spatial.mjs?v=20261213-consensus';
-import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261213-fixed-ap';
+import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261213-adaptive';
 
-import { supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261213-fixed-ap&geom=2';
+import { supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261213-adaptive&geom=2';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
 // Links to the removed upper-wall corridor route open the random route with the same seed.

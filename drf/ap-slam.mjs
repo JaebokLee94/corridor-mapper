@@ -1,20 +1,24 @@
-import {makeGeometrySlam} from './geometry-slam.mjs?v=20261213-geometry&geom=2';
+import {makeGeometrySlam} from './geometry-slam.mjs?v=20261213-adaptive&geom=2';
 
-import {apLayouts} from './ap-ranges.mjs?v=20261213-fixed-ap';
+import {apLayouts,apPlans} from './ap-ranges.mjs?v=20261213-adaptive';
 
 // Read the fixed site from the selected survey. Never accept coordinates on the wire.
-function observations(ap,n,anchors,t){
+function observations(ap,n,anchors,t,plan){
   const rows=Array.from({length:n},()=>[]),seen=new Set();
   const ranges=ap?.ranges;
   if(!Array.isArray(ranges)||t===1&&ranges.length)throw new RangeError('Invalid AP observations');
   for(const r of ranges){
-    if(!Array.isArray(r)||r.length!==3)throw new RangeError('Invalid AP range');
-    const [i,j,d]=r,k=-j-1,id=k*n+i;
+    if(!Array.isArray(r)||r.length!==(plan?4:3))throw new RangeError('Invalid AP range');
+    const [i,j,d,count=1]=r,k=-j-1,id=k*n+i;
     if(!Number.isInteger(i)||i<0||i>=n||!Number.isInteger(j)||k<0||k>=anchors.length||
        !Number.isFinite(d)||seen.has(id))throw new RangeError('Invalid or duplicate AP range');
+    if(plan && (!Number.isInteger(count)||count<1||count>2*plan.m||
+       plan.mode==='uniform'&&count!==plan.m))throw new RangeError('Invalid AP count');
     seen.add(id);
-    rows[i].push([...anchors[k],Math.max(0,d)]);
+    rows[i].push([...anchors[k],Math.max(0,d),count]);
   }
+  if(plan && t>1 && (rows.some(r=>r.length!==2||r[0][3]!==r[1][3])||
+    plan.mode!=='target'&&rows.reduce((s,r)=>s+r[0][3],0)!==n*plan.m))throw new RangeError('Inconsistent AP budget');
   return rows;
 }
 
@@ -60,22 +64,24 @@ export function makeApSlam(input){
   if(input.rightMethod!=='spline-slam'||input.slamVariant&&input.slamVariant!=='geometry')
     throw new RangeError('AP assistance requires No Direct geometry');
   if(!Object.hasOwn(apLayouts,input.apMode))throw new RangeError('Unknown AP layout');
-  const solver=makeGeometrySlam(input),anchors=apLayouts[input.apMode];
+  const solver=makeGeometrySlam(input),anchors=apLayouts[input.apMode],plan=apPlans[input.apMode];
   let velocity;
   return {step(packet){
     const {t,slamAP}=packet,previous=solver.poses;
     if(t!==solver.t+1)throw new RangeError('Expected consecutive AP packets');
-    const rows=observations(slamAP,solver.n,anchors,t);
+    const rows=observations(slamAP,solver.n,anchors,t,plan);
     const result=solver.step(packet,t===1?undefined:proposals=>proposals.map((q,i)=>{
       const p=previous[i];
       if(!rows[i].length)return q;
       const gain=rows[i].length>1 ? .85 : .6;
       const centre=q.map((z,k)=>z+gain*(p[k]+velocity[i][k]-z));
-      return fit(centre,rows[i],solver.sigma,solver.priorSd);
+      // Equal independent repeats at both sites give Var(mean)=sigma²/k.
+      // Only the AP residuals use that variance. Echo noise is unchanged.
+      return fit(centre,rows[i],solver.sigma/Math.sqrt(rows[i][0][3]),anchors.length===2 ? .8 : solver.priorSd);
     }));
     velocity=result.estimatedPoses.map((p,i)=>t===1?[0,0]:
       p.map((z,k)=>.65*(z-previous[i][k])+.35*velocity[i][k]));
-    result.poseEvidence.apRanges=rows.reduce((s,r)=>s+r.length,0);
+    result.poseEvidence.apRanges=rows.reduce((s,r)=>s+r.length*(r[0]?.[3]??1),0);
     if(result.poseEvidence.apRanges)result.poseEvidence.priorOnly=false;
     return result;
   }};

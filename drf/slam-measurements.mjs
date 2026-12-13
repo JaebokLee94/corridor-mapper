@@ -1,4 +1,4 @@
-import {apLayouts,measureAP} from './ap-ranges.mjs?v=20261213-fixed-ap';
+import {apLayouts,apPlans,measureAP} from './ap-ranges.mjs?v=20261213-adaptive';
 import {createRng} from './rng.mjs';
 
 // Surveyed starts are released only at t=1. The direct-range receiver gets
@@ -18,7 +18,7 @@ export function measureSlamWire(wire, poses, {seed,sigmaD,slamInitialHeading,apM
       result.slamAnchorHeadingRad = initialV1HeadingRad;
     }
   }
-  if (!ranged && apMode) result.slamAP=measureAP(apLayouts[apMode],poses,wire.t,seed,sigmaD);
+  if (!ranged && apMode) result.slamAP=measureAP(apLayouts[apMode],poses,wire.t,seed,sigmaD,apPlans[apMode]);
   if (ranged) result.slamDirectRanges = wire.configs.map(({i,j}) => {
     const a = poses[i - 1], b = poses[j - 1];
     const noise = createRng(seed, 'direct-range', wire.t, i, j).normal();
@@ -60,7 +60,8 @@ export function receiverWire(snapshot, method, {slamInitialHeading=false,apMode}
   }
   if (!ranged && apMode) {
     const {ranges}=snapshot.slamAP??{},count=apLayouts[apMode]?.length;
-    if(!count||!Array.isArray(ranges)||ranges.some(r=>!Array.isArray(r)||r.length!==3||
+    const columns=apPlans[apMode]?4:3;
+    if(!count||!Array.isArray(ranges)||ranges.some(r=>!Array.isArray(r)||r.length!==columns||
        !r.every(Number.isFinite)||!Number.isInteger(r[1])||r[1]>=0||r[1]<-count))
       throw new RangeError('Missing or incompatible AP measurements');
     result.slamAP={ranges:ranges.map(r=>r.slice())};

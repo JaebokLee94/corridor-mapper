@@ -1,11 +1,18 @@
 import {createRng} from './rng.mjs';
 
 // Surveyed fixed sites [K][2] in metres. Layouts stay constant throughout a run.
+const entrance=[[-5,5],[0,-40]];
+// m = fleet mean number of sample pairs per vehicle and snapshot, pilots included.
+export const apPlans={};
+for(const mode of ['uniform','adaptive'])for(const m of [3,6,12])apPlans[mode+2*m]={mode,m};
+// Calibrated on static survey points, 0.4 m range noise. No drive data.
+apPlans.target12={mode:'target',m:6,threshold:.16580882602857708};
 export const apLayouts={
   fixed1:[[0,-40]],
   fixed2:[[0,-40],[100,-40]],
   compact2:[[0,-20],[0,0]],
-  entry2:[[-5,5],[0,-40]],
+  entry2:entrance,
+  ...Object.fromEntries(Object.keys(apPlans).map(key=>[key,entrance])),
   entry4:[[-10,5],[-5,-40],[0,-40],[0,5]],
   entry6:[[-10,-40],[-10,0],[-10,5],[-5,-40],[-5,5],[0,-40]],
   entry12:[[-10,-40],[-10,0],[-10,5],[-5,-40],[-5,-35],[-5,0],[-5,5],[0,-40],[0,-35],[0,-30],[0,0],[0,5]],
@@ -16,6 +23,9 @@ export const apLayouts={
 };
 
 export function apLabel(mode){
+  const plan=apPlans[mode];
+  if(plan?.mode==='target')return '2 APs · Target 0.41 m';
+  if(plan)return '2 APs · '+(plan.mode==='uniform'?'Uniform ':'Adaptive ')+(2*plan.m);
   if(mode==='fixed1')return '1 fixed AP';
   if(mode==='fixed2')return '2 fixed APs';
   if(mode==='compact2')return 'Narrow entrance · 2 APs';
@@ -23,10 +33,67 @@ export function apLabel(mode){
   return (mode.startsWith('entry')?'Entrance':'Distributed')+' · '+count+' APs';
 }
 
-// Sensor only. One noisy range per car/site at t > 1. The same noise draw
+// Equal count at both APs minimizes the two-link covariance trace at fixed
+// total count. The angle between the unit range gradients comes from the
+// two noisy pilot ranges, invariant to the unknown side of the AP baseline.
+// Input: two length-N vectors (m). Output: N integers, pilots included.
+export function allocatePairs(first,second,baselineSq,sigma,{mode,m,threshold}){
+  const n=first.length;
+  if(mode==='uniform')return Array(n).fill(m);
+  const v=Math.max(.05,sigma)**2,w=v/1.5**2;
+  const cosine=first.map((a,i)=>{
+    const b=second[i];
+    return a>0 && b>0 ? Math.min(1,Math.abs((a*a+b*b-baselineSq)/(2*a*b))) : 1;
+  });
+  // Local trace (m²) for k independent measurements per AP with 1.5 m
+  // isotropic continuity prior. It does not resolve the mirror ambiguity.
+  const variance=(i,k)=>v/(w+k*(1+cosine[i]))+v/(w+k*(1-cosine[i]));
+  const counts=Array(n).fill(1),cap=2*m;
+  if(mode==='target'){
+    // O(m N), stop each car separately at the local target or the cap.
+    for(let i=0;i<n;i++)while(counts[i]<cap && variance(i,counts[i])>threshold)counts[i]++;
+    return counts;
+  }
+  // Minimize the worst local trace with exactly m*N pairs. For decreasing
+  // variance curves each increment must remove a current maximum. A cap of
+  // 2*m protects the others even when the two directions are nearly collinear.
+  // Work O(m N²) for 3 or 10 vehicles, O(N) memory.
+  const gains=counts.map((k,i)=>variance(i,k));
+  for(let j=n;j<m*n;j++){
+    let i=0;
+    for(let l=1;l<n;l++)if(gains[l]>gains[i])i=l;
+    const k=++counts[i];
+    gains[i]=k<cap?variance(i,k):-Infinity;
+  }
+  return counts;
+}
+
+// Draw the two pilots from the same slots as the original entry survey.
+// Only acquire requested repeats. Each pair adds one sample per AP.
+// Compressed row [car, negative AP id, mean range in m, count] is sufficient
+// for iid Gaussian residuals. No coordinates or unrequested samples on wire.
+function measureRepeated(anchors,poses,t,seed,sigma,plan){
+  if(t===1)return {ranges:[]};
+  const n=poses.length,[[x,y],[u,v]]=anchors;
+  const distances=anchors.map(([a,b])=>poses.map(([px,py])=>Math.hypot(px-a,py-b)));
+  const read=(k,i,j)=>distances[k][i]+sigma*createRng(seed,'ap',i,t,2*j+k).normal();
+  const pilot=anchors.map((_,k)=>poses.map((_,i)=>read(k,i,0)));
+  const counts=allocatePairs(pilot[0],pilot[1],(u-x)**2+(v-y)**2,sigma,plan);
+  const ranges=[];
+  for(let k=0;k<2;k++)for(let i=0;i<n;i++){
+    const count=counts[i];
+    let sum=pilot[k][i];
+    for(let j=1;j<count;j++)sum+=read(k,i,j);
+    ranges.push([i,-k-1,sum/count,count]);
+  }
+  return {ranges};
+}
+
+// Sensor only. The single-reading surveys use one noisy range per car/site at t > 1. The same noise draw
 // follows each AP slot across layouts. IDs -1 through -K identify sites.
 // No AP echoes or transmitted vehicle coordinates. O(N K) time and storage.
-export function measureAP(anchors,poses,t,seed,sigmaD){
+export function measureAP(anchors,poses,t,seed,sigmaD,plan){
+  if(plan)return measureRepeated(anchors,poses,t,seed,sigmaD,plan);
   const ranges=[];
   if(t>1)for(const [k,[a,b]] of anchors.entries()){
     for(const [i,[x,y]] of poses.entries()){

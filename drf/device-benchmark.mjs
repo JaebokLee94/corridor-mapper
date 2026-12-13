@@ -1,10 +1,10 @@
-import {measureSlamWire,receiverWire} from './slam-measurements.mjs?v=20261213-fixed-ap';
-import { experimentSettings, simulatorPageSettings } from './experiment-settings.mjs?v=20261213-fixed-ap&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { preparePublicScenario } from './public-measure.mjs?v=20261213-fixed-ap';
-import { workerMethod } from './method-client.mjs?v=20261213-fixed-ap&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import {measureSlamWire,receiverWire} from './slam-measurements.mjs?v=20261213-adaptive';
+import { experimentSettings, simulatorPageSettings } from './experiment-settings.mjs?v=20261213-adaptive&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { preparePublicScenario } from './public-measure.mjs?v=20261213-adaptive';
+import { workerMethod } from './method-client.mjs?v=20261213-adaptive&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { createGrid } from './field.mjs?v=20261119-cnn-stride4';
 import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261209-shared-compute';
-import { activeRightMethods, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261213-fixed-ap&geom=2';
+import { activeRightMethods, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261213-adaptive&geom=2';
 import { percentile } from './statistics.mjs';
 
 export const benchmarkMethods = ['echoSpline', ...activeRightMethods];
@@ -165,7 +165,7 @@ export function expectedGpuStages(method, variant) {
 }
 const abortError = () => new DOMException('Benchmark cancelled', 'AbortError');
 function productionMethod(method, input, domain) {
-  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261213-fixed-ap&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1', import.meta.url), { type: 'module' });
+  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261213-adaptive&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1', import.meta.url), { type: 'module' });
   return workerMethod(worker, method === 'echoSpline' ? 'echoSpline' : 'guarded', input, domain);
 }
 
