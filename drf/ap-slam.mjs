@@ -1,6 +1,6 @@
-import {makeGeometrySlam} from './geometry-slam.mjs?v=20261213-adaptive&geom=2';
+import {makeGeometrySlam} from './geometry-slam.mjs?v=20261213-pairfit&geom=2';
 
-import {apLayouts,apPlans} from './ap-ranges.mjs?v=20261213-adaptive';
+import {apLayouts,apPlans} from './ap-ranges.mjs?v=20261213-pairfit';
 
 // Read the fixed site from the selected survey. Never accept coordinates on the wire.
 function observations(ap,n,anchors,t,plan){

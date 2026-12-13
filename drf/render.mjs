@@ -1,8 +1,8 @@
-import { rightMethods } from './right-methods.mjs?v=20261207-short-gaps';
+import { recordedMethodName } from './right-methods.mjs?v=20261207-short-gaps';
 import {confirmedExtensions} from './checked-centre.mjs?v=20261112-chain-tips';
 import { centreSpline } from './centre-spline.mjs';
 import { wallXRange, clipWallPath } from './wall-extent.mjs';
-import { centreMetricNames, interpolationResult, interpolationPair } from './interpolation-panel.mjs?v=20261118-device-selection-final';
+import { centreMetricNames, interpolationResult, interpolationPair } from './interpolation-panel.mjs?v=20261213-pairfit';
 import { boundsOf } from "../surf/map.mjs";
 import { drawTex, measureTex, prepareCanvasMath } from "./latex.mjs";
 
@@ -632,8 +632,8 @@ export function drawSweep(canvas,aggregates,reference=[],metric='medianError',re
  */
 export async function sweepPng(aggregates) {
   if (!Array.isArray(aggregates)) throw new TypeError('Sweep aggregates must be an array.');
-  const right=aggregates.find(r=>r.method==='guarded')?.protocol;
-  const methods=aggregates.some(r=>r.method==='baseline')?[['guarded','WM-P'],['baseline','WM-F']]:[['echoSpline','EchoSpline'],['guarded',rightMethods[right?.id]?.name??right?.name??'WM-P']];
+  const name=key=>recordedMethodName(aggregates.find(r=>r.method===key)?.protocol);
+  const methods=aggregates.some(r=>r.method==='baseline')?[['guarded','WM-P'],['baseline','WM-F']]:[['echoSpline',name('echoSpline')??'EchoSpline'],['guarded',name('guarded')??'WM-P']];
   const rows=aggregates.filter(row=>methods.some(([method])=>row.method===method));
   if (!rows.length) throw new Error('Run a parameter sweep before exporting its charts.');
   if (rows.some(row=>!Number.isFinite(row.sigmaD) || !Number.isFinite(row.roughness) || !row.recall))
@@ -699,9 +699,9 @@ export function drawCounts(canvas,counts,predicted) {
 /** Shared-axis comparison; one solid and one dashed curve distinguish methods.
  * Missing precision stays a gap. No smoothing, interpolation of missing data or CI.
  */
-export function drawComparisonHistory(canvas,evaluations,selection='mapF1',snapshots=120,mode='compare',kind='linear',legacy=false,rightSolo=false) {
+export function drawComparisonHistory(canvas,evaluations,selection='mapF1',snapshots=120,mode='compare',kind='linear',legacy=false,rightSolo=false,leftSolo=mode==='echoSpline') {
   const surface=chartSurface(canvas);if(!surface)return;
-  const single = mode !== 'compare' && mode !== 'echoSpline' && !rightSolo;
+  const single=mode!=='compare' && !leftSolo && !rightSolo;
   const percent = single ? ['recall','mapF1'].includes(selection) : selection !== 'p95';
   const count = single && ['missing','count','falseBridges'].includes(selection);
   const series = [[], []];

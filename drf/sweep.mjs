@@ -1,9 +1,9 @@
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261213-adaptive&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261213-adaptive';
+import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261213-pairfit&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261213-pairfit';
 import { createGrid, createField } from './field.mjs?v=20261119-cnn-stride4';
 import { percentile } from './statistics.mjs';
 import { createPSPTEvaluator, createWallEvaluationReference } from './pspt-evaluate.mjs?v=20261209-shared-compute';
-import { EchoComparison } from './echo-comparison.mjs?v=20261213-adaptive&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { EchoComparison } from './echo-comparison.mjs?v=20261213-pairfit&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 
 function summarize(frame, evaluation) {
   const keys = ['precision', 'surfacePrecision', 'recall', 'holdRate', 'firstSupportPrecision',
@@ -42,8 +42,13 @@ export async function runExperiment(raw, progress = () => {}, prepare = generate
       for (const key of Object.keys(estimatorMs)) estimatorMs[key] += methods[key].ms;
       timings.push(frame.ms + methods.guarded.ms + methods.echoSpline.ms);
       const start = performance.now();
-      const guarded = evaluators.guarded.step({ ...frame, method: estimator.id, curveMethod:estimator.id, ...methods.guarded }, null, methods.guarded.bridges, methods.guarded.extendedBridges, methods.guarded.checkedChains);
-      const echoSpline = evaluators.echoSpline.step({...frame,...methods.echoSpline},guarded);
+      const evaluate = (side, id, shared) => {
+        const result=methods[side];
+        return evaluators[side].step({...frame,...result,method:id,curveMethod:id},shared,
+          result.bridges,result.extendedBridges,result.checkedChains);
+      };
+      const guarded = evaluate('guarded',input.rightMethod??'wmp',null);
+      const echoSpline = evaluate('echoSpline',input.leftMethod??'echoSpline',guarded);
       evaluations = { echoSpline, guarded }; evaluationMs += performance.now() - start;
       progress(frame.t, input.snapshots);
     }
@@ -107,7 +112,7 @@ export function startSweep(jobs, onProgress, workerCount = Math.min(4, Math.max(
   }
   const count = Math.min(jobs.length, workerCount);
   for (let k = 0; k < count; k++) {
-    const worker = new Worker(new URL('./sweep.worker.mjs?v=20261213-adaptive&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1', import.meta.url), { type: 'module' }); workers.push(worker);
+    const worker = new Worker(new URL('./sweep.worker.mjs?v=20261213-pairfit&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1', import.meta.url), { type: 'module' }); workers.push(worker);
     worker.onmessage = ({ data }) => {
       if (cancelled || settled) return;
       if (data.type === 'error') { settled = true; stop(); fail(new Error(data.message)); return; }

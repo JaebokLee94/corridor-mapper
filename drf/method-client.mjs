@@ -1,7 +1,7 @@
 import {usesUpperRouteModel} from './upper-route-revision.mjs?v=20261207-spaced-fit';
-import {wallConfiguration} from './map-calibration.mjs?v=20261213-adaptive';
-import {slamReceiverSettings} from './experiment-settings.mjs?v=20261213-adaptive&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import {usesWallMatching,wallMatchingRevision,isGeometrySlam,geometrySlamRevision,isFreeSlam,freeSlamRevision,upperSlamRevision,layeredSlamMode} from './right-methods.mjs?v=20261213-adaptive&geom=2';
+import {wallConfiguration} from './map-calibration.mjs?v=20261213-pairfit';
+import {comparisonLane,slamReceiverSettings} from './experiment-settings.mjs?v=20261213-pairfit&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import {rightMethods,usesWallMatching,wallMatchingRevision,isGeometrySlam,geometrySlamRevision,isFreeSlam,freeSlamRevision,upperSlamRevision,layeredSlamMode} from './right-methods.mjs?v=20261213-pairfit&geom=2';
 // Each worker owns an ordered stream with one outstanding prefix.
 function stepClient(worker,init,readStep) {
   let pending,failure,closed=false;
@@ -32,6 +32,7 @@ function stepClient(worker,init,readStep) {
 }
 
 export function workerMethod(worker,side,input,domain) {
+  if(side)({side,input}=comparisonLane(input,side));
   const {vehicles,scene,rightMethod,echoKnotM,echoSupportM,sigmaD,snapshots}=input;
   if (side==='guarded' && (rightMethod==='spline-slam'||rightMethod==='spline-slam-range')) {
     const init={type:'init',side,vehicles,rightMethod,snapshots,sigmaR:sigmaD};
@@ -56,7 +57,9 @@ export function workerMethod(worker,side,input,domain) {
     return stepClient(worker,init,data=>data.methods);
   }
   const overrides=input.mapCalibration?{mapCalibration:input.mapCalibration,wallConfiguration:wallConfiguration(input)}:{};
-  if(side==='echoSpline' && input.echoFitRevision)overrides.echoFitRevision=input.echoFitRevision;
+  if(side!=='guarded' && input.echoFitRevision)overrides.echoFitRevision=input.echoFitRevision;
+  if(side!=='echoSpline' && input.pairFitRevision && rightMethods[rightMethod]?.pairSelector)
+    overrides.pairFitRevision=input.pairFitRevision;
   if(input.mapCalibration && input.fleetMotionRevision)overrides.fleetMotionRevision=input.fleetMotionRevision;
   if(input.mapCalibration && input.routeRevision)overrides.routeRevision=input.routeRevision;
   for(const key of ['wideFitRevision','upperMapRevision','sigmaP','splineInitializer','cnnMapStride','cnnResidualWeight','pairMapStride','pairWarmupFrames','slamMapStride','slamPoseSteps'])if(input[key]!=null)overrides[key]=input[key];

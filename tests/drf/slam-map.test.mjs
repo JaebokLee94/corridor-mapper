@@ -11,6 +11,8 @@ test('SLAM display uses the selected prefix for archived and independently arriv
   const saved=results.map((guarded,i)=>({t:i+1,methods:{guarded}}));
   const overlay=slamMapFrame(scenario,2,results[1],live);
   assert.deepEqual(overlay,slamMapFrame(scenario,2,results[1],null,saved));
+  const left=results.map(echoSpline=>({methods:{echoSpline,guarded:{}}}));
+  assert.deepEqual(overlay,slamMapFrame(scenario,2,results[1],null,left,'echoSpline'));
   assert.deepEqual(overlay.anchor,[1,1]);
   assert.equal(overlay.knownStarts,undefined,'a historical result has only V1 even when truth records every vehicle');
   assert.deepEqual(overlay.reference,reference[1]);

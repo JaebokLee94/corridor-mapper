@@ -37,9 +37,13 @@ export function sweepCsv(runs) {
   });
   const inputKeys = orderedKeys(inputOrder, runs.map(run => run.input));
   const summaryKeys = orderedKeys(summaryOrder, records.map(record => record.summary));
-  const header = ['experiment_index', 'method', 'method_name', 'selection_threshold', 'threshold_source', 'implementation_revision',
+  // Slot keys are preserved in historical exports. Movable estimators have an explicit ID on both sides.
+  const withSide = runs.some(run => run.protocol?.echoSpline?.id || run.protocol?.guarded?.id === 'echoSpline');
+  const header = ['experiment_index', 'method', ...(withSide ? ['side'] : []), 'method_name', 'selection_threshold', 'threshold_source', 'implementation_revision',
     ...inputKeys.map(key => `input_${key}`), ...summaryKeys.map(key => `summary_${key}`)];
-  const rows = records.map(record => [record.experiment, record.method, record.protocol.name, record.protocol.threshold,
+  const rows = records.map(record => [record.experiment, withSide ? record.protocol.id ?? record.method : record.method,
+    ...(withSide ? [record.method === 'echoSpline' ? 'left' : record.method === 'guarded' ? 'right' : ''] : []),
+    record.protocol.name, record.protocol.threshold,
     record.protocol.tuning?.id, record.protocol.revision,
     ...inputKeys.map(key => record.input[key]), ...summaryKeys.map(key => record.summary[key])]);
   return '\ufeff' + [header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n';

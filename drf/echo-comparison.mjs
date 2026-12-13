@@ -3,25 +3,25 @@ import {upperPairRecipe} from './echo-pair-selection/upper-pair-info.mjs?v=20261
 import {UpperWallTracker} from './upper-wmp.mjs?v=20261212-measured-patches';
 import {UpperPatchEvidence,upperPatchRows} from './upper-wmp-evidence.mjs?v=20261213-wide-fit';
 import wideMap from './models/wide-map.mjs?v=20261213-wide-fit';
-import {wallConfiguration} from './map-calibration.mjs?v=20261213-adaptive';
+import {wallConfiguration} from './map-calibration.mjs?v=20261213-pairfit';
 import {knownSplineRecipe,configureKnownSpline,compactWall} from './known-spline.mjs?v=20261213-consensus';
-import {signalWallArm, supportsDriftMotion, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-adaptive&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
-import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261213-adaptive';
+import {signalWallArm, supportsDriftMotion, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-pairfit&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261213-pairfit';
 import {upperRouteRevision,upperEstimatorRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261208-echo-lateral';
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
-import {makeApSlam} from './ap-slam.mjs?v=20261213-adaptive';
-import {apLayouts,apLabel,apPlans} from './ap-ranges.mjs?v=20261213-adaptive';
-import {receiverWire} from './slam-measurements.mjs?v=20261213-adaptive';
+import {makeApSlam} from './ap-slam.mjs?v=20261213-pairfit';
+import {apLayouts,apLabel,apPlans} from './ap-ranges.mjs?v=20261213-pairfit';
+import {receiverWire} from './slam-measurements.mjs?v=20261213-pairfit';
 import {ReportRefinement} from './range-recovery/report-refinement.mjs?v=20261205-v1-heading';
 import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261208-upper-map-speed';
 import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?v=20261204-survey-remap';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261213-consensus';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
-import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261213-adaptive&geom=2';
-import {geometryProtocol,makeGeometrySlam} from './geometry-slam.mjs?v=20261213-adaptive&geom=2';
-import {slamReceiverSettings} from './experiment-settings.mjs?v=20261213-adaptive&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { isGeometrySlam, slamVariantName, isFreeSlam, rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261213-adaptive&geom=2';
-import { createUpperTrained } from './upper-trained/index.mjs?v=20261213-adaptive&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261213-pairfit&geom=2';
+import {geometryProtocol,makeGeometrySlam} from './geometry-slam.mjs?v=20261213-pairfit&geom=2';
+import {comparisonLane,customComparison,pairFitRevision,slamReceiverSettings} from './experiment-settings.mjs?v=20261213-pairfit&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { isGeometrySlam, slamVariantName, isFreeSlam, rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261213-pairfit&geom=2';
+import { createUpperTrained } from './upper-trained/index.mjs?v=20261213-pairfit&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261207-general-wall100';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4&accuracy=20261212';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -29,14 +29,14 @@ import { correctFit, residualValue } from './echospline-gbdt.mjs?v=20261204-deri
 import { GatGpr } from './gat-gpr.mjs?v=20261207-general-wall100';
 import { EchoArcCNN } from './echoarc-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineGpu } from './spline-gpu.mjs?v=20261119-cnn-stride4';
-import { EchoSpline } from './echospline.mjs?v=20261213-consensus';
+import { EchoSpline } from './echospline.mjs?v=20261213-pairfit';
 import { GapRangeEvidence } from './bridge-evidence.mjs?v=20261112-chain-tips';
-import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261213-adaptive';
+import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261213-pairfit';
 import { protocolForFleet, selectGuarded, wmpFrame } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
 import {makeWideMotion} from './wide-motion.mjs?v=20261213-wide-fit';
-import {calibrationFor,createMapCorrection,wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261213-adaptive';
+import {calibrationFor,createMapCorrection,wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261213-pairfit';
 
 const paperSettings = new Map([
   [3, {threshold:6, parameters:{K:8, ext:1.1}}],
@@ -141,8 +141,26 @@ function baseProtocol(input={}) {
         revision:rangeFit?'20261115-trajectory-2-range-fit-20261204':usesTrajectory?modelRevision+'-trajectory-2'+(derived?'-'+(legacySpatial&&!pairMethod?'common-tangent-7-linear-lag1':splineRevision):''):modelRevision}};
 }
 
+// Same top-ten budget and ten-frame selection blocks as the original learned
+// selectors. Only the retained ranges enter the spline. No wall-shape inputs.
+function reducedFit(input){
+  if(input.pairFitRevision!==pairFitRevision || !rightMethods[input.rightMethod]?.pairSelector)return null;
+  const small=input.vehicles===3;
+  return {spacing:input.echoKnotM??2,support:input.echoSupportM??(small?3:1),bending:2,
+    iterations:small?10:15,stride:1,consensusRadius:small?5:8};
+}
+
 export function echoProtocol(input={}) {
+  if(customComparison(input)){
+    const describe=slot=>{
+      const lane=comparisonLane(input,slot);
+      const id=lane.side==='echoSpline'?'echoSpline':lane.input.rightMethod??'wmp';
+      return {...echoProtocol(lane.input)[lane.side],id};
+    };
+    return {echoSpline:describe('echoSpline'),guarded:describe('guarded')};
+  }
   const protocol=baseProtocol(input);
+  const reduced=reducedFit(input);
   const wallMode=layeredSlamMode(input);
   if(!isFreeSlam(input) && !isGeometrySlam(input) && input.slamForwardOnly && isSplineSlam(input.rightMethod) && !usesUpperTrainedSlam(input)){
     const p=protocol.guarded.parameters,direct=input.rightMethod==='spline-slam-range';
@@ -247,6 +265,7 @@ export function echoProtocol(input={}) {
     }
   }
   for(const [side,id] of [['echoSpline','echoSpline'],['guarded',input.rightMethod??'wmp']]){
+    if(side==='guarded' && reduced)continue;
     if(side==='guarded' && (isFreeSlam(input)||isGeometrySlam(input)))continue;
     const policy=calibrationFor(input,id);
     if(policy){
@@ -317,6 +336,15 @@ export function echoProtocol(input={}) {
         supportBinM:gp?.bin??1.5, gpLengthM:gp?.length??6, gpNoise:gp?.noise??.12, maxGapM:gp?.maxGap??10, ...(gp?{uncertaintyCut:gp.cut}:{}),
         rangeFit:input.rightMethod==='gat-range-fit',
         ...(input.rightMethod==='gat-range-fit'?{rangeFitWindow:4, correctionScaleM:.75}:{})}};
+  }
+  if(reduced){
+    const g=protocol.guarded;
+    protocol.guarded={...g,revision:g.revision+'-'+pairFitRevision,wallHypothesis:'upper',
+      tuning:{id:pairFitRevision,developmentSeeds:48,certified:false},
+      parameters:{...g.parameters,knotSpacingM:reduced.spacing,supportDistanceM:reduced.support,
+        initialBending:reduced.bending,maximumFitIterations:reduced.iterations,
+        radiusFrames:reduced.consensusRadius,tangentFit:'robust upper ellipse support on selected pairs',
+        slopeStep:.025,maxAbsSlope:1,fallbackWindowM:physicalDesign.width}};
   }
   const pairRecipe=upperPairRecipe(input,input.rightMethod);
   if(pairRecipe){
@@ -389,6 +417,17 @@ function usesTemporalGat(input) {
 
 export class EchoComparison {
   constructor(input,domain,side,stationaryCandidates) {
+    // The two slot names are part of the saved-run schema. Each selected
+    // method owns its own model state, even when both slots use the same ID.
+    if(customComparison(input)){
+      this.protocol=echoProtocol(input);this.side=side;
+      this.lanes={};
+      for(const slot of side?[side]:['echoSpline','guarded']){
+        const lane=comparisonLane(input,slot);
+        this.lanes[slot]=new EchoComparison(lane.input,domain,lane.side,stationaryCandidates);
+      }
+      return;
+    }
     input={...input,rightMethod:canonicalRightMethod(input.rightMethod)};
     this.protocol=echoProtocol(input);this.side=side;
     this.slamInitialHeading=input.rightMethod==='spline-slam-range' && input.slamInitialHeading===true;
@@ -403,7 +442,8 @@ export class EchoComparison {
     this.echoBackend=this.deviceChoice.spline?'gpu':'cpu';
     const bounds=input.scene==='paper-upper' || input.scene==='layered' ? domain : undefined;
     const receiver=slamReceiverSettings(input);
-    const leftPolicy=calibrationFor(input,'echoSpline'),rightPolicy=isFreeSlam(input)||isGeometrySlam(input)?null:calibrationFor(receiver,this.id);
+    const reduced=reducedFit(input);
+    const leftPolicy=calibrationFor(input,'echoSpline'),rightPolicy=reduced||isFreeSlam(input)||isGeometrySlam(input)?null:calibrationFor(receiver,this.id);
     this.rightPolicy=rightPolicy;
     this.leftCorrection=side==='guarded'?null:createMapCorrection(leftPolicy,'echoSpline');
     this.rightCorrection=side==='echoSpline'?null:createMapCorrection(rightPolicy,this.id);
@@ -452,6 +492,10 @@ export class EchoComparison {
     if(this.pairMethod){
       this.pairEstimator=new EchoComparison({...input,echoFitRevision:undefined,mapCalibration:undefined,echoSupportM:rightPolicy?.reach??input.echoSupportM,rightMethod:'wmp',echoBackend:this.echoBackend},domain,'echoSpline',stationaryCandidates);
       this.pairEstimator.spline.side=rightPolicy?.side;
+      if(reduced){
+        configureKnownSpline(this.pairEstimator.spline,reduced,input.sigmaD);
+        this.pairEstimator.spline.contactCache=new WeakMap();
+      }
     }
     if(this.isSplineCnn)this.fixedSpline=!this.compactCnn && this.spline && this.spline.initializer===learnedInitializer && this.leftDeviceChoice.spline===this.deviceChoice.spline && (input.echoKnotM??2)===2 && this.spline.fixedSupport===(learnedSupport??null) && this.spline.side===rightPolicy?.side && !rightPolicy?.reach
       ? this.spline : new EchoSpline({...splineOptions,side:rightPolicy?.side,fitAmbiguous:!!rightPolicy?.reach,initializer:learnedInitializer,spacing:2,support:learnedSupport});
@@ -472,6 +516,10 @@ export class EchoComparison {
     }
   }
   async loadModel({useGpu=false}={}){
+    if(this.lanes){
+      await Promise.all(Object.values(this.lanes).map(lane=>lane.loadModel({useGpu})));
+      return;
+    }
     if(useGpu && this.leftDeviceChoice.spline && this.spline && !this.spline.grid.stationaryCandidates && !this.closed){
       this.splineGpuRequested=true;
       const gpu=await createSplineGpu();
@@ -533,6 +581,7 @@ export class EchoComparison {
     }
   }
   deviceInfo(side=this.side){
+    if(this.lanes)return this.lanes[side??'guarded'].deviceInfo();
     if(this.pairEstimator && side!=='echoSpline')return this.pairEstimator.deviceInfo();
     const left=side==='echoSpline';
     const spline=left?this.splineGpu:this.fixedSplineGpu??this.splineGpu;
@@ -546,6 +595,7 @@ export class EchoComparison {
   }
   close(){
     this.closed=true;
+    if(this.lanes)for(const lane of Object.values(this.lanes))lane.close();
     this.model?.close?.();
     this.pairEstimator?.close();
     if(this.cnn){this.cnn.closed=true;this.cnn.gpu?.close();}
@@ -565,6 +615,7 @@ export class EchoComparison {
     }
   }
   stepLeft(wire,details=false) {
+    if(this.lanes)return this.stepSide('echoSpline',wire);
     if(!this.leftCorrection)return this.rawLeft(wire,details);
     const start=performance.now();
     this.leftCorrection.observe(wire);
@@ -600,6 +651,7 @@ export class EchoComparison {
     return t===this.finalT || t<=warmup || (t-Math.max(1,warmup))%this.mapStride===0;
   }
   stepRight(wire,sharedFit) {
+    if(this.lanes)return this.stepSide('guarded',wire);
     const start=performance.now(),before=this.rightGpuCalls();
     if(wire.t!==this.lastT+1)throw new RangeError('Snapshots must be consecutive from t=1');
     this.rightCorrection?.observe(wire);
@@ -726,6 +778,11 @@ export class EchoComparison {
     return proposal?.then?proposal.then(map):map(proposal);
   }
   stepSide(side,wire) {
+    if(this.lanes){
+      const lane=this.lanes[side];
+      const method=lane.side==='echoSpline'?undefined:lane.id;
+      return lane.stepSide(lane.side,receiverWire(wire,method,lane));
+    }
     if(side==='echoSpline')return this.stepLeft(wire);
     const result=this.stepRight(wire);
     if(isGatMethod(this.id)){
@@ -735,6 +792,11 @@ export class EchoComparison {
     return result;
   }
   step(wire) {
+    if(this.lanes){
+      const left=this.stepLeft(wire),right=this.stepRight(wire);
+      return left?.then || right?.then ? Promise.all([left,right]).then(([echoSpline,guarded])=>({echoSpline,guarded}))
+        : {echoSpline:left,guarded:right};
+    }
     const shared=this.fixedSpline===this.spline;
     const finish=echoSpline=>{
       const guarded=this.stepRight(wire,shared?echoSpline:undefined);
@@ -755,15 +817,28 @@ export class EchoComparison {
 export async function estimateFinalMaps(input,domain,wires,stationaryCandidates) {
   if(!Array.isArray(wires) || !wires.length || wires.some((wire,i)=>wire.t!==i+1))
     throw new RangeError('Expected nonempty consecutive snapshots from t=1');
-  const estimator=new EchoComparison({...input,snapshots:wires.length},domain,undefined,stationaryCandidates);
+  if(customComparison(input)){
+    const last=async slot=>{
+      const lane=comparisonLane(input,slot);
+      const maps=await finalMaps(lane.input,domain,wires,stationaryCandidates,lane.side);
+      return maps[lane.side];
+    };
+    return {echoSpline:await last('echoSpline'),guarded:await last('guarded')};
+  }
+  return finalMaps(input,domain,wires,stationaryCandidates);
+}
+
+async function finalMaps(input,domain,wires,stationaryCandidates,side) {
+  const estimator=new EchoComparison({...input,snapshots:wires.length},domain,side,stationaryCandidates);
   try{
     await estimator.loadModel({useGpu:!!globalThis.navigator?.gpu});
-    const shared=estimator.fixedSpline===estimator.spline;
+    const shared=!!estimator.spline && estimator.fixedSpline===estimator.spline;
     let slamFinal;
     for(const snapshot of wires){
       const wire=validateMeasuredSnapshot(snapshot);
       estimator.leftCorrection?.observe(wire);estimator.rightCorrection?.observe(wire);
-      estimator.spline.observe({t:wire.t,configs:wire.configs});
+      estimator.spline?.observe({t:wire.t,configs:wire.configs});
+      if(side==='echoSpline')continue;
       if(estimator.wmp){
         estimator.patchEvidence?.observe(wire);
         estimator.wmp.observe(wire);
@@ -778,7 +853,8 @@ export async function estimateFinalMaps(input,domain,wires,stationaryCandidates)
       }else if(isGatMethod(estimator.id)&&estimator.model.gpu)await estimator.model.observeAsync(wire);
       else estimator.model.observe(wire);
     }
-    const fit=estimator.splineGpu?await estimator.fitOnGpu(shared):estimator.spline.estimate(shared);
+    const fit=estimator.splineGpu?await estimator.fitOnGpu(shared):estimator.spline?.estimate(shared);
+    if(side==='echoSpline')return {echoSpline:{...(estimator.leftCorrection?.apply(fit)??fit),candidates:[]}};
     let guarded;
     if(estimator.wmp){
       const rows=estimator.patchRows(estimator.wmp.report());
@@ -795,7 +871,7 @@ export async function estimateFinalMaps(input,domain,wires,stationaryCandidates)
         await estimator.fitOnGpu(true,estimator.fixedSpline,estimator.fixedSplineGpu):estimator.fixedSpline.estimate(true);
       guarded=await estimator.correctedMap(fixedFit,wires.at(-1).configs.length);
     }else guarded=estimator.useGpu?await estimator.model.estimateAsync():estimator.model.estimate();
-    const {fit:internalFit,sideFits,...echoSpline}=estimator.leftCorrection?.apply(fit)??fit;
+    const {fit:internalFit,sideFits,...echoSpline}=estimator.leftCorrection?.apply(fit)??fit??{};
     return {echoSpline:{...echoSpline,candidates:[]},guarded:estimator.rightCorrection?.apply(guarded)??guarded};
   }finally{estimator.close();}
 }

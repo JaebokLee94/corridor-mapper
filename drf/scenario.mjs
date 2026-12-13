@@ -10,15 +10,15 @@ import { specularPoints } from './specular.mjs?v=20261002-model8';
 import { diffuseProfile, sampleDiffuse } from './diffuse.mjs?v=20261002-model8';
 import { createRng } from './rng.mjs';
 import { createUpperVariedRoute, UPPER_VARIED_ROUTE } from './upper-varied-route.mjs';
-import {apLayouts} from './ap-ranges.mjs?v=20261213-adaptive';
-import {freePoses} from './free-route.mjs?v=20261213-adaptive';
-import {layeredForwardPose} from './layered-forward-route.mjs?v=20261213-adaptive';
+import {apLayouts} from './ap-ranges.mjs?v=20261213-pairfit';
+import {freePoses} from './free-route.mjs?v=20261213-pairfit';
+import {layeredForwardPose} from './layered-forward-route.mjs?v=20261213-pairfit';
 import {createGeneralForwardRoute, GENERAL_FORWARD_ROUTE} from './general-forward-route.mjs';
-import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261213-adaptive';
+import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261213-pairfit';
 import { makeWire } from './wire.mjs';
-import { measureSlamWire } from './slam-measurements.mjs?v=20261213-adaptive';
+import { measureSlamWire } from './slam-measurements.mjs?v=20261213-pairfit';
 
-import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress, freeRouteRevision, fleetMotionRevision, closeFleetMotionRevision, usesCloseFleet } from './paper-preset.mjs?v=20261213-adaptive';
+import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress, freeRouteRevision, fleetMotionRevision, closeFleetMotionRevision, usesCloseFleet } from './paper-preset.mjs?v=20261213-pairfit';
 
 export const DEFAULT_INPUT = Object.freeze({
   scene: 'layered', wallSide: 'both', vehicles: 10, snapshots: 120, sigmaP: 0, sigmaD: 0.4,
@@ -55,7 +55,7 @@ export function normalizeInput(raw = {}) {
   if (raw.trajectory==='slam-layered-free' && raw.route!=='free')
     throw new RangeError('Free SLAM requires the free route.');
   if (raw.trajectory != null) p.trajectory = raw.trajectory;
-  else if (['spline-slam','spline-slam-range'].includes(raw.rightMethod)) p.trajectory = 'slam-curved';
+  else if ([raw.leftMethod,raw.rightMethod].some(id=>id==='spline-slam'||id==='spline-slam-range')) p.trajectory = 'slam-curved';
   if (seededRoutes.has(p.trajectory) && (p.scene!==PAPER_SETTINGS.scene || p.wallSide!=='upper' || ![3,10].includes(p.vehicles) || p.snapshots>100))
     throw new Error('The varied upper-wall route supports paper-upper, 3 or 10 vehicles and up to 100 snapshots');
   // Physical acquisition capability travels to caches and DGX. Older runs keep
@@ -100,6 +100,15 @@ export function normalizeInput(raw = {}) {
     || p.deltaM < 4 || p.deltaM > 60 || p.deltaD < 1 || p.deltaD > 20)
     throw new Error('Geometry limits: wall-shape amplitude 0–12 m, spacing 4–60 m; perturbation amplitude 0–3 m, spacing 1–20 m.');
   return p;
+}
+// Keep receiver IDs out of the physical cache and DGX requests. Only the local
+// measurement stage needs both IDs, plus a survey heading for archived Direct runs.
+function needsHeading(raw) {
+  return raw.route!=='free' && raw.slamInitialHeading===true &&
+    (raw.leftMethod==='spline-slam-range' || raw.rightMethod==='spline-slam-range');
+}
+export function measurementInput(input,raw={}) {
+  return {...input,leftMethod:raw.leftMethod,rightMethod:raw.rightMethod,slamInitialHeading:needsHeading(raw)};
 }
 // Archived layered inputs predate the explicit 100 m wall span.
 export const LAYERED_DOMAIN = Object.freeze([0, 80, -20, 50]);
@@ -351,8 +360,7 @@ export function generateTruthSnapshot(raw, spans, t, wallModel = null) {
   const p = truePoses(t, input.vehicles, wallModel, input.trajectory),
     activeWalls = [...new Set(spans.map(span => span.wall))];
   const truth = { t, p, configs: [] };
-  if (input.route!=='free' && t===1 && input.trajectory && (input.requireInitialV1Heading ||
-    (raw.rightMethod==='spline-slam-range' && raw.slamInitialHeading===true))) {
+  if (input.route!=='free' && t===1 && input.trajectory && (input.requireInitialV1Heading || needsHeading(raw))) {
     truth.v1InitialHeadingRad=nativeInitialV1Heading(wallModel,p[0][0],input.trajectory);
   }
   for (let i = 0; i < p.length; i++) for (let j = i + 1; j < p.length; j++) {
@@ -441,11 +449,9 @@ export function measureTruthSnapshot(raw, snapshot) {
     measured.configs.push({ i, j, pHat_i: pHat[i - 1], pHat_j: pHat[j - 1],
       Sigma_i: [sigma2, 0, sigma2], Sigma_j: [sigma2, 0, sigma2], paths });
   }
-  const slamInitialHeading = input.route!=='free' && raw?.slamInitialHeading===true;
-  const heading = t===1 && raw?.rightMethod==='spline-slam-range' && slamInitialHeading
-    ? snapshot.v1InitialHeadingRad : undefined;
-  return { truth, wire: measureSlamWire(makeWire(measured), p, {...input,slamInitialHeading},
-    raw?.rightMethod, heading) };
+  const sensors=measurementInput(input,raw);
+  const heading=t===1 && sensors.slamInitialHeading ? snapshot.v1InitialHeadingRad : undefined;
+  return { truth, wire: measureSlamWire(makeWire(measured), p, sensors, sensors.rightMethod, heading) };
 }
 /** Uncached composition preserves the existing truth/wire contract. */
 export function generateSnapshot(input, spans, t, wallModel = null) {
@@ -453,7 +459,7 @@ export function generateSnapshot(input, spans, t, wallModel = null) {
 }
 export async function generateScenario(raw, progress = () => {}) {
   const started = performance.now(), input = normalizeInput(raw), geometry = createSceneGeometry(input);
-  const measuredInput = raw?.rightMethod ? {...input, rightMethod:raw.rightMethod, slamInitialHeading:raw.slamInitialHeading} : input;
+  const measuredInput = measurementInput(input,raw);
   const truth = [], wire = [];
   for (let t = 1; t <= input.snapshots; t++) {
     const result = generateSnapshot(measuredInput, geometry.spans, t, geometry.wallModel);

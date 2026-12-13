@@ -45,19 +45,23 @@ test('the map heading owns the ordered selector; its form still saves/defaults t
   assert.equal(select.form,doc.querySelector('#settings'));
   assert.equal(doc.querySelector('[name="slamVariant"],#slamVariantField'),null);
   assert.equal(select.getAttribute('aria-label'),'Right-hand method');
+  const left=doc.getElementById('leftMethod');
+  assert.equal(left.getAttribute('aria-label'),'Left-hand method');
+  assert.equal(left.form,select.form);
+  assert.equal(left.value,'echoSpline');
   const help=doc.getElementById(select.getAttribute('aria-describedby'));
   assert.match(help.textContent,/does not learn vehicle trajectories/);
   assert.match(help.textContent,/trained on vehicle movement patterns/);
   assert.doesNotMatch(doc.body.textContent,/no training/i);
   assert.deepEqual(Object.keys(rightMethods),['gat','gat-range-fit','wmp','spline-cnn','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees','spline-slam','spline-slam-range','arc']);
-  assert.deepEqual(Array.from(select.options).filter(o=>!o.hidden).map(o=>o.value),['gat','gat-range-fit','wmp','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees','spline-slam','spline-slam-range','spline-slam:motion','spline-slam-range:motion']);
+  assert.deepEqual(Array.from(select.options).filter(o=>!o.hidden).map(o=>o.value),['echoSpline','gat','gat-range-fit','wmp','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees','spline-slam','spline-slam-range','spline-slam:motion','spline-slam-range:motion']);
   assert.deepEqual(activeRightMethods,Object.keys(rightMethods).filter(id=>id!=='spline-cnn'));
   assert.equal(rightMethods['spline-cnn'].name,'이전 EchoSpline-CNN');
   assert.equal(rightMethods['spline-cnn'].deprecated,true);
   assert.equal(experimentSettings({rightMethod:'wmf'}).rightMethod,undefined);
   for(const option of select.options){
     const [method,variant]=option.value.split(':');
-    assert.equal(option.text,isSplineSlam(method)?slamVariantName(method,variant):method==='spline-cnn-fast'?'EchoSpline-CNN (Rugged Wall Recovery)':rightMethods[method].name);
+    assert.equal(option.text,method==='echoSpline'?'EchoSpline':isSplineSlam(method)?slamVariantName(method,variant):method==='spline-cnn-fast'?'EchoSpline-CNN (Rugged Wall Recovery)':rightMethods[method].name);
   }
   assert.equal(select.value,'wmp');assert.equal(doc.querySelector('#showInterpolation').checked,true);
   assert.equal(select.querySelector('option[value="gbdt"]'),null);

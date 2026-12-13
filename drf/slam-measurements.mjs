@@ -1,24 +1,26 @@
-import {apLayouts,apPlans,measureAP} from './ap-ranges.mjs?v=20261213-adaptive';
+import {apLayouts,apPlans,measureAP} from './ap-ranges.mjs?v=20261213-pairfit';
 import {createRng} from './rng.mjs';
 
 // Surveyed starts are released only at t=1. The direct-range receiver gets
 // V1 alone, plus independently measured one-way distances for current pairs.
 // Input: current poses[V][2] in metres and unordered one-based pair IDs.
 // Work O(V) for all starts, O(V²) for all direct ranges.
-export function measureSlamWire(wire, poses, {seed,sigmaD,slamInitialHeading,apMode}, method, initialV1HeadingRad) {
-  const ranged = method === 'spline-slam-range';
-  if (!ranged && method !== 'spline-slam') return wire;
+export function measureSlamWire(wire, poses, {seed,sigmaD,slamInitialHeading,apMode,leftMethod}, method, initialV1HeadingRad) {
+  // Acquire each requested survey once. receiverWire projects this union per lane.
+  const ranged = method === 'spline-slam-range' || leftMethod === 'spline-slam-range';
+  const surveyed = method === 'spline-slam' || leftMethod === 'spline-slam';
+  if (!ranged && !surveyed) return wire;
   const result = {t:wire.t, configs:wire.configs};
   if (wire.t === 1) {
     if (ranged) result.slamAnchorStart = poses[0].slice();
-    else result.slamKnownStarts = poses.map(p => p.slice());
+    if (surveyed) result.slamKnownStarts = poses.map(p => p.slice());
     if (ranged && slamInitialHeading === true) {
       if (!Number.isFinite(initialV1HeadingRad) || Math.abs(initialV1HeadingRad) > Math.PI)
         throw new RangeError('Missing or invalid V1 initial heading in the physical source');
       result.slamAnchorHeadingRad = initialV1HeadingRad;
     }
   }
-  if (!ranged && apMode) result.slamAP=measureAP(apLayouts[apMode],poses,wire.t,seed,sigmaD,apPlans[apMode]);
+  if (surveyed && apMode) result.slamAP=measureAP(apLayouts[apMode],poses,wire.t,seed,sigmaD,apPlans[apMode]);
   if (ranged) result.slamDirectRanges = wire.configs.map(({i,j}) => {
     const a = poses[i - 1], b = poses[j - 1];
     const noise = createRng(seed, 'direct-range', wire.t, i, j).normal();
@@ -28,12 +30,12 @@ export function measureSlamWire(wire, poses, {seed,sigmaD,slamInitialHeading,apM
 }
 
 // Attach the selected sensors after reading physical paths from a cache or DGX.
-export function withSlamMeasurements(scene, method, {slamInitialHeading=false,v1InitialHeadingRad}={}) {
-  if (method !== 'spline-slam' && method !== 'spline-slam-range') return scene;
-  const ranged = method === 'spline-slam-range';
+export function withSlamMeasurements(scene, method, {leftMethod,slamInitialHeading=false,v1InitialHeadingRad}={}) {
+  const ranged = method === 'spline-slam-range' || leftMethod === 'spline-slam-range';
+  if (!ranged && method !== 'spline-slam' && leftMethod !== 'spline-slam') return scene;
   const wire = scene.wire.map((frame,k) => measureSlamWire(frame,
     frame.t === 1 || ranged || scene.input.apMode ? scene.truth[k].p : undefined,
-    {...scene.input,slamInitialHeading}, method,
+    {...scene.input,leftMethod,slamInitialHeading}, method,
     ranged && slamInitialHeading && frame.t === 1 ? v1InitialHeadingRad : undefined));
   return {...scene, wire};
 }

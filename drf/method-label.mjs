@@ -1,5 +1,13 @@
 // Keep the full name for screen readers and use the short label only when the rendered name wraps.
-const labels=[['EchoSpline-GBDT','ES-GBDT'],['EchoSpline-CNN (Rugged Wall Recovery)','EchoSpline-CNN']];
+const labels=[
+  [' (Computational Reduction)',''],
+  ['EchoSpline-GBDT','ES-GBDT'],
+  ['EchoSpline-CNN (Rugged Wall Recovery)','EchoSpline-CNN'],
+  ['EchoSpline-SLAM (No Direct · Geometry only)','No Direct · Geometry'],
+  ['EchoSpline-SLAM (Direct · Geometry only)','Direct · Geometry'],
+  ['EchoSpline-SLAM (No Direct · Motion prior)','No Direct · Motion prior'],
+  ['EchoSpline-SLAM (Direct · Motion prior)','Direct · Motion prior'],
+];
 export function fitMethodLabel(node){
   const text=node.dataset.fullMethodLabel;
   if(!text || !node.getClientRects().length)return;

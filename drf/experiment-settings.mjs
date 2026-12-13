@@ -1,13 +1,54 @@
 import {upperMapRevision} from './upper-map-revision.mjs?v=20261208-upper-map-speed';
-import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-adaptive&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-pairfit&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
-import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261213-adaptive';
-import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261213-adaptive';
+import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261213-pairfit';
+import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261213-pairfit';
 import {echoFitRevision,isSpatialInitializer,spatialInitializer} from './echospline-spatial.mjs?v=20261213-consensus';
-import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261213-adaptive';
+import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261213-pairfit';
 
-import { supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261213-adaptive&geom=2';
+import { supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261213-pairfit&geom=2';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
+
+export const pairFitRevision='pair-consensus-20261213';
+export const customComparison=input=>!!(input.leftMethod && input.leftMethod!=='echoSpline') || input.rightMethod==='echoSpline';
+const canUseAP=(method,variant)=>method==='spline-slam' && (variant??'geometry')==='geometry';
+
+// A slot is a display position. The native implementation still exposes the
+// spline as echoSpline and its alternative estimator as guarded.
+export function comparisonLane(input,slot){
+  if(!customComparison(input))return {input,side:slot};
+  const {leftMethod='echoSpline',leftSlamVariant,...base}=input;
+  const left=slot==='echoSpline',id=left?leftMethod:canonicalRightMethod(input.rightMethod);
+  const variant=left?leftSlamVariant:input.slamVariant;
+  if(!canUseAP(id,variant))delete base.apMode;
+  if(left){
+    // Normalize independently, so the other slot's SLAM model, map calibration
+    // and sensor choices never select the model in this slot.
+    Object.assign(base,{rightMethod:id==='echoSpline'?'wmp':id,slamVariant:variant??'geometry',
+      slamModel:undefined,directBank:false,directPredict:false,trajectory:undefined,
+      slamInitialHeading:false,slamForwardOnly:false,requireInitialV1Heading:false});
+    return {input:simulatorSettings(base),side:id==='echoSpline'?'echoSpline':'guarded'};
+  }
+  if(id==='echoSpline')delete base.rightMethod;
+  return {input:base,side:id==='echoSpline'?'echoSpline':'guarded'};
+}
+
+function comparisonSettings(raw){
+  const {leftMethod='echoSpline',leftSlamVariant,...base}=raw;
+  const id=canonicalRightMethod(leftMethod);
+  if(id!=='echoSpline' && !Object.hasOwn(rightMethods,id))throw new RangeError('Unknown left-hand comparison method');
+  if(base.rightMethod==='echoSpline')delete base.rightMethod;
+  if(canUseAP(id,leftSlamVariant) && !canUseAP(base.rightMethod,base.slamVariant))delete base.apMode;
+  const result=experimentSettings(base);
+  if(raw.rightMethod==='echoSpline')result.rightMethod='echoSpline';
+  if(id!=='echoSpline')result.leftMethod=id;
+  if(isSplineSlam(id))result.leftSlamVariant=leftSlamVariant??'geometry';
+  const left=comparisonLane({...result,apMode:raw.apMode},'echoSpline').input;
+  if(left.trajectory)result.trajectory=left.trajectory;
+  if(left.apMode)result.apMode=left.apMode;
+  if(left.pairFitRevision)result.pairFitRevision=left.pairFitRevision;
+  return result;
+}
 
 // Links to the removed upper-wall corridor route open the random route with the same seed.
 export function simulatorPageSettings(raw={}) {
@@ -15,6 +56,8 @@ export function simulatorPageSettings(raw={}) {
     raw={...raw,route:'random'};
   // A new page run chooses a trained receiver, even when a link predates the selector.
   const variant=raw.slamVariant??'geometry';
+  if(raw.leftSlamVariant==='matching'&&!supportsWallMatching({...raw,rightMethod:raw.leftMethod}))
+    raw={...raw,leftSlamVariant:'geometry'};
   return simulatorSettings({...raw,slamVariant:variant==='matching'&&!supportsWallMatching(raw)?'geometry':variant});
 }
 
@@ -41,7 +84,7 @@ export function simulatorSettings(raw={}) {
     : supportsOmitMotion(raw.rightMethod,vehicles) ? randomOmitRevision
     : supportsDriftMotion(raw.rightMethod,vehicles) ? randomDriftRevision : supportsDirectionalMotion(raw.rightMethod,vehicles)
     ? randomDirectionalRevision : raw.rightMethod === 'spline-slam-range' && vehicles === 10 ? randomFormationRevision : randomWallReadoutRevision;
-  return experimentSettings({...raw,echoFitRevision,wideFitRevision,randomWallReadoutRevision:wallRevision,randomPoseReadoutRevision,upperMapRevision,independentPoseRevision:poseRevision,echoPoseRevision:nearEchoRevision,fleetMotionRevision:layered?fleetRevision:undefined,routeRevision:independent?upperRouteRevision:undefined,wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true,mapCalibration:wall100Revision,
+  return experimentSettings({...raw,echoFitRevision,pairFitRevision,wideFitRevision,randomWallReadoutRevision:wallRevision,randomPoseReadoutRevision,upperMapRevision,independentPoseRevision:poseRevision,echoPoseRevision:nearEchoRevision,fleetMotionRevision:layered?fleetRevision:undefined,routeRevision:independent?upperRouteRevision:undefined,wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true,mapCalibration:wall100Revision,
     ...(isSplineSlam(canonicalRightMethod(raw.rightMethod))?{slamForwardOnly:true,slamInitialHeading:false,requireInitialV1Heading:false}:{})});
 }
 
@@ -55,6 +98,7 @@ export function slamReceiverSettings(input){
 
 // A SLAM comparison changes the physical trajectory used by both estimators.
 export function experimentSettings(raw={}) {
+  if(customComparison(raw))return comparisonSettings(raw);
   const predict=raw.rightMethod==='spline-slam-predict' ||
     (raw.rightMethod==='spline-slam-range' && raw.directBank===true && raw.directPredict===true);
   const bank=predict || raw.rightMethod==='spline-slam-bank' || (raw.directBank===true && raw.rightMethod==='spline-slam-range');
@@ -133,6 +177,8 @@ export function experimentSettings(raw={}) {
   const currentFit=!input.splineInitializer || input.splineInitializer===spatialInitializer;
   if(raw.echoFitRevision===echoFitRevision && wideSensors && input.sigmaP===0 && currentFit)
     input.echoFitRevision=echoFitRevision;
+  if(raw.pairFitRevision===pairFitRevision && wideSensors && input.sigmaP===0 && currentFit && rightMethods[method]?.pairSelector)
+    input.pairFitRevision=pairFitRevision;
   // Changing left-side spline settings must not switch the GAT checkpoint.
   if(raw.wideFitRevision===wideFitRevision && wideSensors &&
       (isSplineSlam(method) ? variant==='motion' && input.snapshots<=100 :

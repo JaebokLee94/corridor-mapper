@@ -1,5 +1,5 @@
 // Display and evaluation only. Positions are in the simulator's world axes (metres).
-export function slamMapFrame(scenario, t, result, records, joined) {
+export function slamMapFrame(scenario, t, result, records, joined, side='guarded') {
   if (!t || !scenario) return null;
   const estimated=result?.estimatedPoses??[],reference=scenario.truth?.[t-1]?.p??[];
   const first=scenario.wire?.[0]?.configs?.find(c=>c.i===1 || c.j===1);
@@ -9,7 +9,7 @@ export function slamMapFrame(scenario, t, result, records, joined) {
   const allVehicles=result?.posePopulation==='all' || !!result?.knownStartsWorld?.length;
   let sumSquared=0,validFrames=0;
   for (let k=0;k<t;k++) {
-    const poses=(k===t-1?result:records?records[k]?.result:joined?.[k]?.methods?.guarded)?.estimatedPoses;
+    const poses=(k===t-1?result:records?records[k]?.result:joined?.[k]?.methods?.[side])?.estimatedPoses;
     const truth=scenario.truth?.[k]?.p;
     if(allVehicles && truth?.length>0 && truth.length===reference.length && poses?.length===truth.length){
       for(let i=0;i<poses.length;i++)sumSquared+=(poses[i][0]-truth[i][0])**2+(poses[i][1]-truth[i][1])**2;

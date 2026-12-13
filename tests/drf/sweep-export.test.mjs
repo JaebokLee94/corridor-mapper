@@ -82,3 +82,16 @@ test('legacy summary rows retain their historical identity and absent protocol r
   assert.equal(parsed.objects.length, 1); assert.equal(parsed.objects[0].method, 'historical');
   assert.equal(parsed.objects[0].selection_threshold, ''); assert.equal(parsed.objects[0].summary_recall, '0.8');
 });
+
+test('movable sweep estimators keep each actual ID and its display side, including equal selections', () => {
+  const runs=['echoSpline','pair-ridge'].map(rightMethod=>({
+    input:{leftMethod:'pair-ridge',rightMethod},
+    protocol:{echoSpline:{id:'pair-ridge'},guarded:{id:rightMethod}},
+    methods:{guarded:{summary:{recall:.6}},echoSpline:{summary:{recall:.7}}}
+  }));
+  const {objects}=readCsv(sweepCsv(runs));
+  assert.deepEqual(objects.map(r=>[r.method,r.side,r.summary_recall]),[
+    ['pair-ridge','left','0.7'],['echoSpline','right','0.6'],
+    ['pair-ridge','left','0.7'],['pair-ridge','right','0.6']
+  ]);
+});

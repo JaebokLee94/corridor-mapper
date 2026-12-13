@@ -243,8 +243,12 @@ test('random route calibration selects only fitted receivers and retains the lef
     assert.equal(init.wideFitRevision,'wide-fit-20261213');
     const base=echoProtocol({...a,wideFitRevision:undefined}),live=echoProtocol(a);
     assert.deepEqual(live.echoSpline,base.echoSpline);
-    const switched=!id.startsWith('pair') || (vehicles===10 && id!=='pair-ridge');
-    assert.equal(live.guarded.revision.includes('wide-fit'),switched,id);
+    const pair=id.startsWith('pair');
+    assert.equal(live.guarded.revision.includes(pair?'pair-consensus':'wide-fit'),true,id);
+    if(pair){
+      const archived=echoProtocol({...a,pairFitRevision:undefined});
+      assert.equal(archived.guarded.revision.includes('wide-fit'),vehicles===10 && id!=='pair-ridge');
+    }
     assert.equal(live.guarded.revision,echoProtocol({...init,sigmaD:init.sigmaR}).guarded.revision);
   }
 });

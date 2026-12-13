@@ -1,4 +1,4 @@
-import { setMethodLabel } from './method-label.mjs?v=20261118-device-selection-final';
+import { setMethodLabel } from './method-label.mjs?v=20261213-pairfit';
 // Table/selector/axis labels for lengths of the reconstructed map, not added gaps.
 export const centreMetricNames = {count:['Centre links','Centre links'], lengthM:['Map length [m]','Map [m]'], offWallM:['Off-wall length [m]','Off-wall [m]'], falseBridges:['Off-wall links','Off-wall links']};
 // Read only the post-hoc evaluation for one method at the selected snapshot.
@@ -15,15 +15,16 @@ export function interpolationPair(frame, method, kind) {
   return [interpolationResult(e, kind) ?? null, raw];
 }
 
-export function renderInterpolationPanel(get, mode, kind, frame, format, legacy=!!frame?.methods?.baseline, rightName='WM-P', rightSolo=false) {
-  const echo=mode==='echoSpline'||rightSolo, single = mode !== 'compare' && !echo, name = mode === 'baseline' ? 'WM-F' : legacy?'WM-P':rightName;
+export function renderInterpolationPanel(get, mode, kind, frame, format, legacy=!!frame?.methods?.baseline, rightName='WM-P', rightSolo=false, leftName='EchoSpline', leftSolo=mode==='echoSpline') {
+  const oneCurve=leftSolo||rightSolo, single=mode!=='compare' && !oneCurve;
+  const name=legacy?(mode==='baseline'?'WM-F':'WM-P'):mode==='echoSpline'?leftName:rightName;
   get('methodMetrics').hidden = single;
   get('interpolationMetrics').hidden = !single;
   get('historyMetric').hidden = single;
   get('interpolationChartMetric').hidden = !single;
   const centre=['centre','checked'].includes(kind);
   const interpolation = kind==='checked' ? 'Extended centre spline' : centre ? 'Centre spline' : kind === 'extended' ? 'Extended linear' : kind === 'hermite' ? 'Gap Hermite' : 'Linear';
-  setMethodLabel(get('resultsTitle'),single ? name + ' interpolation' : echo?(rightSolo?rightName:'EchoSpline')+' fit':'Method comparison');
+  setMethodLabel(get('resultsTitle'),single ? name + ' interpolation' : oneCurve?name+' fit':'Method comparison');
   get('evaluationNote').textContent = single
     ? interpolation + ' · 0.4 m tolerance'
     : '0.4 m tolerance · same measured prefix';
@@ -31,7 +32,7 @@ export function renderInterpolationPanel(get, mode, kind, frame, format, legacy=
     get('evaluationNote').textContent = 'Extended linear · may cross openings';
   const completedLabel = kind==='checked' ? 'Ext. centre spline' : interpolation;
   get('interpolatedMapHeading').textContent = completedLabel;
-  setMethodLabel(get('historyFirst'),single ? completedLabel : legacy?'WM-P':rightSolo?rightName:'EchoSpline');
+  setMethodLabel(get('historyFirst'),single ? completedLabel : legacy?'WM-P':rightSolo?rightName:leftName);
   setMethodLabel(get('historySecond'),single ? get('rawMapHeading').textContent : legacy?'WM-F':rightName);
   const selector = get(single ? 'interpolationChartMetric' : 'historyMetric');
   if(single){
@@ -49,7 +50,7 @@ export function renderInterpolationPanel(get, mode, kind, frame, format, legacy=
   const metric = selector.selectedOptions[0].textContent;
   get('metricChart').setAttribute('aria-label', single
     ? name + ' ' + metric + ' with ' + completedLabel.toLowerCase() + ' and the raw map without interpolation over computed snapshots.'
-    : metric + (echo?' for '+(rightSolo?rightName:'EchoSpline'):legacy?' for WM-P and WM-F':' for EchoSpline and '+rightName) + ' over computed snapshots.');
+    : metric + (oneCurve?' for '+name:legacy?' for WM-P and WM-F':' for '+leftName+' and '+rightName) + ' over computed snapshots.');
   if (!single) return;
   const pair = interpolationPair(frame, mode, kind);
   for (const row of get('interpolationMetrics').tBodies[0].rows) {

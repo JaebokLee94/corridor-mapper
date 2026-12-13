@@ -1,10 +1,10 @@
-import {receiverWire} from './slam-measurements.mjs?v=20261213-adaptive';
+import {receiverWire} from './slam-measurements.mjs?v=20261213-pairfit';
 import { directBankClient } from './direct-bank.mjs?v=20261210-facet-dwell-6';
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261213-adaptive&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261213-adaptive';
+import { comparisonLane, experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261213-pairfit&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261213-pairfit';
 import { createGrid } from './field.mjs?v=20261127-field-prefetch';
 import { createDisplayField } from './display-field.mjs?v=20261127-field-prefetch';
-import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261213-adaptive&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261213-pairfit&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { createPSPTEvaluator, createWallEvaluationReference } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 
 /** Yield within the worker so pause/cancel commands run between snapshots.
@@ -63,7 +63,7 @@ export function createRunEngine({emit,yieldTask=yieldWorkerTask,prepare=generate
     for(const lane of Object.values(run.lanes))lane.pending.delete(t);
     const frame={...display.field};
     frame.methods={echoSpline:left.result,guarded:right.result};
-    frame.candidates=right.result.candidates;frame.psptMs=right.result.ms;frame.method=run.method;
+    frame.candidates=right.result.candidates;frame.psptMs=right.result.ms;frame.method=right.evaluation.method;
     left.evaluation.diagnostics=right.evaluation.diagnostics;
     const evaluation={...right.evaluation,methods:{echoSpline:left.evaluation,guarded:right.evaluation}};
     run.next=t;
@@ -72,9 +72,9 @@ export function createRunEngine({emit,yieldTask=yieldWorkerTask,prepare=generate
 
   function recordMethod(run,side,t,at,result){
     const lane=run.lanes[side];
-    const evaluation=lane.evaluator.step({t,...result,method:run.method,curveMethod:side==='echoSpline'?side:run.input.rightMethod},
+    const evaluation=lane.evaluator.step({t,...result,method:lane.id==='wmp'?'guarded-tuned':lane.id,curveMethod:lane.id},
       side==='echoSpline'?{diagnostics:{}}:null,result.bridges,result.extendedBridges,result.checkedChains);
-    if(side==='guarded' && run.input.directBank && !result.mapUpdated){
+    if(lane.id==='spline-slam-range' && lane.input.directBank && !result.mapUpdated){
       // No wall was requested at this time. A zero F1 would record a failed estimate.
       Object.assign(evaluation,{recall:null,surfacePrecision:null,f1:null,missing:null,interpolation:{rawMap:{}},
         metricDefinition:'Vehicle positions only. The wall is evaluated at the end of the requested prefix.'});
@@ -134,8 +134,8 @@ export function createRunEngine({emit,yieldTask=yieldWorkerTask,prepare=generate
         continue;
       }
       const snapshot=run.wire[lane.next];
-      // Only the selected right-hand estimator receives its surveyed starts or direct ranges.
-      const wire=receiverWire(snapshot,side==='guarded'?run.input.rightMethod:undefined,run.input);
+      // A scene may contain both surveys. Project each receiver's sensors before posting.
+      const wire=receiverWire(snapshot,lane.id,lane.input);
       const result=await lane.client.step(wire,lane.limit);
       if(!current(run))return;
       // A field ready before the maps start is already available at replay time zero.
@@ -180,8 +180,7 @@ export function createRunEngine({emit,yieldTask=yieldWorkerTask,prepare=generate
     const input=normalizeInput(message.input);
     if(input.sigmaD===0)throw new Error('Both methods require range SD σd > 0.');
     const run=active={requestId:message.requestId,input,next:0,target:'running',lanes:{},elapsed:0,
-      viewBounds:message.viewBounds,limit:message.single?1:input.snapshots,
-      method:!input.rightMethod||input.rightMethod==='wmp'?'guarded-tuned':input.rightMethod};
+      viewBounds:message.viewBounds,limit:message.single?1:input.snapshots};
     status(run,'running');
     try {
       const scenario=await prepare(input,(t,total)=>{
@@ -196,10 +195,13 @@ export function createRunEngine({emit,yieldTask=yieldWorkerTask,prepare=generate
       prefetchView(run,scenario.wire,scenario.domain);
       const evaluationReference=createWallEvaluationReference(scenario);
       await Promise.all(sides.map(async side=>{
-        const client=side==='guarded' && input.directBank
-          ? directBankClient(input.vehicles,limit=>scenario.wire.slice(0,limit).map(s=>receiverWire(s,input.rightMethod,input)),fetch,input.directPredict)
-          : createMethod(side,input,scenario.domain);
-        const lane=run.lanes[side]={client,pending:new Map(),next:0,limit:run.limit};
+        // Saved frames retain their slot keys even if both methods use the same native side.
+        const {side:native,input:settings}=comparisonLane(input,side);
+        const id=native==='echoSpline'?'echoSpline':settings.rightMethod??'wmp';
+        const client=id==='spline-slam-range' && settings.directBank
+          ? directBankClient(settings.vehicles,limit=>scenario.wire.slice(0,limit).map(s=>receiverWire(s,id,settings)),fetch,settings.directPredict)
+          : createMethod(native,settings,scenario.domain);
+        const lane=run.lanes[side]={client,id,input:settings,pending:new Map(),next:0,limit:run.limit};
         await client?.ready;
         if(current(run))lane.evaluator=createPSPTEvaluator(scenario,grid,evaluationReference);
       }));

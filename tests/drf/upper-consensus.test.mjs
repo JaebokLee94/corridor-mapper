@@ -30,7 +30,11 @@ test('upper-wall fit keeps the same right-hand GAT and preserves archived compar
       const other=settings({vehicles,speedProfile,rightMethod});
       const c=new EchoComparison(other,[0,100,-40,50]);
       assert.deepEqual(c.protocol.echoSpline,p.echoSpline);
-      assert(!c.pairEstimator?.spline.consensusRadius && !c.fixedSpline?.consensusRadius);
+      if(rightMethod==='pair-gbdt'){
+        assert.equal(c.pairEstimator.spline.consensusRadius,vehicles===3?5:8);
+        assert.notEqual(c.pairEstimator.spline,c.spline);
+      }
+      assert(!c.fixedSpline?.consensusRadius);
       c.close();
     }
   }

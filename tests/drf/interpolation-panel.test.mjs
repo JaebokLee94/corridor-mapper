@@ -34,5 +34,14 @@ test('interpolation panel follows method and geometry without changing raw recal
   render('baseline');
   assert.equal(selector.value,'count');
   assert.match($('metricChart').getAttribute('aria-label'),/WM-F Gaps joined/);
+  const reversed={methods:{echoSpline:frame.methods.guarded,guarded:{method:'echoSpline'}}};
+  renderInterpolationPanel($,'echoSpline','hermite',reversed,fmt,false,'EchoSpline',false,'WM-P',false);
+  assert.deepEqual(recalls(),['80.0','50.0']);
+  assert.equal($('resultsTitle').textContent,'WM-P interpolation');
+  renderInterpolationPanel($,'compare','hermite',reversed,fmt,false,'EchoSpline',false,'WM-P',false);
+  assert.equal($('historyFirst').textContent,'WM-P');assert.equal($('historySecond').textContent,'EchoSpline');
+  assert.match($('metricChart').getAttribute('aria-label'),/WM-P and EchoSpline/);
+  renderInterpolationPanel($,'guarded','hermite',reversed,fmt,false,'EchoSpline',true,'WM-P',false);
+  assert.equal($('resultsTitle').textContent,'EchoSpline fit');
   window.close();
 });

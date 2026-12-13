@@ -1,5 +1,5 @@
-import { normalizeInput, createSceneGeometry, generateTruthSnapshot, measureTruthSnapshot, generateSnapshot } from './scenario.mjs?v=20261213-adaptive';
-import { getTruthBundle } from './truth-cache.mjs?v=20261213-adaptive';
+import { normalizeInput, measurementInput, createSceneGeometry, generateTruthSnapshot, measureTruthSnapshot, generateSnapshot } from './scenario.mjs?v=20261213-pairfit';
+import { getTruthBundle } from './truth-cache.mjs?v=20261213-pairfit';
 
 const eligible = input => input.seed >= 1 && input.seed <= 10 && input.vehicles <= 10;
 /** Read existing raw paths only. A miss must never generate paths, add noise or
@@ -66,7 +66,7 @@ export async function buildTruthBundle(raw, progress = () => {}) {
 export function createScenarioPreparer({ cache = { getTruthBundle }, yieldTask = yieldGeneration } = {}) {
   return async function prepare(raw, progress = () => {}, { onCache = () => {}, onPhase = () => {}, onMeasured } = {}) {
     const started = performance.now(), input = normalizeInput(raw);
-    const measuredInput = raw?.rightMethod ? {...input,rightMethod:raw.rightMethod,slamInitialHeading:raw.slamInitialHeading} : input;
+    const measuredInput = measurementInput(input,raw);
     if (!eligible(input)) {
       onPhase('generating');
       onCache({ source: 'uncached', vehicles: input.vehicles, snapshots: input.snapshots });
@@ -75,7 +75,7 @@ export function createScenarioPreparer({ cache = { getTruthBundle }, yieldTask =
     let latest = 0;
     const report = t => { latest = Math.max(latest, t); progress(latest, input.snapshots); };
     onPhase('loading');
-    const cacheInput = raw?.rightMethod==='spline-slam-range' && raw.slamInitialHeading===true
+    const cacheInput = measuredInput.slamInitialHeading
       ? {...input,requireInitialV1Heading:true} : input;
     const { bundle, source } = await cache.getTruthBundle(cacheInput, () => {
       onPhase('generating');

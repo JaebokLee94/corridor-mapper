@@ -1,9 +1,9 @@
 import {configureKnownSpline} from './known-spline.mjs?v=20261213-consensus';
-import {apLayouts} from './ap-ranges.mjs?v=20261213-adaptive';
+import {apLayouts} from './ap-ranges.mjs?v=20261213-pairfit';
 import layers from './geometry-weights.mjs?v=20261213-geometry';
-import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261213-adaptive&geom=2';
+import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261213-pairfit&geom=2';
 import {wallMatcher} from './wall-matching.mjs?v=20261213-match';
-import {usesWallMatching,wallMatchingRevision,geometrySlamRevision,slamVariantName} from './right-methods.mjs?v=20261213-adaptive&geom=2';
+import {usesWallMatching,wallMatchingRevision,geometrySlamRevision,slamVariantName} from './right-methods.mjs?v=20261213-pairfit&geom=2';
 
 function linear(x,index){
   const [w,b]=layers[index];

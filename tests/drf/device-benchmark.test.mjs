@@ -100,6 +100,32 @@ test('benchmark shares physical measurements but passes each SLAM worker only it
   }
 });
 
+test('benchmark runs its own methods independently of the display slots',async()=>{
+  const cases=benchmarkCases({...base,leftMethod:'pair-ridge',rightMethod:'echoSpline'});
+  const f=fixture();
+  const record=await startDeviceBenchmark({cases,methods:['echoSpline'],repeats:1,warmup:false,
+    prepare:async()=>scene,makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
+  assert.equal(record.status,'complete');
+  assert.deepEqual(f.calls.map(c=>c.method),['echoSpline','echoSpline']);
+  for(const {input} of f.calls)assert(!('leftMethod' in input));
+});
+
+test('benchmark keeps separate Direct and No Direct variants across fleet sizes',async()=>{
+  const cases=benchmarkCases({...base,scene:'layered',route:'free',leftMethod:'spline-slam',
+    leftSlamVariant:'matching',rightMethod:'spline-slam-range',slamVariant:'motion'},'matrix');
+  const f=fixture();
+  const record=await startDeviceBenchmark({cases,methods:['spline-slam-range','spline-slam'],repeats:1,warmup:false,
+    prepare:async input=>{
+      const p=Array.from({length:input.vehicles},(_,k)=>[0,k]);
+      return {...scene,truth:[{p},{p}],wire:scene.wire.map(w=>measureSlamWire(w,p,input,input.rightMethod))};
+    },makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
+  assert.equal(record.status,'complete');
+  for(const {method,input} of f.calls){
+    assert(!('leftMethod' in input || 'leftSlamVariant' in input));
+    assert.equal(input.slamVariant,method==='spline-slam-range'?'motion':input.vehicles===3?'matching':'geometry');
+  }
+});
+
 test('benchmark gives fixed AP observations only to No Direct',async()=>{
   const cases=benchmarkCases({...base,snapshots:100,scene:'layered',route:'free',rightMethod:'spline-slam',apMode:'fixed2'});
   const f=fixture(),p=[[0,1],[0,2],[0,3]],methods=['spline-slam-range','spline-slam','echoSpline'];

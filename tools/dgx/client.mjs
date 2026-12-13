@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { deserialize } from 'node:v8';
 import { gunzipSync } from 'node:zlib';
-import { normalizeInput } from '../../drf/scenario.mjs';
+import { normalizeInput, measurementInput } from '../../drf/scenario.mjs';
 import { createTruthCache, createNodeStore } from '../../drf/truth-cache.mjs';
 import { createScenarioPreparer, prepareScenario, warmTruthCache } from '../../drf/prepare-scenario.mjs';
 
@@ -18,7 +18,8 @@ function configuredEndpoint() {
 export async function remoteScenario(raw, endpoint, progress=()=>{}, physicalOnly=false) {
   const input=normalizeInput(raw), url=new URL('/v1/measure',endpoint);
   const {requireInitialV1Heading,apMode,...physicalInput}=input;
-  const needHeading=requireInitialV1Heading===true || (raw?.rightMethod==='spline-slam-range' && raw.slamInitialHeading===true);
+  const {leftMethod,rightMethod,slamInitialHeading}=measurementInput(input,raw);
+  const needHeading=requireInitialV1Heading===true || slamInitialHeading;
   if(url.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(url.hostname)) throw new Error('Use a loopback SSH tunnel');
   const started=performance.now(), truth=Array(input.snapshots), wire=Array(input.snapshots);
   const abort=new AbortController(), signal=AbortSignal.any([abort.signal,AbortSignal.timeout(120000)]);
@@ -35,7 +36,7 @@ export async function remoteScenario(raw, endpoint, progress=()=>{}, physicalOnl
       for(const [i,frame] of chunk.frames.entries()) {
         const t=start+i;
         const physical=physicalOnly ? frame : frame.truth;
-        if (!physicalOnly && t===1 && raw?.slamInitialHeading===true) v1InitialHeadingRad=frame.v1InitialHeadingRad;
+        if (!physicalOnly && t===1 && slamInitialHeading) v1InitialHeadingRad=frame.v1InitialHeadingRad;
         if(physical.t!==t || (!physicalOnly && (frame.wire.t!==t||frame.wire.configs.length!==input.vehicles*(input.vehicles-1)/2))) throw new Error('DGX snapshot mismatch');
         truth[t-1]=physical; if(!physicalOnly) wire[t-1]=frame.wire;
       }
@@ -55,7 +56,7 @@ export async function remoteScenario(raw, endpoint, progress=()=>{}, physicalOnl
   }
   if(physicalOnly) return {vehicles:input.vehicles,snapshots:input.snapshots,geometry,truth};
   return withSlamMeasurements({input,...geometry,truth,wire,simulatorMs:performance.now()-started,measurementBackend:'dgx-cuda',measurementBytes:bytes},
-    raw?.rightMethod,{slamInitialHeading:raw?.slamInitialHeading,v1InitialHeadingRad});
+    rightMethod,{leftMethod,slamInitialHeading,v1InitialHeadingRad});
 }
 // Keep Linux/CUDA-produced paths separate from the original CPU bank. Preserve its
 // noise-independent key, capacity checks and eviction limits for seeds 1–10.

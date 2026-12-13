@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { EchoComparison } from '../../drf/echo-comparison.mjs';
 import { computationDevice } from '../../drf/compute-device.mjs';
-import { experimentSettings, simulatorSettings, slamReceiverSettings } from '../../drf/experiment-settings.mjs';
+import { comparisonLane, customComparison, pairFitRevision, experimentSettings, simulatorSettings, slamReceiverSettings } from '../../drf/experiment-settings.mjs';
 import { workerMethod } from '../../drf/method-client.mjs';
 import { isGatMethod, isSplineSlam, isFreeSlam, isGeometrySlam, layeredSlamMode, usesUpperTrainedSlam, upperForwardRevision, canonicalRightMethod } from '../../drf/right-methods.mjs';
 
@@ -89,7 +89,8 @@ test('Auto uses the fleet policy while explicit CPU, GPU and spline overrides re
 // The device fixtures inject mock GPU stages into a classic VM script.
 function comparisonScript(){
   const source=readFileSync(new URL('../../drf/echo-comparison.mjs',import.meta.url),'utf8');
-  return source.slice(source.indexOf('function usesUpperWmp('),source.indexOf('// Final-only runs')).replace(/^export (?=class |function )/gm,'');
+  const pairHelper=source.slice(source.indexOf('function reducedFit('),source.indexOf('export function echoProtocol('));
+  return pairHelper+source.slice(source.indexOf('function usesUpperWmp('),source.indexOf('// Final-only runs')).replace(/^export (?=class |function )/gm,'');
 }
 
 test('current and migrated CNN requests initialize only the selected CPU, fleet Auto and mixed GPU stages',async()=>{
@@ -101,7 +102,7 @@ test('current and migrated CNN requests initialize only the selected CPU, fleet 
     [{vehicles:3,computeDevice:'gpu'},true,true],
   ]){
     const allocated={spline:0,neural:0},closed={spline:0,neural:0};
-    const context=vm.createContext({knownSplineRecipe,configureKnownSpline,wallConfiguration,calibrationFor,createMapCorrection,computationDevice,canonicalRightMethod,isGatMethod,isSplineSlam,isFreeSlam,isGeometrySlam,slamReceiverSettings,layeredSlamMode,usesUpperTrainedSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
+    const context=vm.createContext({comparisonLane,customComparison,pairFitRevision,knownSplineRecipe,configureKnownSpline,wallConfiguration,calibrationFor,createMapCorrection,computationDevice,canonicalRightMethod,isGatMethod,isSplineSlam,isFreeSlam,isGeometrySlam,slamReceiverSettings,layeredSlamMode,usesUpperTrainedSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
       EchoSpline:class {constructor(){this.grid={};}},modelData:async()=>({}),
       neuralRuntime:async name=>{assert.equal(name,'spline-cnn-fast');return {weights:{'start.weight':{shape:[3,3,23,64]}}};},
       createSplineGpu:async()=>{allocated.spline++;return {destroy(){closed.spline++;}};},
@@ -137,7 +138,7 @@ test('combined comparisons allocate each spline stage independently and share on
   const classSource=comparisonScript();
   for(const [leftGpu,rightGpu] of [[false,true],[true,false],[true,true],[false,false]]){
     const allocations=[];
-    const context=vm.createContext({knownSplineRecipe,configureKnownSpline,wallConfiguration,calibrationFor,createMapCorrection,
+    const context=vm.createContext({comparisonLane,customComparison,pairFitRevision,knownSplineRecipe,configureKnownSpline,wallConfiguration,calibrationFor,createMapCorrection,
       computationDevice:(_input,method)=>({requested:'auto',neural:false,spline:method==='echoSpline'?leftGpu:rightGpu}),
       canonicalRightMethod,isGatMethod,isSplineSlam,isFreeSlam,isGeometrySlam,slamReceiverSettings,layeredSlamMode,usesUpperTrainedSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
       EchoSpline:class {constructor(options){this.options=options;this.initializer=options.initializer??spatialInitializer;this.fixedSupport=options.support??(this.initializer===spatialInitializer?null:8);this.grid={};}},

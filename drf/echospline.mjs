@@ -181,32 +181,40 @@ function tangentSupports(tracks,signs,limits,sides,sigmaRange) {
 // across nearby frames on that link. Curvature allows O(dx²) intercept error.
 // E measured echoes, K returns in a link window, A=81 slopes: O(AEK) time,
 // O(E) temporary storage. Output [x (m), y (m), dy/dx] for the existing spline.
-function upperContacts(pairs,[lo,hi],radius){
+function upperContacts(pairs,[lo,hi],radius,cache){
   const points=[];
   for(const {frames} of pairs.values()){
-    const rows=[];
+    const rows=[],pending=[];
+    const closedThrough=frames.at(-1).t-radius;
     for(const {a,b,rs,t} of frames){
       const dx=b[0]-a[0],dy=b[1]-a[1];
-      for(const d of rs){
+      const settled=cache?.get(rs);
+      for(let j=0;j<rs.length;j++){
+        const d=rs[j];
         const v=d*d-dx*dx-dy*dy;
-        if(d>0 && v>.01)rows.push({t,dx,dy,v,x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,
-          top:Math.max(a[1],b[1]),best:2.5});
+        if(!(d>0 && v>.01))continue;
+        const row={t,dx,dy,v,x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,
+          top:Math.max(a[1],b[1]),best:2.5,hit:settled?.[j],rs,j};
+        rows.push(row);
+        if(row.hit===undefined)pending.push(row);
       }
     }
     let first=0,end=0;
-    for(const p of rows){
+    for(const p of pending){
       while(rows[first].t<p.t-radius)first++;
       while(end<rows.length && rows[end].t<=p.t+radius)end++;
       p.first=first;p.end=end;
     }
-    for(let i=-40;i<=40;i++){
+    const start=pending[0]?.first??rows.length;
+    for(let i=-40;i<=40 && pending.length;i++){
       const slope=.025*i;
-      for(const p of rows){
+      for(let j=start;j<rows.length;j++){
+        const p=rows[j];
         const dot=p.dy-slope*p.dx,r=Math.sqrt(p.v*(1+slope*slope)+dot*dot);
         p.h=p.y-slope*p.x+r/2;
         p.cx=p.x+(p.dx*dot-p.v*slope)/(2*r);
       }
-      for(const p of rows){
+      for(const p of pending){
         const cy=p.h+slope*p.cx;
         if(cy<p.top-.2 || p.cx<lo || p.cx>hi)continue;
         let mass=0,shift=0;
@@ -221,7 +229,15 @@ function upperContacts(pairs,[lo,hi],radius){
         if(score>p.best){p.best=score;p.hit=[p.cx,cy+shift/mass,slope];}
       }
     }
-    for(const p of rows)if(p.hit)points.push(p.hit);
+    // A contact is final only when the entire time window has arrived and
+    // the ellipse (semi-major axis d/2) already fits inside the expanding x domain.
+    if(cache)for(const p of pending){
+      const r=p.rs[p.j]/2;
+      if(p.t>closedThrough || p.x-r<=lo || p.x+r>=hi)continue;
+      if(!cache.has(p.rs))cache.set(p.rs,[]);
+      cache.get(p.rs)[p.j]=p.hit??null;
+    }
+    for(const p of rows)if(p.hit)points.push(cache?p.hit.slice():p.hit);
   }
   return points;
 }
@@ -579,7 +595,7 @@ export class EchoSpline {
     if(this.initializer!=='range-rate'){
       if(this.spatial && this.fixedSupport===null && this.grid!==this.compactGrid)
         this.grid.support=this.stepDistances.length?exactMedian(this.stepDistances.slice()):0;
-      const contacts=this.consensusRadius && this.limits && upperContacts(this.pairs,this.limits,this.consensusRadius);
+      const contacts=this.consensusRadius && this.limits && upperContacts(this.pairs,this.limits,this.consensusRadius,this.contactCache);
       if(contacts && contacts.length>=5)sides[0]=contacts;
       else tangentSupports(this.tracks,signs,this.limits,sides,this.spatial?trackNoise(this.tracks):undefined);
     }

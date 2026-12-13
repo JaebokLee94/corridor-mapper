@@ -1,12 +1,12 @@
-import {matchesPhysicalSettings} from './paper-preset.mjs?v=20261213-adaptive';
-import {normalizeInput,measureTruthSnapshot} from './scenario.mjs?v=20261213-adaptive';
-import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261213-adaptive';
-import {liveDgxInitialHeading} from './live-dgx-heading.mjs?v=20261213-adaptive';
+import {matchesPhysicalSettings} from './paper-preset.mjs?v=20261213-pairfit';
+import {normalizeInput,measurementInput,measureTruthSnapshot} from './scenario.mjs?v=20261213-pairfit';
+import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261213-pairfit';
+import {liveDgxInitialHeading} from './live-dgx-heading.mjs?v=20261213-pairfit';
 
 const publicOrigin='https://jaeboklee94.github.io', endpoint='https://echomap-measure.umkuku-auth.workers.dev/v1/physical';
 // Keep cached physical paths and online inference separate. Public clients apply the same seeded noise locally.
 export async function fetchPublicScene(rawInput,progress,fetchBlock=fetch){
- const input=normalizeInput(rawInput),measuredInput=rawInput?.rightMethod?{...input,rightMethod:rawInput.rightMethod,slamInitialHeading:rawInput.slamInitialHeading}:input;
+ const input=normalizeInput(rawInput),measuredInput=measurementInput(input,rawInput);
  const {requireInitialV1Heading:unused,apMode,...physicalInput}=input;
  const before=performance.now(),truth=[],wire=[];let geometry;
  for(let start=1;start<=input.snapshots;start+=12){
@@ -21,7 +21,7 @@ export async function fetchPublicScene(rawInput,progress,fetchBlock=fetch){
      if(trajectory && geometry.wallGeneration?.trajectory!==trajectory)throw Error('H200 does not support the requested trajectory');}
    for(const [k,frame] of raw.frames.entries()){
      if(frame.t!==start+k)throw Error('H200 snapshot out of order');
-     const source = frame.t===1 && measuredInput.rightMethod==='spline-slam-range' && measuredInput.slamInitialHeading===true
+     const source = frame.t===1 && measuredInput.slamInitialHeading
        ? {...frame,v1InitialHeadingRad:liveDgxInitialHeading(input,geometry,frame.p?.[0],frame.v1InitialHeadingRad)} : frame;
      const measured=measureTruthSnapshot(measuredInput,source);truth.push(measured.truth);wire.push(measured.wire);
    }

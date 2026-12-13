@@ -168,7 +168,7 @@ body[data-state="paused"] .run-state::before { background:var(--color-baseline);
 .map-toolbar { display:flex; flex-shrink:0; gap:4px; }
 .map-toolbar button { min-width:32px; min-height:32px; padding:4px 8px; background:transparent; }
 .method-switch { display:flex; gap:4px; align-items:center; flex-wrap:wrap; padding:0 18px 12px; }
-.method-switch button { padding-inline:var(--method-button-inset); color:var(--color-ink-muted); border-color:transparent; min-height:36px; font-weight:500; }
+.method-switch button { min-width:0; overflow-wrap:anywhere; padding-inline:var(--method-button-inset); color:var(--color-ink-muted); border-color:transparent; min-height:36px; font-weight:500; }
 .method-switch button[aria-pressed="true"] { color:var(--color-accent); background:var(--color-surface-3); border-color:var(--color-surface-3); }
 .method-switch .view-meta { margin-left:auto; }
 .view-body { min-width:0; position:relative; }
@@ -227,7 +227,7 @@ table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums;
 .comparison-table th { text-align:left; font-weight:400; }
 .comparison-table thead th { color:var(--color-ink-muted); font-weight:600; padding:7px 0; border-bottom:1px solid var(--color-line); }
 .comparison-table thead th:not(:first-child) { text-align:right; }
-#methodMetrics [data-method-col] { width:25%; overflow-wrap:anywhere; }
+#methodMetrics [data-method-col] { width:25%; overflow-wrap:break-word; }
 #methodMetrics tbody th { white-space:nowrap; }
 #methodMetrics [data-method-col]:last-child { padding-inline-start:8px; }
 #methodMetrics [data-full-method-label] { width:32%; }
@@ -273,7 +273,7 @@ kbd { font:inherit; color:var(--color-ink-muted); padding:2px 4px; background:va
 #viewMetrics select { max-width:100%; font-size:14px; height:32px; padding:3px 6px; }
 #metricChart { height:217px; }
 .history-footer { display:grid; grid-template-columns:minmax(max-content,1fr) auto minmax(0,1fr); column-gap:8px; align-items:center; padding:0 12px 3px; color:var(--color-ink-muted); line-height:17px; }
-.history-legend { display:flex; justify-content:flex-start; gap:15px; font-size:12px; }
+.history-legend { display:flex; min-width:0; overflow-wrap:anywhere; justify-content:flex-start; gap:15px; font-size:12px; }
 .history-axis-title { font-size:14px; }
 #viewMetrics { container:history / inline-size; }
 #viewMetrics:has(#interpolationChartMetric:not([hidden])) .vlabel { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; }
@@ -429,7 +429,7 @@ dialog p { font-size:16px; line-height:1.65; margin:12px 0; }
 .map-pane-heading { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:8px; min-width:0; padding:3px var(--plot-right-inset,16px) 3px calc(var(--heading-inset) + var(--method-button-inset) + 1px); }
 .map-heading-details { display:flex; flex-wrap:wrap; align-items:center; gap:0 8px; min-width:0; }
 .method-progress { margin-right:auto; font-size:12px; color:var(--color-ink-muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
-.map-name { max-width:100%; margin:0; font-size:18px; color:var(--color-accent); }
+.map-name { min-width:0; max-width:100%; margin:0; font-size:18px; color:var(--color-accent); }
 .baseline-name { color:var(--color-baseline); }
 #baselineCanvas { height:clamp(290px,24vw,430px); }
 .workbench-footer {
@@ -585,10 +585,12 @@ dialog p { font-size:16px; line-height:1.65; margin:12px 0; }
 #methodMetrics.echo-only tr > :nth-child(3),
 #methodMetrics.right-only tr > :nth-child(2) { display:none; }
 
-#rightMethod {
-  font:inherit; color:var(--color-baseline); field-sizing:content; width:auto; max-width:100%;
+#leftMethod { color:var(--color-accent); }
+#rightMethod { color:var(--color-baseline); }
+#leftMethod, #rightMethod {
+  font:inherit; field-sizing:content; width:auto; min-width:0; max-width:100%; text-overflow:ellipsis;
   height:auto; line-height:1.25; padding:2px 4px; border:1px solid transparent; border-radius:4px;
-  background-color:transparent; cursor:pointer;
+  background-color:var(--color-surface-1); cursor:pointer;
 }
-#rightMethod:hover, #rightMethod:focus-visible { border-color:currentColor; }
-#rightMethod:disabled { cursor:default; }
+:is(#leftMethod,#rightMethod):is(:hover,:focus-visible) { border-color:currentColor; }
+:is(#leftMethod,#rightMethod):disabled { cursor:default; }

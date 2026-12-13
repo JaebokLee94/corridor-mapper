@@ -1,4 +1,4 @@
-import {usesCloseFleet,closeFleetMotionRevision} from './paper-preset.mjs?v=20261213-adaptive';
+import {usesCloseFleet,closeFleetMotionRevision} from './paper-preset.mjs?v=20261213-pairfit';
 import {upperRouteRevision} from './upper-route-revision.mjs';
 
 // Solver selection is independent of the physical data revision. Recordings
