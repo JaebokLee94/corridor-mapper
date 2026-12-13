@@ -350,8 +350,8 @@ class TemporalGatGpr {
 // One shared estimator for each route and supported fleet. Range Fit uses
 // the same checkpoint and can adjust its contact using the four newest echoes.
 // The bounded correction weight is the Cauchy weight at a 0.75 m scale.
-export function createTemporalGatGpr({ rangeFit = false } = {}) {
-  return new TemporalGatGpr(weights, {
+export function createTemporalGatGpr({ rangeFit = false, checkpoint = weights, parameters } = {}) {
+  return new TemporalGatGpr(checkpoint, {
     rangeFit,
     bin: 1.5,
     length: 6,
@@ -359,6 +359,7 @@ export function createTemporalGatGpr({ rangeFit = false } = {}) {
     maxGap: 10,
     cut: 100,
     correctionScale: 0.75,
+    ...parameters,
     blend: rangeFit ? 1 : 0
   });
 }

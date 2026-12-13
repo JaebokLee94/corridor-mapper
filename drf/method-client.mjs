@@ -36,6 +36,8 @@ export function workerMethod(worker,side,input,domain) {
   if (side==='guarded' && (rightMethod==='spline-slam'||rightMethod==='spline-slam-range')) {
     const init={type:'init',side,vehicles,rightMethod,snapshots,sigmaR:sigmaD};
     if(isGeometrySlam(input))return stepClient(worker,{...init,slamModel:usesWallMatching(input)?wallMatchingRevision:geometrySlamRevision,wallSide:input.wallSide},data=>data.methods);
+    if(input.wideFitRevision && input.slamVariant==='motion')
+      return stepClient(worker,{...init,wideFitRevision:input.wideFitRevision,slamVariant:'motion'},data=>data.methods);
     init.echoKnotM=echoKnotM;
     init.echoSupportM=echoSupportM;
     if(isFreeSlam(input))return stepClient(worker,{...init,slamModel:freeSlamRevision,wallSide:input.wallSide},data=>data.methods);
@@ -55,7 +57,7 @@ export function workerMethod(worker,side,input,domain) {
   const overrides=input.mapCalibration?{mapCalibration:input.mapCalibration,wallConfiguration:wallConfiguration(input)}:{};
   if(input.mapCalibration && input.fleetMotionRevision)overrides.fleetMotionRevision=input.fleetMotionRevision;
   if(input.mapCalibration && input.routeRevision)overrides.routeRevision=input.routeRevision;
-  for(const key of ['upperMapRevision','sigmaP','splineInitializer','cnnMapStride','cnnResidualWeight','pairMapStride','pairWarmupFrames','slamMapStride','slamPoseSteps'])if(input[key]!=null)overrides[key]=input[key];
+  for(const key of ['wideFitRevision','upperMapRevision','sigmaP','splineInitializer','cnnMapStride','cnnResidualWeight','pairMapStride','pairWarmupFrames','slamMapStride','slamPoseSteps'])if(input[key]!=null)overrides[key]=input[key];
   return stepClient(worker,{type:'init',...overrides,side,vehicles,scene,rightMethod,domain,echoKnotM,echoSupportM,snapshots,...(input.echoBackend?{echoBackend:input.echoBackend}:{}),...(input.computeDevice?{computeDevice:input.computeDevice}:{}),sigmaR:sigmaD},
     data=>data.methods);
 }

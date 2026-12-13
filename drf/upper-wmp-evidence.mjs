@@ -27,9 +27,9 @@ export class UpperPatchEvidence {
 }
 import weights from './models/wmp-patch-20261208.mjs?v=20261208-upper-map-speed';
 const clip=(x,a,b)=>Math.max(a,Math.min(b,x));
-function predict(features){
- let h=features.map((x,i)=>clip((x-weights.mean[i])/weights.std[i],-7,7));
- for(const [k,layer] of weights.layers.entries()){
+function predict(features,model){
+ let h=features.map((x,i)=>clip((x-model.mean[i])/model.std[i],-7,7));
+ for(const [k,layer] of model.layers.entries()){
   h=layer.w.map((row,i)=>{let z=layer.b[i];for(let j=0;j<row.length;j++)z+=row[j]*h[j];return k<2?Math.tanh(z):z;});
  }
  return h;
@@ -46,6 +46,6 @@ function adjust(row,delta,threshold,{blend=0,gate=null,offset=0}={}){
 }
 
 // Apply only after the tracker has collected two qualified range matches.
-export function upperPatchRows(rows,evidence,n,threshold){
- return rows.map(row=>row.eligible?adjust(row,predict(evidence.features(row,n)),threshold,{blend:1,gate:0,offset:-1}):row);
+export function upperPatchRows(rows,evidence,n,threshold,model=weights,options={blend:1,gate:0,offset:-1}){
+ return rows.map(row=>row.eligible?adjust(row,predict(evidence.features(row,n),model),threshold,options):row);
 }

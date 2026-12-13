@@ -50,12 +50,12 @@ test('every fresh page run defaults to the geometry model regardless of route an
   }
 });
 
-test('motion uses the archived random model on the same free-drive measurements',async()=>{
+test('unversioned recorded motion runs keep the archived receiver on the same measurements',async()=>{
   for(const vehicles of [3,10])for(const rightMethod of methods){
     const raw={wallSide:'upper',rightMethod,vehicles,seed:502,snapshots:100,sigmaD:.4,sigmaP:0,
       roughness:0,lambda0:0,specular:true,resolution:.6,splineInitializer:'spatial-tangent-20261204'};
     const geometry=simulatorPageSettings({...raw,route:'free'});
-    const input=experimentSettings(simulatorPageSettings({...geometry,slamVariant:'motion'}));
+    const input=experimentSettings({...geometry,slamVariant:'motion',wideFitRevision:undefined});
     const archived=simulatorSettings({...raw,route:'random'});
     assert.equal(input.trajectory,'slam-layered-free');
     assert(!input.slamForwardOnly && !isGeometrySlam(input) && !isFreeSlam(input));
@@ -158,5 +158,54 @@ test('wall matching has a dedicated range-only worker and no trajectory inputs',
     const other=simulatorPageSettings({...raw,...override});
     assert.equal(other.slamVariant,'geometry');
     assert.equal(other.slamModel,geometrySlamRevision);
+  }
+});
+
+const wide={scene:'layered',route:'free',wallSide:'upper',vehicles:3,snapshots:100,
+  seed:1664,sigmaD:.4,sigmaP:0,roughness:0,lambda0:0,resolution:.6,specular:true};
+test('joint speed training does not expose the speed label to the worker or change the survey',async()=>{
+  for(const rightMethod of methods){
+    const raw={...wide,rightMethod,slamVariant:'motion'};
+    const a=simulatorPageSettings(raw),b=simulatorPageSettings({...raw,speedProfile:'variable'});
+    assert.equal(a.wideFitRevision,'wide-fit-20261213');
+    assert.equal(experimentSettings(a).wideFitRevision,a.wideFitRevision);
+    const init=await initPacket(a);
+    assert.deepEqual(init,await initPacket(b));
+    assert.deepEqual(init,await initPacket(simulatorPageSettings({...raw,sigmaP:.5,echoKnotM:4})));
+    for(const k of ['seed','speedProfile','trajectory','route','freeRouteRevision','exitPriorFrame','domain','slamForwardOnly'])assert(!(k in init),k);
+    const c=new EchoComparison({...init,sigmaD:init.sigmaR},undefined,'guarded');
+    assert.deepEqual(c.protocol.guarded,echoProtocol(a).guarded);
+    assert(!c.rightCorrection && !c.upperTrained);
+    const {spans,wallModel}=createSceneGeometry(a);
+    for(let t=1;t<=6;t++){
+      const {wire,truth}=generateSnapshot(a,spans,t,wallModel);
+      const packet=receiverWire(wire,rightMethod,a);
+      const out=await c.stepSide('guarded',packet);
+      assert.equal(out.estimatedPoses.length,3);
+      assert(out.estimatedPoses.flat().every(Number.isFinite));
+      assert.equal(out.mapUpdated,t===5);
+      if(t===1){
+        assert.deepEqual(out.anchorWorld,truth.p[0]);
+        if(rightMethod==='spline-slam')assert.deepEqual(out.knownStartsWorld,truth.p);
+        else assert(!out.knownStartsWorld);
+      }
+    }
+    c.close();
+    for(const overrides of [{vehicles:5},{snapshots:101},{sigmaD:.5},{resolution:0},{route:'random'},
+        {slamVariant:'geometry'},{routeRevision:'vehicle-paths-v3'}])
+      assert.equal(simulatorPageSettings({...raw,...overrides}).wideFitRevision,undefined);
+  }
+});
+
+test('random route calibration selects only fitted receivers and retains the left reference',async()=>{
+  for(const vehicles of [3,10])for(const id of ['gat','gat-range-fit','wmp','spline-cnn-fast','pair-gbdt','pair-ridge','pair-extra-trees']){
+    const a=simulatorPageSettings({...wide,vehicles,rightMethod:id});
+    const init=await initPacket(a);
+    assert.equal(init.wideFitRevision,'wide-fit-20261213');
+    const base=echoProtocol({...a,wideFitRevision:undefined}),live=echoProtocol(a);
+    assert.deepEqual(live.echoSpline,base.echoSpline);
+    const switched=!id.startsWith('pair') || (vehicles===10 && id!=='pair-ridge');
+    assert.equal(live.guarded.revision.includes('wide-fit'),switched,id);
+    assert.equal(live.guarded.revision,echoProtocol({...init,sigmaD:init.sigmaR}).guarded.revision);
   }
 });

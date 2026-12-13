@@ -73,6 +73,15 @@ export function adjustCurves(curves,evidence,weights){
   });
 }
 
+export const wideFitRevision='wide-fit-20261213';
+// Robust height residuals in the mapFeatures basis, trained on both speed profiles.
+// Pair estimators use curve shape alone and never reintroduce discarded ranges.
+const wideWeights={
+  'spline-cnn-fast-3':[0.322611815,-0.01227363,0.381326225,0.410547175,0.01809038,0.080026695,0.099889435,-0.038493255,-0.108169965,-0.2132067,-0.085043845,-0.09464289],
+  'spline-cnn-fast-10':[1.50529261,-0.019169585,0.28891474,0.374312535,-0.01935955,0.085320295,0.137739445,-0.09033433,-0.00191013,-0.185225055,-0.647340015,-0.700434825],
+  'pair-gbdt-10':[1.79532868,-0.04625351,0.428006295,0.84567333,-0.058759375,0.0,0.0,0.0,0.0,0.0,-0.71304582,-1.13558176],
+  'pair-extra-trees-10':[2.296628965,-0.029333995,0.47175711,0.84188946,-0.05331082,0.0,0.0,0.0,0.0,0.0,-0.760496635,-1.594696665],
+};
 export const wall100Revision='entrance-wall100-20261207';
 export function wallConfiguration(input) {
   if(input.route==='free')return 'upper-free';
@@ -85,6 +94,12 @@ export function wallConfiguration(input) {
 // Apply only the candidate frozen for the declared configuration and fleet range.
 // Model selection is external; online inference never scores a candidate against a wall.
 export function calibrationFor(input,id){
+  if(input.wideFitRevision===wideFitRevision){
+    const weights=wideWeights[id+'-'+input.vehicles];
+    if(!weights)return null;
+    const fixed=id==='spline-cnn-fast' && input.vehicles===10;
+    return {choice:wideFitRevision,weights,...(fixed?{side:'upper',reach:4}:{})};
+  }
   if(input.mapCalibration!==wall100Revision || ![3,10].includes(input.vehicles))return null;
   const env=wallConfiguration(input),choices=model.selection[id];
   // The straight route has one physical revision; recorded curved routes carry their revision.

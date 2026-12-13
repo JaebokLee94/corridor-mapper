@@ -2,7 +2,7 @@ import {upperMapRevision} from './upper-map-revision.mjs?v=20261208-upper-map-sp
 import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-wide-bends&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
 import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261213-wide-bends';
-import {wall100Revision} from './map-calibration.mjs?v=20261213-wide-bends';
+import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261213-wide-bends';
 import {isSpatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
 import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261213-wide-bends';
 
@@ -41,13 +41,14 @@ export function simulatorSettings(raw={}) {
     : supportsOmitMotion(raw.rightMethod,vehicles) ? randomOmitRevision
     : supportsDriftMotion(raw.rightMethod,vehicles) ? randomDriftRevision : supportsDirectionalMotion(raw.rightMethod,vehicles)
     ? randomDirectionalRevision : raw.rightMethod === 'spline-slam-range' && vehicles === 10 ? randomFormationRevision : randomWallReadoutRevision;
-  return experimentSettings({...raw,randomWallReadoutRevision:wallRevision,randomPoseReadoutRevision,upperMapRevision,independentPoseRevision:poseRevision,echoPoseRevision:nearEchoRevision,fleetMotionRevision:layered?fleetRevision:undefined,routeRevision:independent?upperRouteRevision:undefined,wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true,mapCalibration:wall100Revision,
+  return experimentSettings({...raw,wideFitRevision,randomWallReadoutRevision:wallRevision,randomPoseReadoutRevision,upperMapRevision,independentPoseRevision:poseRevision,echoPoseRevision:nearEchoRevision,fleetMotionRevision:layered?fleetRevision:undefined,routeRevision:independent?upperRouteRevision:undefined,wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true,mapCalibration:wall100Revision,
     ...(isSplineSlam(canonicalRightMethod(raw.rightMethod))?{slamForwardOnly:true,slamInitialHeading:false,requireInitialV1Heading:false}:{})});
 }
 
 // Use the archived random-route model on free-drive measurements. The returned
 // settings belong only to the receiver, never to scene generation or its cache.
 export function slamReceiverSettings(input){
+  if(input.wideFitRevision===wideFitRevision)return input;
   if(input.slamVariant!=='motion' || input.route!=='free' || !isSplineSlam(input.rightMethod))return input;
   return simulatorSettings({...input,route:'random',trajectory:undefined,slamModel:undefined});
 }
@@ -122,6 +123,15 @@ export function experimentSettings(raw={}) {
   if(input.route!=='free' && !forward && method==='spline-slam-range' && (upper || raw.slamInitialHeading===true))input.slamInitialHeading=true;
   if(method!=='wmp')input.rightMethod=method;
   if(raw.upperMapRevision===upperMapRevision && input.mapCalibration===wall100Revision && input.scene==='layered' && input.wallSide==='upper' && input.sigmaP===0 && input.sigmaD===.4 && input.specular && (input.lambda0===0 || input.roughness===0) && input.fleetMotionRevision===closeFleetMotionRevision && (input.route==='straight' || input.routeRevision===upperRouteRevision))input.upperMapRevision=upperMapRevision;
+  // The model is tied to a measured-range protocol, never to the speed label.
+  // Recorded comparisons without this fit revision retain their original receiver.
+  if(raw.wideFitRevision===wideFitRevision && input.freeRouteRevision===freeRouteRevision &&
+      input.route==='free' && [3,10].includes(input.vehicles) && input.sigmaD===.4 &&
+      input.specular && (input.lambda0===0 || input.roughness===0) && input.resolution===.6 &&
+      (isSplineSlam(method) ? variant==='motion' && input.snapshots<=100 :
+        input.sigmaP===0 && (!input.splineInitializer || input.splineInitializer==='spatial-tangent-20261204') &&
+        !input.echoKnotM && !input.echoSupportM && (input.cnnResidualWeight??1)===1))
+    input.wideFitRevision=wideFitRevision;
   if(physical || variant==='geometry' || variant==='matching'){
     input.slamModel=physical?freeSlamRevision:variant==='matching'?wallMatchingRevision:geometrySlamRevision;
     delete input.slamForwardOnly;

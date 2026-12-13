@@ -1,7 +1,8 @@
 export {needsMultiscaleRecovery} from './echo-multiplicity.mjs';
 import {upperPairRecipe} from './echo-pair-selection/upper-pair-info.mjs?v=20261208-upper-map-speed&accuracy=dec8-fit-v2';
 import {UpperWallTracker} from './upper-wmp.mjs?v=20261212-measured-patches';
-import {UpperPatchEvidence,upperPatchRows} from './upper-wmp-evidence.mjs?v=20261208-upper-map-speed';
+import {UpperPatchEvidence,upperPatchRows} from './upper-wmp-evidence.mjs?v=20261213-wide-fit';
+import wideMap from './models/wide-map.mjs?v=20261213-wide-fit';
 import {wallConfiguration} from './map-calibration.mjs?v=20261213-wide-bends';
 import {knownSplineRecipe,configureKnownSpline,compactWall} from './known-spline.mjs?v=20261209-shared-compute&accuracy=dec8-fit-v2';
 import {signalWallArm, supportsDriftMotion, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-wide-bends&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
@@ -32,7 +33,8 @@ import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261205-v1-heading
 import { protocolForFleet, selectGuarded, wmpFrame } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
-import {calibrationFor,createMapCorrection,wall100Revision} from './map-calibration.mjs?v=20261213-wide-bends';
+import {makeWideMotion} from './wide-motion.mjs?v=20261213-wide-fit';
+import {calibrationFor,createMapCorrection,wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261213-wide-bends';
 
 const paperSettings = new Map([
   [3, {threshold:6, parameters:{K:8, ext:1.1}}],
@@ -247,6 +249,13 @@ export function echoProtocol(input={}) {
     const policy=calibrationFor(input,id);
     if(policy){
       const original=protocol[side];
+      if(policy.choice===wideFitRevision){
+        protocol[side]={...original,revision:original.revision+'-'+wideFitRevision,
+          training:original.training+' Height residuals fitted on 96 independent upper-wall seeds at both speeds. Support and gain selected on 24 separate seeds.',
+          parameters:{...original.parameters,mapCalibration:wideFitRevision,
+            ...(policy.reach?{supportDistanceM:policy.reach,supportPolicy:'fixed',wallSidePrior:policy.side}:{})}};
+        continue;
+      }
       protocol[side]={...original,revision:original.revision+'-'+wall100Revision+(policy.upperRouteFit?'-upper-routes-v3':''),
         ...(id==='wmp'?{threshold:original.threshold+policy.offset,thresholdStatus:'Fitted on independent 100 m development scenes.'}:{}),
         ...(policy.side?{wallHypothesis:policy.side}:{}),
@@ -277,16 +286,23 @@ export function echoProtocol(input={}) {
       }
     }
   }
-  if (usesUpperWmp(input)) {
+  const wide=usesWideMap(input);
+  if (wide && canonicalRightMethod(input.rightMethod)==='wmp') {
+    const base=protocol.guarded;
+    protocol.guarded={...base,revision:input.wideFitRevision,
+      training:'WM-P patch height, orientation and eligibility learned on 96 random upper-wall seeds across both speeds and fleet sizes. A separate 24 seeds selected the readout.',
+      parameters:{...base.parameters,patchReadout:wideMap.settings.wmp}};
+  } else if (usesUpperWmp(input)) {
     const base=protocol.guarded;
     protocol.guarded={...base,revision:input.upperMapRevision+'-measured-patches-20261212',training:'Upper-wall patch readout fitted on 32 independent seeds across three routes and two fleet sizes.',
       parameters:{...base.parameters,birthStride:2,gridWidth:100,gridHeight:100,patchLogitOffset:-1,patchReadout:'Original WM-P tracker and threshold when most echo-bearing pairs have separated echoes; otherwise compact tracker and patch correction'}};
   }
   if (usesTemporalGat(input)) {
-    protocol.guarded = {...protocol.guarded, revision:input.upperMapRevision,
-      training:'Temporal graph attention fitted on 32 independent upper-wall seeds across three routes, using a shared H200 checkpoint.',
+    const gp=wide?wideMap.settings[input.rightMethod]:null;
+    protocol.guarded = {...protocol.guarded, revision:wide?input.wideFitRevision:input.upperMapRevision,
+      training:wide?'Temporal graph attention fine-tuned on 96 random upper-wall seeds across both speeds and fleet sizes. A separate 24 seeds selected GPR parameters.':'Temporal graph attention fitted on 32 independent upper-wall seeds across three routes, using a shared H200 checkpoint.',
       parameters:{windowLags:[0,1,2,4,8,14,22], coordinateFrame:'current measured ellipse midpoint',
-        supportBinM:1.5, gpLengthM:6, gpNoise:.12, maxGapM:10,
+        supportBinM:gp?.bin??1.5, gpLengthM:gp?.length??6, gpNoise:gp?.noise??.12, maxGapM:gp?.maxGap??10, ...(gp?{uncertaintyCut:gp.cut}:{}),
         rangeFit:input.rightMethod==='gat-range-fit',
         ...(input.rightMethod==='gat-range-fit'?{rangeFitWindow:4, correctionScaleM:.75}:{})}};
   }
@@ -310,7 +326,18 @@ export function echoProtocol(input={}) {
       forwardOnly:false,poseInputs:'anchor-echoes-and-direct-ranges',wallReadout:'end of requested prefix',
       trainedFleets:[3,10],trainingSnapshots:100,trainingRangeNoiseM:.4},
   };
-  if(input.slamVariant==='motion' && isSplineSlam(input.rightMethod)){
+  if(wide && input.slamVariant==='motion' && isSplineSlam(input.rightMethod)){
+    const id=input.rightMethod,direct=id==='spline-slam-range';
+    protocol.guarded={id,revision:wideFitRevision,name:slamVariantName(id,'motion'),slamVariant:'motion',
+      curves:true,threshold:null,mapUpdateStride:5,description:'Range-based recurrent estimates with a learned motion prior.',
+      training:'Two-layer GRU trained on 384 upper-wall seeds with both speeds, 3 and 10 vehicles and both measurement modes. Map fusion chosen on 24 separate seeds.',
+      parameters:{referenceVehicle:1,knownStartVehicles:direct?'reference-only':'all',...(direct?{knownStartVehicle:1}:{}),
+        knownInitialHeading:false,useDirectRanges:direct,useOdometry:false,forwardOnly:false,
+        poseInputs:direct?'anchor-echoes-and-direct-ranges':'starts-and-echoes',
+        poseUpdate:'Measured ranges, surveyed start and elapsed snapshots with a learned mean advance and GRU residuals.',
+        directRefinementSteps:direct?12:0,mapUpdateStride:5,trainingSnapshots:100,trainingRangeNoiseM:.4,
+        wallReadout:'Recurrent height votes with 25% EchoSpline where supported. Updated every five snapshots and on the last frame.'}};
+  }else if(input.slamVariant==='motion' && isSplineSlam(input.rightMethod)){
     const receiver=slamReceiverSettings(input);
     // The physical scene and left reference never inherit the archived motion prior.
     protocol.guarded=receiver!==input?echoProtocol(receiver).guarded:
@@ -322,7 +349,11 @@ function usesUpperWmp(input) {
   return input.rightMethod==='wmp' && input.upperMapRevision==='upper-map-speed-fit-20261208' &&
     ['upper','upper-random','upper-straight'].includes(wallConfiguration(input)) && [3,10].includes(input.vehicles);
 }
+function usesWideMap(input) {
+  return !!input.wideFitRevision && input.wideFitRevision===wideFitRevision && [3,10].includes(input.vehicles);
+}
 function usesTemporalGat(input) {
+  if(usesWideMap(input))return isGatMethod(input.rightMethod);
   return input.upperMapRevision==='upper-map-speed-fit-20261208' && ['upper','upper-random','upper-straight'].includes(wallConfiguration(input)) &&
     (input.vehicles===3 || input.vehicles===10) && isGatMethod(input.rightMethod);
 }
@@ -333,6 +364,7 @@ export class EchoComparison {
     this.protocol=echoProtocol(input);this.side=side;
     this.slamInitialHeading=input.rightMethod==='spline-slam-range' && input.slamInitialHeading===true;
     this.temporalGat=usesTemporalGat(input);
+    this.wideMap=usesWideMap(input)?wideMap:null;
     this.id=input.rightMethod; this.vehicles=input.vehicles; this.lastT=0;this.leftT=0;
     this.isSplineCnn=this.id==='spline-cnn-fast';
     // Every snapshot updates the measured tracks, including frames where the map is held.
@@ -356,6 +388,11 @@ export class EchoComparison {
       this.slamInitialHeading=false;
       this.rightCorrection=null;
       this.slam=isGeometrySlam(input)?makeGeometrySlam(input):makeFreeSlam(input);
+      return;
+    }
+    if(this.wideMap && input.slamVariant==='motion' && isSplineSlam(this.id)){
+      this.slamInitialHeading=false;
+      this.slam=makeWideMotion({vehicles:this.vehicles,rightMethod:this.id,snapshots:this.finalT});
       return;
     }
     if(input.directBank)throw new Error('Use Run comparison for local Direct models. The browser-only estimator cannot run this model.');
@@ -397,7 +434,10 @@ export class EchoComparison {
       if(usesUpperWmp(input)){
         this.wmp=new UpperWallTracker(options,input.sigmaD);
         this.patchEvidence=new UpperPatchEvidence();
-      }else this.wmp=new PSPT(options,{densityOnly:true});
+      }else{
+        this.wmp=new PSPT(options,{densityOnly:true});
+        if(this.wideMap)this.patchEvidence=new UpperPatchEvidence();
+      }
       this.evidence=new GapRangeEvidence(input.sigmaD);
     }
   }
@@ -442,9 +482,10 @@ export class EchoComparison {
       if(this.closed)this.cnn.gpu?.close();
     }
     else if(this.temporalGat){
-      const {createTemporalGatGpr}=await import('./temporal-gat.mjs?v=20261209-shared-compute');
+      const {createTemporalGatGpr}=await import('./temporal-gat.mjs?v=20261213-wide-fit');
       if(this.closed)return;
-      this.model=createTemporalGatGpr({rangeFit:this.id==='gat-range-fit'});
+      this.model=createTemporalGatGpr({rangeFit:this.id==='gat-range-fit',
+        checkpoint:this.wideMap?.gat,parameters:this.wideMap?.settings[this.id]});
       this.rightCorrection=null;
       if(useGpu&&this.deviceChoice.neural)await this.model.useGpu();
     }
@@ -522,7 +563,7 @@ export class EchoComparison {
   patchRows(report) {
     const threshold=this.protocol.guarded.threshold;
     const rows=selectGuarded(this.wmp,report,threshold);
-    return this.patchEvidence && !this.wmp.original?upperPatchRows(rows,this.patchEvidence,this.vehicles,threshold):rows;
+    return this.patchEvidence && !this.wmp.original?upperPatchRows(rows,this.patchEvidence,this.vehicles,threshold,this.wideMap?.wmp,this.wideMap?.settings.wmp):rows;
   }
   mapDue(t) {
     const warmup=this.protocol.guarded.warmupFrames??0;

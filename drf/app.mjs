@@ -280,6 +280,7 @@ function serverSupportsMethod(input) {
   if(input?.slamVariant==='matching' && !state.server?.wallMatchingRevision)return false;
   if(input?.slamVariant && state.server?.geometrySlamRevision!==geometrySlamRevision)return false;
   if(input?.directBank || (!input?.slamVariant && (free || input?.route==='free') && state.server?.freeSlamRevision!==freeSlamRevision))return false;
+  if(input?.wideFitRevision && state.server?.wideFitRevision!==input.wideFitRevision)return false;
   if(input?.mapCalibration && state.server?.mapCalibration!==input.mapCalibration)return false;
   if(input?.driveToWallEnd && !state.server?.driveToWallEnd)return false;
   if(input?.driveFromEntrance && !state.server?.driveFromEntrance)return false;
