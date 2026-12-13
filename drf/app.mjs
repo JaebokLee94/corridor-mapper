@@ -129,10 +129,14 @@ function fillSettings(input) {
   const saved=state.scenario?.input===input && state.protocol?.echoSpline;
   if(input.scene===PAPER_SETTINGS.scene)input={...input,scene:'layered',wallSide:'upper',route:'random'};
   const initializer=input.splineInitializer??(saved?(saved.parameters?.initializer??'range-rate'):spatialInitializer);
-  for (const [key, value] of Object.entries({speedProfile:'native',splineInitializer:initializer,echoKnotM:2,echoSupportM:'',echoBackend:'auto',computeDevice:'auto',rightMethod:'wmp',slamVariant:'geometry',...input})) {
+  for (const [key, value] of Object.entries({speedProfile:'native',splineInitializer:initializer,echoKnotM:2,echoSupportM:'',echoBackend:'auto',computeDevice:'auto',rightMethod:'wmp',...input})) {
     const field = form.elements.namedItem(key);
-    if(key==='rightMethod'){field.value=canonicalRightMethod(value);continue;}
-    if(['trajectory','slamModel','slamInitialHeading','slamForwardOnly','directBank','directPredict'].includes(key))continue;
+    if(key==='rightMethod'){
+      const method=canonicalRightMethod(value),variant=input.slamVariant;
+      field.value=isSplineSlam(method) && (variant==='motion'||variant==='matching') ? method+':'+variant : method;
+      continue;
+    }
+    if(['trajectory','slamVariant','slamModel','slamInitialHeading','slamForwardOnly','directBank','directPredict'].includes(key))continue;
     if (field) field.type === 'checkbox' ? field.checked = value : field.value = String(value);
     else state.unshownSettings[key]=value;
   }
@@ -144,24 +148,16 @@ function fillSettings(input) {
   $('wallGapNote').hidden = input.wallSide !== 'both';
   if (!state.protocol) renderThresholdProtocol(echoProtocol({...input,rightMethod:canonicalRightMethod(input.rightMethod)}));
 }
-function updateSlamControl(source) {
-  // The menu exposes both models directly. Saved runs keep the method and variant separate.
-  const menu=$('rightMethod'),model=$('slamVariant');
-  const [method,variant='geometry']=menu.value.split(':');
-  const enabled=isSplineSlam(method);
-  const eligible=supportsWallMatching({rightMethod:'spline-slam',vehicles:form.elements.vehicles.value,
+function updateSlamControl() {
+  const menu=$('rightMethod'),matching=$('wallMatchingMethod');
+  matching.disabled=!supportsWallMatching({rightMethod:'spline-slam',vehicles:form.elements.vehicles.value,
     wallSide:form.elements.wallSide.value,route:state.unshownSettings.route});
-  $('wallMatchingMethod').disabled=!eligible;
-  $('wallMatchingModel').disabled=!eligible || method!=='spline-slam';
-  if(enabled && source===menu)model.value=variant;
-  if(model.value==='matching' && $('wallMatchingModel').disabled)model.value='geometry';
-  if(enabled)menu.value=method+(model.value==='geometry'?'':':'+model.value);
-  $('slamVariantField').hidden=!enabled;
-  // A benchmark started from a non-SLAM method uses the default model.
+  if(matching.disabled && matching.selected)menu.value='spline-slam';
+  const [method,variant]=menu.value.split(':');
   for (const option of $('deviceBenchmarkMethods').options) {
     if(!isSplineSlam(option.value))continue;
-    const useModel=enabled && (model.value!=='matching' || option.value===method);
-    option.textContent=slamVariantName(option.value,useModel?model.value:undefined);
+    const useModel=variant!=='matching' || option.value===method;
+    option.textContent=slamVariantName(option.value,useModel?variant:undefined);
   }
 }
 function updateSpeedControl() {
@@ -171,7 +167,8 @@ function updateSpeedControl() {
 }
 function sceneFormInput() {
   const values = Object.fromEntries(new FormData(form)); values.specular = form.elements.namedItem('specular').checked;
-  if(values.rightMethod)values.rightMethod=values.rightMethod.split(':')[0];
+  // The single menu encodes two fields in the shared link and recorded experiment.
+  if(values.rightMethod)[values.rightMethod,values.slamVariant]=values.rightMethod.split(':');
   return normalizeInput({...state.unshownSettings,...values});
 }
 function settings() {
@@ -711,10 +708,10 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   const predict=isDirectPredictRecord(state.protocol?.guarded);
   const bank=predict || state.protocol?.guarded?.revision==='direct-bank-c-20261209';
   const localName=predict?'Direct Predict':'Direct Bank C';
-  const rightId=legacy?'wmf':state.protocol?.guarded?.id ?? form.elements.namedItem('rightMethod')?.value.split(':')[0] ?? 'wmp';
+  const [menuMethod,variant='geometry']=(form.elements.namedItem('rightMethod')?.value??'wmp').split(':');
+  const rightId=legacy?'wmf':state.protocol?.guarded?.id ?? menuMethod;
   const right=rightMethods[rightId]??state.protocol?.guarded??rightMethods.wmp;
   const savedRight=state.protocol?.guarded;
-  const variant=$('slamVariant').value;
   const rightName=recordedMethodName(savedRight)??(isSplineSlam(rightId)?slamVariantName(rightId,variant):right.name);
   const inferredEllipseFoci=isSplineSlam(rightId) && (!savedRight || ['starts-and-echoes','anchor-echoes-and-direct-ranges'].includes(savedRight.parameters?.poseInputs));
   const names=legacy?['WM-P','WM-F']:['EchoSpline',rightName];
@@ -1073,14 +1070,12 @@ $('wallConfiguration').onchange = event => {
   $('wallGapNote').hidden = selected !== 'both';
 };
 for(const event of ['input','change'])form.elements.vehicles.addEventListener(event,updateSlamControl);
-$('rightMethod').addEventListener('change', comparisonChanged);
-$('slamVariant').addEventListener('change', comparisonChanged);
-function comparisonChanged(event) {
+$('rightMethod').addEventListener('change', () => {
   const rerun=state.frames.length>0;
-  updateSlamControl(event.currentTarget);
+  updateSlamControl();
   form.dispatchEvent(new Event('change'));
   if(rerun)void prepare();
-}
+});
 $('computeDevice').addEventListener('change', () => form.dispatchEvent(new Event('change')));
 form.addEventListener('change', () => { state.sweepRuns = []; notice('Parameters changed. Run again to compare methods.'); cancel(true); renderSweep(); $('sweepStatus').textContent = 'No results yet.'; try { const input = settings(); renderThresholdProtocol(echoProtocol(input)); location.hash = `v1=${encodeURIComponent(JSON.stringify(input))}`; } catch (e) { notice(e.message); } });
 form.addEventListener('change', () => warmSelectedInput());

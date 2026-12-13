@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="assets/echomap-icon-32.png?v=20261103" sizes="32x32" />
   <link rel="icon" type="image/svg+xml" href="assets/echomap-icon.svg?v=20261103" sizes="any" />
   <link rel="apple-touch-icon" href="assets/echomap-touch-icon.png?v=20261103" sizes="180x180" />
-  <link rel="stylesheet" href="drf/style.css?v=20261213-geometry" />
+  <link rel="stylesheet" href="drf/style.css?v=20261213-picker" />
 </head>
 <body>
   <a class="skip-link" href="#workspace">Skip to experiment</a>
@@ -36,13 +36,6 @@
           <h2>Experiment</h2><button id="newMapRun" class="ghost" type="button" disabled title="Draw a new seed and wall geometry. With EchoSpline-CNN, each new map has a 50% chance of large, closely spaced bends and roughness.">New map &amp; run</button>
         </div>
         <label class="field"><span>Computation device</span><select id="computeDevice" name="computeDevice" form="settings" title="Auto uses browser measurements on Apple M4 / Chrome. CPU forces all estimator stages to CPU; WebGPU uses supported stages with CPU fallback."><option value="auto" selected>Auto</option><option value="cpu">CPU</option><option value="gpu">WebGPU</option></select></label>
-        <label id="slamVariantField" class="field" hidden><span>SLAM model</span>
-          <select id="slamVariant" name="slamVariant" form="settings" autocomplete="off" aria-describedby="slamModelHelp">
-            <option value="geometry" selected>Geometry only</option>
-            <option value="motion">Motion prior</option>
-            <option id="wallMatchingModel" value="matching" disabled title="Requires 3 vehicles, Upper wall · random (free) and No Direct.">Wall matching</option>
-          </select>
-        </label>
         <div id="runActions" class="run-actions" data-mode="idle"><button id="runButton" class="primary run-button" type="button" disabled>Run comparison</button><button id="completedReplayButton" type="button" disabled hidden title="Replay saved snapshots from the beginning">Replay</button><button id="pauseButton" type="button" disabled hidden>Pause</button><button id="stepButton" type="button" disabled hidden>Step</button><button id="cancelButton" type="button" disabled hidden>Cancel</button></div>
         <p id="status" class="status" role="status" aria-live="polite">Press Run comparison to start.</p>
         <div id="runProgressTrack" class="run-progress">
@@ -123,7 +116,7 @@
         <div class="main-grid">
           <figure class="view map-panel" id="viewMain" aria-label="Wall reconstruction">
             <figcaption class="map-heading"><div class="map-heading-main"><div class="method-switch" role="group" aria-label="Displayed estimator"><button id="methodCompare" type="button" aria-pressed="true" data-method="compare">Compare both</button><button id="methodGuarded" title="EchoSpline · Multi-echo B-spline fit" type="button" aria-pressed="false" data-method="echoSpline">EchoSpline</button><button id="methodBaseline" title="WM-P · Wall mapping with pair tracking" type="button" aria-pressed="false" data-method="guarded">WM-P</button></div></div><div class="map-toolbar" aria-label="Map controls"><button id="fitView" type="button">Fit domain</button><button id="zoomOut" type="button" aria-label="Zoom map out">−</button><button id="zoomIn" type="button" aria-label="Zoom map in">+</button><button id="firstSnapshot" type="button">Reset view</button></div></figcaption>
-            <div class="map-pair" id="mapPair" data-mode="compare"><div class="map-pane"><div class="map-pane-heading"><div class="map-heading-details"><h3 class="map-name"><span id="primaryMapName">EchoSpline</span></h3><span id="primaryProgress" class="method-progress" hidden></span></div></div><div class="view-body"><span id="primaryTimer" class="map-timer" role="timer" aria-live="off" aria-label="Primary method computation elapsed time">0.000 s</span><canvas id="mapCanvas" class="dashboard-canvas" role="img" aria-label="Candidate map. The results panel shows metrics for the selected view.">Canvas support is required to display the map. Numerical results are available in the comparison table.</canvas></div></div><div class="map-pane" id="baselinePane"><div class="map-pane-heading"><div class="map-heading-details"><h3 class="map-name baseline-name"><span id="secondaryMapName" hidden>WM-P</span><select id="rightMethod" name="rightMethod" form="settings" aria-label="Right-hand method" autocomplete="off">
+            <div class="map-pair" id="mapPair" data-mode="compare"><div class="map-pane"><div class="map-pane-heading"><div class="map-heading-details"><h3 class="map-name"><span id="primaryMapName">EchoSpline</span></h3><span id="primaryProgress" class="method-progress" hidden></span></div></div><div class="view-body"><span id="primaryTimer" class="map-timer" role="timer" aria-live="off" aria-label="Primary method computation elapsed time">0.000 s</span><canvas id="mapCanvas" class="dashboard-canvas" role="img" aria-label="Candidate map. The results panel shows metrics for the selected view.">Canvas support is required to display the map. Numerical results are available in the comparison table.</canvas></div></div><div class="map-pane" id="baselinePane"><div class="map-pane-heading"><div class="map-heading-details"><h3 class="map-name baseline-name"><span id="secondaryMapName" hidden>WM-P</span><select id="rightMethod" name="rightMethod" form="settings" aria-label="Right-hand method" aria-describedby="slamModelHelp" autocomplete="off">
             <option value="gat">GAT + GPR</option>
             <option value="gat-range-fit">GAT + GPR (Range Fit)</option>
             <option value="wmp" selected>WM-P</option>
@@ -230,8 +223,8 @@
   <noscript><p class="noscript">Enable JavaScript to run the experiment. The source code is available from the Source link.</p></noscript>
   <script>
     const runtime=document.createElement('script');
-    if(location.protocol==='file:') runtime.src='drf/offline.bundle.js?v=20261213-free-range&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
-    else {runtime.type='module';runtime.src='drf/app.mjs?v=20261213-free-range&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';}
+    if(location.protocol==='file:') runtime.src='drf/offline.bundle.js?v=20261213-free-range&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1&picker=1';
+    else {runtime.type='module';runtime.src='drf/app.mjs?v=20261213-free-range&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1&picker=1';}
     runtime.onerror=()=>{const status=document.getElementById('status');status.textContent='Could not load the application. Reload the page or check the local files.';status.title=status.textContent;};
     document.body.append(runtime);
   </script>

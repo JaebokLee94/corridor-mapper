@@ -43,12 +43,9 @@ test('the map heading owns the ordered selector; its form still saves/defaults t
   assert.equal(select.closest('#baselinePane h3')?.contains(select),true);
   assert.equal(doc.querySelector('#experimentSidebar').contains(select),false);
   assert.equal(select.form,doc.querySelector('#settings'));
-  const model=doc.querySelector('#slamVariant');
-  assert.equal(model.form,select.form);
-  assert.equal(model.labels[0].querySelector('span').textContent,'SLAM model');
-  assert.deepEqual([...model.options].map(o=>[o.value,o.text]),[['geometry','Geometry only'],['motion','Motion prior'],['matching','Wall matching']]);
-  assert.equal(model.value,'geometry');
-  const help=doc.getElementById(model.getAttribute('aria-describedby'));
+  assert.equal(doc.querySelector('[name="slamVariant"],#slamVariantField'),null);
+  assert.equal(select.getAttribute('aria-label'),'Right-hand method');
+  const help=doc.getElementById(select.getAttribute('aria-describedby'));
   assert.match(help.textContent,/does not learn vehicle trajectories/);
   assert.match(help.textContent,/trained on vehicle movement patterns/);
   assert.doesNotMatch(doc.body.textContent,/no training/i);

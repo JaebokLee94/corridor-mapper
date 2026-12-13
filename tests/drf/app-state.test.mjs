@@ -243,7 +243,6 @@ test('both SLAM modes keep free motion on startup, method changes and link repla
     const start=section('const pageDefaults =','(globalThis.__drfOffline ?');
     window.eval(start);
     const selector=$('wallConfiguration'),seed=window.settings().seed;
-    assert.equal($('slamVariantField').hidden,true);
     assert.equal(window.settings().slamVariant,undefined);
     assert.equal(selector.value,'upper-free');
     for(const speed of ['native','variable'])for(const method of ['spline-slam-range','spline-slam']){
@@ -251,7 +250,6 @@ test('both SLAM modes keep free motion on startup, method changes and link repla
       $('rightMethod').value=method;
       $('rightMethod').dispatchEvent(new window.Event('change'));
       const settings=window.settings();
-      assert.equal($('slamVariantField').hidden,false);
       assert.equal(settings.slamVariant,'geometry');
       assert.equal(settings.route,'free');
       assert.equal(settings.trajectory,'slam-layered-free');
@@ -280,8 +278,8 @@ test('both SLAM modes keep free motion on startup, method changes and link repla
         assert.ok(receiver.training && receiver.training!=='None');
         assert.equal(receiver.name,slamVariantName(method));
         assert.equal(receiver.parameters.wallSide,input.wallSide);
-        $('slamVariant').value='motion';
-        $('slamVariant').dispatchEvent(new window.Event('change',{bubbles:true}));
+        $('rightMethod').value=method+':motion';
+        $('rightMethod').dispatchEvent(new window.Event('change',{bubbles:true}));
         const legacy=window.settings();
         assert.equal(legacy.seed,seed);
         assert.equal(legacy.trajectory,input.trajectory);
@@ -289,8 +287,9 @@ test('both SLAM modes keep free motion on startup, method changes and link repla
         assert.equal(echoProtocol(legacy).guarded.name,slamVariantName(method,'motion'));
         window.eval(start);
         assert.deepEqual({...window.settings()},{...legacy});
-        $('slamVariant').value='geometry';
-        $('slamVariant').dispatchEvent(new window.Event('change',{bubbles:true}));
+        assert.equal($('rightMethod').value,method+':motion');
+        $('rightMethod').value=method;
+        $('rightMethod').dispatchEvent(new window.Event('change',{bubbles:true}));
       }
     }
   }finally{window.close();}
@@ -309,28 +308,25 @@ test('SLAM model changes rerun completed measurements with the same seed and upd
     window.eval(section("for (const id of activeRightMethods) $('deviceBenchmarkMethods')","function renderDeviceBenchmark("));
     window.fillSettings(normalizeInput({...PAPER_SETTINGS,rightMethod:'spline-slam',seed:735,scene:'layered',wallSide:'upper',route:'free'}));
     const fire=(id,value)=>{$(id).value=value;$(id).dispatchEvent(new window.Event('change',{bubbles:true}));};
-    fire('slamVariant','motion');
+    fire('rightMethod','spline-slam:motion');
     assert.equal($('rightMethod').value,'spline-slam:motion');
     fire('rightMethod','spline-slam-range:motion');
     const options=[...$('deviceBenchmarkMethods').options].filter(o=>isSplineSlam(o.value));
     assert.deepEqual(options.map(o=>o.text),['EchoSpline-SLAM (No Direct · Motion prior)','EchoSpline-SLAM (Direct · Motion prior)']);
-    assert.equal($('slamVariant').value,'motion');
     fire('rightMethod','wmp');
-    assert.equal($('slamVariantField').hidden,true);
+    assert.equal(window.settings().slamVariant,undefined);
     assert.deepEqual(options.map(o=>o.text),options.map(o=>slamVariantName(o.value)));
     for(const id of ['spline-slam','spline-slam-range']){
       fire('rightMethod',id+':motion');
       const input=window.settings();
       assert.equal(input.rightMethod,id);
       assert.equal(input.slamVariant,'motion');
-      assert.equal($('slamVariantField').hidden,false);
-      assert.equal($('slamVariant').value,'motion');
       assert.equal($('rightMethod').selectedOptions[0].text,slamVariantName(id,'motion'));
       assert.deepEqual(JSON.parse(decodeURIComponent(window.location.hash.slice(4))),JSON.parse(JSON.stringify(input)));
       window.fillSettings(input);
       assert.equal($('rightMethod').value,id+':motion');
       fire('rightMethod',id);
-      assert.equal($('slamVariant').value,'geometry');
+      assert.equal(window.settings().slamVariant,'geometry');
     }
     assert.deepEqual(runs.map(r=>[r.rightMethod,r.slamVariant,r.seed,r.route]),[
       ['spline-slam','motion',735,'free'],['spline-slam-range','motion',735,'free'],[undefined,undefined,735,'free'],
@@ -360,24 +356,25 @@ test('wall matching is offered only for three vehicles on a free drive and keeps
     const input=window.settings();
     assert.deepEqual([input.rightMethod,input.slamVariant,input.route,input.seed,input.vehicles],['spline-slam','matching','free',735,3]);
     assert.equal(echoProtocol(input).guarded.name,slamVariantName('spline-slam','matching'));
-    window.fillSettings(input);
+    const saved=JSON.parse(decodeURIComponent(window.location.hash.slice(4)));
+    fire($('rightMethod'),'spline-slam-range:motion');
+    window.fillSettings(normalizeInput(saved));
     assert.equal($('rightMethod').value,'spline-slam:matching');
-    assert.equal($('slamVariant').value,'matching');
+    assert.deepEqual({...window.settings()},{...input});
     const options=[...$('deviceBenchmarkMethods').options].filter(o=>isSplineSlam(o.value));
     assert.deepEqual(options.map(o=>o.text),[slamVariantName('spline-slam','matching'),slamVariantName('spline-slam-range')]);
     fire($('wallConfiguration'),'upper-random');
     assert.equal($('rightMethod').value,'spline-slam');
     assert.equal(window.settings().slamVariant,'geometry');
-    assert($('wallMatchingMethod').disabled && $('wallMatchingModel').disabled);
+    assert($('wallMatchingMethod').disabled);
     fire($('wallConfiguration'),'upper-free');
     fire($('rightMethod'),'spline-slam-range:motion');
-    assert($('wallMatchingModel').disabled && !$('wallMatchingMethod').disabled);
-    fire($('rightMethod'),'spline-slam');
-    fire($('slamVariant'),'matching');
+    assert(!$('wallMatchingMethod').disabled);
+    fire($('rightMethod'),'spline-slam:matching');
     assert.equal($('rightMethod').value,'spline-slam:matching');
     fire(form.elements.vehicles,'10');
-    assert($('wallMatchingMethod').disabled && $('wallMatchingModel').disabled);
-    assert.equal($('slamVariant').value,'geometry');
+    assert($('wallMatchingMethod').disabled);
+    assert.equal(window.settings().slamVariant,'geometry');
     assert.equal($('rightMethod').value,'spline-slam');
     assert.equal(window.settings().seed,735);
   }finally{window.close();}
@@ -1233,7 +1230,6 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       $('slamVehicleDetails').open=true;
       for(const rightMethod of ['spline-slam','spline-slam-range'])for(const variant of ['motion','geometry']){
         $('rightMethod').value=rightMethod+(variant==='motion'?':motion':'');
-        $('slamVariant').value=variant;
         for(const method of ['compare','guarded']){
           state.method=method;state.replay=true;
           for(const t of [2,1]){
