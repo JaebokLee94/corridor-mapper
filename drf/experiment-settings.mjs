@@ -1,13 +1,13 @@
 import {upperMapRevision} from './upper-map-revision.mjs?v=20261208-upper-map-speed';
-import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-direct-ap&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261214-ap-visibility&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
-import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261213-direct-ap';
-import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261213-direct-ap';
+import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261214-ap-visibility';
+import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261214-ap-visibility';
 import {echoFitRevision,isSpatialInitializer,spatialInitializer} from './echospline-spatial.mjs?v=20261213-consensus';
-import {usesAP} from './slam-measurements.mjs?v=20261213-direct-ap';
-import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261213-direct-ap';
+import {usesAP} from './slam-measurements.mjs?v=20261214-ap-visibility';
+import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261214-ap-visibility';
 
-import { supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261213-direct-ap&geom=2';
+import { supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261214-ap-visibility&geom=2';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
 export const pairFitRevision='pair-consensus-20261213';
@@ -115,7 +115,7 @@ export function experimentSettings(raw={}) {
     input.slamVariant=variant;
   }
   if(input.apMode && (!usesAP(method,input.apMode,variant) || physical))
-    throw new RangeError('APs require Geometry only. Direct supports Uniform 24 and Timed 24.');
+    throw new RangeError('APs require Geometry only. Direct supports Uniform 24, Timed 24 and 85 m + LOS.');
   const forward=isSplineSlam(method) && input.route!=='free' && (variant || physical || bank || raw.slamForwardOnly===true || raw.trajectory==='slam-general-forward');
   if(forward){
     // The simulated route is unchanged. Only the legacy estimator constrains its direction.

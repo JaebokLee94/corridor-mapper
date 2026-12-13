@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="assets/echomap-icon-32.png?v=20261103" sizes="32x32" />
   <link rel="icon" type="image/svg+xml" href="assets/echomap-icon.svg?v=20261103" sizes="any" />
   <link rel="apple-touch-icon" href="assets/echomap-touch-icon.png?v=20261103" sizes="180x180" />
-  <link rel="stylesheet" href="drf/style.css?v=20261213-direct-ap" />
+  <link rel="stylesheet" href="drf/style.css?v=20261214-ap-visibility" />
 </head>
 <body>
   <a class="skip-link" href="#workspace">Skip to experiment</a>
@@ -59,7 +59,7 @@
             <label class="field span-2"><span>Random seed</span><span class="seed-row"><input name="seed" type="number" min="0" max="4294967295" step="1" value="1" required /><button id="newSeed" type="button" title="Generate a new seed and clear results">New seed</button></span></label>
             <label class="field"><span>Vehicles</span><input name="vehicles" type="number" min="2" max="10" step="1" value="10" required /></label>
             <label class="field"><span>Snapshots</span><input name="snapshots" type="number" min="1" max="120" step="1" value="100" required /></label>
-            <label class="field span-2" id="apModeField" hidden><span>AP</span><select name="apMode" autocomplete="off" aria-describedby="apModeHelp apTimingHelp" disabled>
+            <label class="field span-2" id="apModeField" hidden><span>AP</span><select name="apMode" autocomplete="off" aria-describedby="apModeHelp apTimingHelp apVisibilityHelp" disabled>
               <option value="off" selected>Off</option><option value="fixed1">1 fixed AP</option>
               <option value="fixed2">2 fixed APs</option>
             </select></label>
@@ -222,6 +222,7 @@
     <p>No Direct starts with every vehicle’s surveyed position. Direct starts with V1’s surveyed position alone. Its initial heading is unknown. With APs off, Direct cannot resolve absolute orientation or handedness from distances alone. If the initial direct-range graph is disconnected, a later complete graph can only recover a relative formation. Neither SLAM mode receives odometry or later measured or true vehicle positions. Both modes report snapshot and trajectory RMSE for all vehicles in the simulator’s original axes. Trajectory RMSE covers every vehicle and every snapshot shown so far.</p>
     <p id="apModeHelp">Select Geometry only on Upper wall · random with 3 or 10 vehicles and 100 snapshots. When both maps use Geometry only, they share the AP setting. The entrance APs at (−5, 5) and (0, −40)&nbsp;m provide one-way ranges without echoes. All AP readings have independent, zero-mean noise. Direct starts measuring at snapshot 1 and No Direct at snapshot 2. Open Vehicle positions to see counts per vehicle.</p>
     <p id="apTimingHelp"><strong>Uniform 24</strong> (default) takes 12 simultaneous readings per vehicle at each AP. <strong>Timed 24</strong> uses the same count. From snapshot 2, each AP takes 12 evenly spaced readings as the vehicle moves, from 0.40 to 0.10 snapshot intervals before the current snapshot. The receiver estimates the current range by linear extrapolation from successive means.</p>
+    <p id="apVisibilityHelp"><strong>85 m + LOS</strong> requires a clear line of sight to the AP within 85&nbsp;m. Each clear link in range provides 12 simultaneous readings. A vehicle can receive 0, 12 or 24 readings per snapshot.</p>
     <p>With No Direct alone, Adaptive and Target use the same entrance APs. Adaptive keeps the selected fleet average and assigns extra readings to the vehicle with the largest estimated position variance. Target stops at an estimated local position error of about 0.41&nbsp;m or 24 readings per vehicle. Both include the first reading from each AP in the total.</p>
     <h3>Comparison protocol</h3><p>Both panels use echoes from the same physical scene. The position-noise setting applies to methods that receive measured vehicle positions. Both SLAM modes estimate motion from their range inputs. The true positions, walls and reflection points shown on the map are evaluation layers. Both wall maps are evaluated at a 0.4 m tolerance. WM-P supports fragment interpolation. Models and map parameters are fixed during each run. The exported comparison protocol records the calibration used for the selected wall configuration. <span id="thresholdDetails"></span></p>
     <h3>Reading the results</h3><p>Centre precision measures supported centres within 0.4 m of true walls. Observed recall measures supported-patch coverage within 0.4 m of wall samples lying within 1 m of past generated reflection points. Surface <span data-tex="F_1">F₁</span> combines sampled-patch precision and observed recall. Empty precision is undefined; recall is zero when observed walls exist but the estimate is empty. These metrics differ from the whole-fragment grouped FP loss used in the previous tuning study.</p><p>Solid segments are supported patches. Dotted lines show interpolation. Extended centre spline follows the estimated fragment directions and tests extensions against repeated range measurements. Extended linear connects eligible fragment tips with straight lines and can bridge real openings. In WM-P, clear Interpolation to see the supported fragments alone. In SLAM, short dotted spans are inferred parts of the reported wall and count toward Map F1. The dashed wall is evaluation truth. Held candidates express insufficient or ambiguous evidence. A supported candidate can still be wrong.</p>
@@ -231,8 +232,8 @@
   <noscript><p class="noscript">Enable JavaScript to run the experiment. The source code is available from the Source link.</p></noscript>
   <script>
     const runtime=document.createElement('script');
-    if(location.protocol==='file:') runtime.src='drf/offline.bundle.js?v=20261213-direct-ap&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';
-    else {runtime.type='module';runtime.src='drf/app.mjs?v=20261213-direct-ap&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';}
+    if(location.protocol==='file:') runtime.src='drf/offline.bundle.js?v=20261214-ap-visibility&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';
+    else {runtime.type='module';runtime.src='drf/app.mjs?v=20261214-ap-visibility&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';}
     runtime.onerror=()=>{const status=document.getElementById('status');status.textContent='Could not load the application. Reload the page or check the local files.';status.title=status.textContent;};
     document.body.append(runtime);
   </script>

@@ -152,7 +152,7 @@ function curveReflectors(curves,poses,spacing){
   return walls;
 }
 
-function associations(poses,links,walls,sigma,priorSd){
+export function associations(poses,links,walls,sigma,priorSd){
   const gate=3*Math.hypot(sigma,Math.SQRT2*priorSd);
   const rows=[];
   for(const {i,j,paths} of links){
@@ -286,7 +286,7 @@ export class EchoOnlySlam{
     this.mapAmbiguous=planes.length>1;
     return this.curves.length>0;
   }
-  step(wire,constrainPoses,ranges=[]){
+  step(wire,constrainPoses,ranges=[],mapObservation){
     const {t,configs}=wire;
     if(t!==this.t+1||!Array.isArray(configs))throw new RangeError('Expected consecutive echo-only packets');
     const starts=wire.slamKnownStarts;
@@ -324,7 +324,9 @@ export class EchoOnlySlam{
     // only on the current estimated formation, without reusing the survey.
     if(geometry&&t>1&&!this.walls.length)initialized=this.initializeReflectors(this.poses,links);
     this.velocity=this.poses.map((p,i)=>p.map((v,k)=>t>1&&(observed.has(i)||constrainPoses)?v-previous[i][k]:0));
-    this.spline.observe({t,configs:links.map(({i,j,paths})=>({i:i+1,j:j+1,pHat_i:this.poses[i],pHat_j:this.poses[j],paths}))});
+    const observation={t,configs:links.map(({i,j,paths})=>({i:i+1,j:j+1,pHat_i:this.poses[i],pHat_j:this.poses[j],paths}))};
+    this.spline.observe(observation);
+    mapObservation?.(observation);
     const update=observed.size>0&&t>=5&&(t===5||t===this.finalT||(t-5)%this.stride===0);
     if(update){
       const map=this.spline.estimate();

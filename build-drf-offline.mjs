@@ -11,7 +11,7 @@ function read(path) {
   return inputs.get(key);
 }
 read('build-drf-offline.mjs');
-const workerConstructor = "new Worker(new URL('./sweep.worker.mjs?v=20261213-direct-ap&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1', import.meta.url), { type: 'module' })";
+const workerConstructor = "new Worker(new URL('./sweep.worker.mjs?v=20261214-ap-visibility&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1', import.meta.url), { type: 'module' })";
 const options = {
   absWorkingDir: root, bundle: true, platform: 'browser', format: 'iife', target: 'es2022',
   write: false, minify: true, define: { 'import.meta.url': 'globalThis.__drfOffline.moduleUrl' },

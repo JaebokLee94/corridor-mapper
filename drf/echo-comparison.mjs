@@ -3,25 +3,25 @@ import {upperPairRecipe} from './echo-pair-selection/upper-pair-info.mjs?v=20261
 import {UpperWallTracker} from './upper-wmp.mjs?v=20261212-measured-patches';
 import {UpperPatchEvidence,upperPatchRows} from './upper-wmp-evidence.mjs?v=20261213-wide-fit';
 import wideMap from './models/wide-map.mjs?v=20261213-wide-fit';
-import {wallConfiguration} from './map-calibration.mjs?v=20261213-direct-ap';
+import {wallConfiguration} from './map-calibration.mjs?v=20261214-ap-visibility';
 import {knownSplineRecipe,configureKnownSpline,compactWall} from './known-spline.mjs?v=20261213-consensus';
-import {signalWallArm, supportsDriftMotion, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-direct-ap&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
-import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261213-direct-ap';
+import {signalWallArm, supportsDriftMotion, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261214-ap-visibility&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261214-ap-visibility';
 import {upperRouteRevision,upperEstimatorRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261208-echo-lateral';
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
-import {makeApSlam} from './ap-slam.mjs?v=20261213-direct-ap';
-import {apLayouts,apLabel,apPlans} from './ap-ranges.mjs?v=20261213-direct-ap';
-import {receiverWire,usesAP} from './slam-measurements.mjs?v=20261213-direct-ap';
+import {makeApSlam} from './ap-slam.mjs?v=20261214-ap-visibility';
+import {apLayouts,apLabel,apPlans} from './ap-ranges.mjs?v=20261214-ap-visibility';
+import {receiverWire,usesAP} from './slam-measurements.mjs?v=20261214-ap-visibility';
 import {ReportRefinement} from './range-recovery/report-refinement.mjs?v=20261205-v1-heading';
 import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261208-upper-map-speed';
 import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?v=20261204-survey-remap';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261213-consensus';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
-import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261213-direct-ap&geom=2';
-import {geometryProtocol,makeGeometrySlam} from './geometry-slam.mjs?v=20261213-direct-ap&geom=2';
-import {comparisonLane,customComparison,pairFitRevision,slamReceiverSettings} from './experiment-settings.mjs?v=20261213-direct-ap&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { isGeometrySlam, slamVariantName, isFreeSlam, rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261213-direct-ap&geom=2';
-import { createUpperTrained } from './upper-trained/index.mjs?v=20261213-direct-ap&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261214-ap-visibility&geom=2';
+import {geometryProtocol,makeGeometrySlam} from './geometry-slam.mjs?v=20261214-ap-visibility&geom=2';
+import {comparisonLane,customComparison,pairFitRevision,slamReceiverSettings} from './experiment-settings.mjs?v=20261214-ap-visibility&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { isGeometrySlam, slamVariantName, isFreeSlam, rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-ap-visibility&geom=2';
+import { createUpperTrained } from './upper-trained/index.mjs?v=20261214-ap-visibility&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261207-general-wall100';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4&accuracy=20261212';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -29,14 +29,14 @@ import { correctFit, residualValue } from './echospline-gbdt.mjs?v=20261204-deri
 import { GatGpr } from './gat-gpr.mjs?v=20261207-general-wall100';
 import { EchoArcCNN } from './echoarc-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineGpu } from './spline-gpu.mjs?v=20261119-cnn-stride4';
-import { EchoSpline } from './echospline.mjs?v=20261213-direct-ap';
+import { EchoSpline } from './echospline.mjs?v=20261214-ap-visibility';
 import { GapRangeEvidence } from './bridge-evidence.mjs?v=20261112-chain-tips';
-import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261213-direct-ap';
+import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261214-ap-visibility';
 import { protocolForFleet, selectGuarded, wmpFrame } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
 import {makeWideMotion} from './wide-motion.mjs?v=20261213-wide-fit';
-import {calibrationFor,createMapCorrection,wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261213-direct-ap';
+import {calibrationFor,createMapCorrection,wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261214-ap-visibility';
 
 const paperSettings = new Map([
   [3, {threshold:6, parameters:{K:8, ext:1.1}}],
@@ -396,9 +396,10 @@ export function echoProtocol(input={}) {
       poseUpdate:'Echo registration, continuity and AP range residuals with four damped Gauss-Newton steps',
       apContinuitySdM:apLayouts[mode].length===2 ? .8 : g.parameters.priorSd,
       ...(plan?{allocation:plan.mode,
-        ...(plan.mode==='target'?{targetVarianceM2:plan.threshold,maxReadingsPerVehicle:plan.m*4}:
+        ...(plan.limited?{requiresLineOfSight:true,maxAPRangeM:plan.maxRangeM,readingsPerVisibleAP:plan.m,maxReadingsPerVehicle:plan.m*2}:
+          plan.mode==='target'?{targetVarianceM2:plan.threshold,maxReadingsPerVehicle:plan.m*4}:
           {meanReadingsPerVehicle:plan.m*2,maxReadingsPerVehicle:plan.m*(plan.mode==='uniform'?2:4)}),
-        noiseAssumption:'Independent repeats at constant pose, first pair included'}:{}),
+        noiseAssumption:plan.limited?'Independent repeats at constant pose for each available link':'Independent repeats at constant pose, first pair included'}:{}),
       fixedAPs:apLayouts[mode].map(p=>p.slice())});
     if(plan?.timed)Object.assign(g.parameters,{
       noiseAssumption:'Independent, zero-mean errors. Survey at snapshot 1, then 12 readings per AP over 0.30 snapshot intervals, ending 0.10 before each echo.',
@@ -411,6 +412,16 @@ export function echoProtocol(input={}) {
         poseSteps:4,rangeSteps:6,firstAPSnapshot:1});
       delete g.parameters.apContinuitySdM;
       delete g.parameters.rangePriorSd;
+    }
+    if(plan?.limited){
+      g.revision+='-visibility-1';
+      g.description+=' AP ranges require line of sight within '+plan.maxRangeM+' m.';
+      const sparse=!direct||input.vehicles<=3;
+      Object.assign(g.parameters,{
+        incompletePairPriorSdM:.8,
+        ...(sparse?{wallReadout:'Separate EchoSpline fit using pairs with two-site support in the last four snapshots',
+          mapGraceSnapshots:3}:{outageRefinement:'Up to three joint updates with direct, AP and reflected ranges when a vehicle has no AP and each vehicle has at least three direct links'})
+      });
     }
   }
   return protocol;

@@ -1,4 +1,4 @@
-import {wallEndProgress} from './paper-preset.mjs?v=20261213-direct-ap';
+import {wallEndProgress} from './paper-preset.mjs?v=20261214-ap-visibility';
 import {createRng} from './rng.mjs';
 import {twoLayerWallBounds} from './wall.mjs';
 

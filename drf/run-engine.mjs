@@ -1,10 +1,10 @@
-import {receiverWire} from './slam-measurements.mjs?v=20261213-direct-ap';
+import {receiverWire} from './slam-measurements.mjs?v=20261214-ap-visibility';
 import { directBankClient } from './direct-bank.mjs?v=20261210-facet-dwell-6';
-import { comparisonLane, experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261213-direct-ap&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261213-direct-ap';
+import { comparisonLane, experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261214-ap-visibility&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261214-ap-visibility';
 import { createGrid } from './field.mjs?v=20261127-field-prefetch';
 import { createDisplayField } from './display-field.mjs?v=20261127-field-prefetch';
-import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261213-direct-ap&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261214-ap-visibility&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { createPSPTEvaluator, createWallEvaluationReference } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 
 /** Yield within the worker so pause/cancel commands run between snapshots.

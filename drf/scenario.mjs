@@ -10,15 +10,15 @@ import { specularPoints } from './specular.mjs?v=20261002-model8';
 import { diffuseProfile, sampleDiffuse } from './diffuse.mjs?v=20261002-model8';
 import { createRng } from './rng.mjs';
 import { createUpperVariedRoute, UPPER_VARIED_ROUTE } from './upper-varied-route.mjs';
-import {apLayouts} from './ap-ranges.mjs?v=20261213-direct-ap';
-import {freePoses} from './free-route.mjs?v=20261213-direct-ap';
-import {layeredForwardPose} from './layered-forward-route.mjs?v=20261213-direct-ap';
+import {apLayouts} from './ap-ranges.mjs?v=20261214-ap-visibility';
+import {freePoses} from './free-route.mjs?v=20261214-ap-visibility';
+import {layeredForwardPose} from './layered-forward-route.mjs?v=20261214-ap-visibility';
 import {createGeneralForwardRoute, GENERAL_FORWARD_ROUTE} from './general-forward-route.mjs';
-import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261213-direct-ap';
+import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261214-ap-visibility';
 import { makeWire } from './wire.mjs';
-import { measureSlamWire } from './slam-measurements.mjs?v=20261213-direct-ap';
+import { measureSlamWire } from './slam-measurements.mjs?v=20261214-ap-visibility';
 
-import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress, freeRouteRevision, fleetMotionRevision, closeFleetMotionRevision, usesCloseFleet } from './paper-preset.mjs?v=20261213-direct-ap';
+import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress, freeRouteRevision, fleetMotionRevision, closeFleetMotionRevision, usesCloseFleet } from './paper-preset.mjs?v=20261214-ap-visibility';
 
 export const DEFAULT_INPUT = Object.freeze({
   scene: 'layered', wallSide: 'both', vehicles: 10, snapshots: 120, sigmaP: 0, sigmaD: 0.4,
@@ -390,6 +390,7 @@ export function generateTruthSnapshot(raw, spans, t, wallModel = null) {
 /** Apply current noise and observation settings to a physical snapshot.
  * Input: raw truth for Vmax vehicles and matching physical settings/seed.
  * Timed APs also use the preceding sensor positions [V,2] in m after t=1.
+ * Limited APs use S physical wall spans for visibility in O(V S) extra time.
  * Output: legacy {truth,wire} for V<=Vmax, with new owned arrays. Only wire's
  * measured positions/covariances/ranges may cross into an online estimator.
  * Pair filtering uses vehicle IDs, not a prefix of the Vmax pair array.
@@ -398,7 +399,7 @@ export function generateTruthSnapshot(raw, spans, t, wallModel = null) {
  * Work O(Vmax^2+points), or O(points log points) when resolution merging sorts;
  * memory O(V+selected points). No field, estimator or evaluation result is reused.
  */
-export function measureTruthSnapshot(raw, snapshot, previousPoses) {
+export function measureTruthSnapshot(raw, snapshot, previousPoses, spans) {
   const input = normalizeInput(raw), t = snapshot?.t, positions = snapshot?.p;
   if (!Number.isInteger(t) || t < 1 || t > input.snapshots) throw new RangeError('Truth snapshot is outside the requested time prefix');
   if (!Array.isArray(positions) || positions.length < input.vehicles || positions.length > 20
@@ -453,13 +454,13 @@ export function measureTruthSnapshot(raw, snapshot, previousPoses) {
   }
   const sensors=measurementInput(input,raw);
   const heading=t===1 && sensors.slamInitialHeading ? snapshot.v1InitialHeadingRad : undefined;
-  return { truth, wire: measureSlamWire(makeWire(measured), p, sensors, sensors.rightMethod, heading, previousPoses) };
+  return { truth, wire: measureSlamWire(makeWire(measured), p, sensors, sensors.rightMethod, heading, previousPoses, spans) };
 }
 /** Uncached composition preserves the existing truth/wire contract. */
 export function generateSnapshot(input, spans, t, wallModel = null) {
   const snapshot=generateTruthSnapshot(input,spans,t,wallModel);
   const previous=input.apMode==='timed24' && t>1 ? truePoses(t-1,snapshot.p.length,wallModel,input.trajectory) : undefined;
-  return measureTruthSnapshot(input,snapshot,previous);
+  return measureTruthSnapshot(input,snapshot,previous,spans);
 }
 export async function generateScenario(raw, progress = () => {}) {
   const started = performance.now(), input = normalizeInput(raw), geometry = createSceneGeometry(input);

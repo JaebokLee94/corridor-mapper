@@ -1,5 +1,5 @@
 import {usesAP} from '../../drf/slam-measurements.mjs';
-import {apLayouts,apLabel} from '../../drf/ap-ranges.mjs';
+import {apLayouts,apLabel,apPlans} from '../../drf/ap-ranges.mjs';
 import {nearEchoRevision} from '../../drf/near-echo-revision.mjs';
 import {closeFleetMotionRevision,freeRouteRevision} from '../../drf/paper-preset.mjs';
 import {nearDirectRevision} from '../../drf/near-direct-revision.mjs';
@@ -444,7 +444,7 @@ test('left and right selections rerun with the same wall, survive sharing and ke
       assert.equal($('apModeField').hidden,!direct && left!=='spline-slam');
       if(direct){
         assert.equal(input.apMode,'uniform24');
-        assert.deepEqual([...form.elements.apMode.options].filter(o=>!o.hidden).map(o=>o.value),['off','uniform24','timed24']);
+        assert.deepEqual([...form.elements.apMode.options].filter(o=>!o.hidden).map(o=>o.value),['off','uniform24','timed24','shadow24']);
         for(const [method,side] of [[left,'echoSpline'],[right,'guarded']])
           assert.equal(comparisonLane(input,side).input.apMode,isSplineSlam(method)?'uniform24':undefined);
       }
@@ -533,7 +533,7 @@ test('fresh SLAM choices default to Strong and two entrance APs, while archived 
     assert.doesNotMatch($('slamModelHelp').textContent,/Wall matching/);
     for(const opt of ap.options)if(opt.value!=='off')assert.equal(opt.hidden,apLayouts[opt.value].length>2);
     fire($('rightMethod'),'spline-slam-range');
-    assert.deepEqual([...ap.options].filter(o=>!o.hidden).map(o=>o.value),['off','uniform24','timed24']);
+    assert.deepEqual([...ap.options].filter(o=>!o.hidden).map(o=>o.value),['off','uniform24','timed24','shadow24']);
     assert.equal(window.settings().apMode,'uniform24');
     fire(ap,'off');
     fire($('rightMethod'),'spline-slam');
@@ -579,10 +579,19 @@ test('fresh SLAM choices default to Strong and two entrance APs, while archived 
     assert.equal(comparisonLane(window.settings(),'echoSpline').input.apMode,undefined);
     assert.equal(comparisonLane(window.settings(),'guarded').input.apMode,'adaptive12');
     assert.match($('apModeField').textContent,/No Direct only/);
-    for(const mode of ['uniform24','timed24','off']){
+    for(const mode of ['uniform24','timed24','shadow24','off']){
       fire(ap,mode);
       const input=window.settings();
       for(const side of ['echoSpline','guarded'])assert.equal(comparisonLane(input,side).input.apMode??'off',mode);
+      if(mode==='shadow24'){
+        assert.equal(ap.selectedOptions[0].text,'2 APs · 85 m + LOS');
+        for(const {parameters:p} of Object.values(echoProtocol(input))){
+          assert.equal(p.requiresLineOfSight,true);
+          assert.equal(p.maxAPRangeM,85);
+          assert.equal(p.maxReadingsPerVehicle,24);
+          assert.equal(p.meanReadingsPerVehicle,undefined);
+        }
+      }
     }
   }finally{window.close();}
 });
@@ -1463,7 +1472,7 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       methodFrames:{echoSpline:[sample(1,5),sample(2,10,early)],guarded:[sample(1,15)]}};
     const maps={};
     for(const name of ['map','baselineMap','densityMap','contrastMap'])maps[name]={set(value){this.state=value;}};
-    const context=vm.createContext({$,document,form:$('settings'),state,rightMethods,slamVariantName,recordedMethodName,isDirectPredictRecord,activeRightMethods,isSplineSlam,slamMapFrame,slamMapBounds,setMethodLabel,apLayouts,usesAP,
+    const context=vm.createContext({$,document,form:$('settings'),state,rightMethods,slamVariantName,recordedMethodName,isDirectPredictRecord,activeRightMethods,isSplineSlam,slamMapFrame,slamMapBounds,setMethodLabel,apLayouts,apPlans,usesAP,
       ...maps,hoverGeneration:0,PAPER_DOMAIN,wallXRange,interpolationResult,fmt:String,performance,
       percentile,renderInterpolationPanel(){},drawComparisonHistory(){},renderDiagnostics(){}});
     vm.runInContext(section('function sceneViewKey(','let previewKey')+section('function renderSelected(','// Sweep diagnostics'),context);
@@ -1570,6 +1579,13 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
         context.renderSelected();
         assert.match($('slamSensorNote').textContent,/Snapshot 2 .*Timed readings.*0.40.*0.10.*V1\s\(24\), V2\s\(24\)/);
       }
+      state.scenario.input.apMode='shadow24';
+      state.scenario.wire[1].slamAP={ranges:[[0,-1,30,12],[2,-1,40,12],[2,-2,45,12]]};
+      context.renderSelected();
+      assert.match($('slamSensorNote').textContent,/Snapshot 2 .*AP readings received .*V1\s\(12\/24\), V2\s\(0\/24\), V3\s\(24\/24\)/);
+      state.scenario.wire[1].slamAP.ranges=[];
+      context.renderSelected();
+      assert.match($('slamSensorNote').textContent,/V1\s\(0\/24\), V2\s\(0\/24\), V3\s\(0\/24\)/);
       state.replayPosition=12;
       context.renderSelected();
       assert.match($('slamSensorNote').textContent,/Snapshot 1 .*No AP readings/);

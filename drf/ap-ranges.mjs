@@ -1,4 +1,5 @@
 import {createRng} from './rng.mjs';
+import {visible} from './specular.mjs?v=20261002-model8';
 
 // Surveyed fixed sites [K][2] in metres. Layouts stay constant throughout a run.
 const entrance=[[-5,5],[0,-40]];
@@ -8,6 +9,7 @@ for(const mode of ['uniform','adaptive'])for(const m of [3,6,12])apPlans[mode+2*
 // Calibrated on static survey points, 0.4 m range noise. No drive data.
 apPlans.target12={mode:'target',m:6,threshold:.16580882602857708};
 apPlans.timed24={mode:'uniform',m:12,timed:true};
+apPlans.shadow24={mode:'uniform',m:12,limited:true,maxRangeM:85};
 export const apLayouts={
   fixed1:[[0,-40]],
   fixed2:[[0,-40],[100,-40]],
@@ -26,6 +28,7 @@ export const apLayouts={
 export function apLabel(mode){
   const plan=apPlans[mode];
   if(plan?.timed)return '2 APs · Timed 24';
+  if(plan?.limited)return `2 APs · ${plan.maxRangeM} m + LOS`;
   if(plan?.mode==='target')return '2 APs · Target 0.41 m';
   if(plan)return '2 APs · '+(plan.mode==='uniform'?'Uniform ':'Adaptive ')+(2*plan.m);
   if(mode==='fixed1')return '1 fixed AP';
@@ -74,10 +77,12 @@ export function allocatePairs(first,second,baselineSq,sigma,{mode,m,threshold}){
 // Only acquire requested repeats. Each pair adds one sample per AP.
 // Wire row [car, negative AP id, mean range in m, count]. Timed 24 samples
 // the interpolated sensor pose at ages 0.40 to 0.10 snapshot, except at t=1.
-// Only the range mean reaches the receiver, so the within-burst slope is lost.
-function measureRepeated(anchors,poses,t,seed,sigma,plan,previousPoses){
+// Limited plans test the true segment against S cubic spans in O(N S).
+// Only received means reach the receiver. No visibility or loss reason is sent.
+function measureRepeated(anchors,poses,t,seed,sigma,plan,previousPoses,spans){
   const n=poses.length,[[x,y],[u,v]]=anchors;
   const timed=plan.timed && t>1;
+  if(plan.limited&&!Array.isArray(spans))throw new RangeError('AP visibility requires wall spans');
   if(timed && (!Array.isArray(previousPoses) || poses.some((_,i)=>{
     const p=previousPoses[i];
     return !Array.isArray(p)||p.length!==2||!Number.isFinite(p[0])||!Number.isFinite(p[1]);
@@ -89,10 +94,14 @@ function measureRepeated(anchors,poses,t,seed,sigma,plan,previousPoses){
     const [a,b]=anchors[k],[px,py]=previousPoses[i],[qx,qy]=poses[i],age=.10+.30*(11-j)/11;
     return Math.hypot(px+(qx-px)*(1-age)-a,py+(qy-py)*(1-age)-b)+noise;
   };
-  const pilot=anchors.map((_,k)=>poses.map((_,i)=>read(k,i,0)));
+  const pilot=anchors.map((site,k)=>poses.map((p,i)=>{
+    if(plan.limited && (distances[k][i]>plan.maxRangeM||!visible(spans,site,p)))return null;
+    return read(k,i,0);
+  }));
   const counts=allocatePairs(pilot[0],pilot[1],(u-x)**2+(v-y)**2,sigma,plan);
   const ranges=[];
   for(let k=0;k<2;k++)for(let i=0;i<n;i++){
+    if(pilot[k][i]===null)continue;
     const count=counts[i];
     let sum=pilot[k][i];
     for(let j=1;j<count;j++)sum+=read(k,i,j);
@@ -104,9 +113,9 @@ function measureRepeated(anchors,poses,t,seed,sigma,plan,previousPoses){
 // Only Direct needs AP ranges during the initial survey, when just V1 is known.
 // The same noise draw follows each AP slot across layouts. IDs -1 through -K identify sites.
 // No AP echoes or transmitted vehicle coordinates. O(N K) time and storage.
-export function measureAP(anchors,poses,t,seed,sigmaD,plan,includeFirst=false,previousPoses){
+export function measureAP(anchors,poses,t,seed,sigmaD,plan,includeFirst=false,previousPoses,spans){
   if(t===1&&!includeFirst)return {ranges:[]};
-  if(plan)return measureRepeated(anchors,poses,t,seed,sigmaD,plan,previousPoses);
+  if(plan)return measureRepeated(anchors,poses,t,seed,sigmaD,plan,previousPoses,spans);
   const ranges=[];
   for(const [k,[a,b]] of anchors.entries()){
     for(const [i,[x,y]] of poses.entries()){

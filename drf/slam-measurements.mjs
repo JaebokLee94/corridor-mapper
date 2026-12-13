@@ -1,15 +1,16 @@
-import {apLayouts,apPlans,measureAP} from './ap-ranges.mjs?v=20261213-direct-ap';
+import {apLayouts,apPlans,measureAP} from './ap-ranges.mjs?v=20261214-ap-visibility';
 import {createRng} from './rng.mjs';
 
 export function usesAP(method,mode,variant='geometry'){
-  return variant==='geometry' && !!mode && (method==='spline-slam' || method==='spline-slam-range' && (mode==='uniform24'||mode==='timed24'));
+  return variant==='geometry' && !!mode && (method==='spline-slam' || method==='spline-slam-range' &&
+    (mode==='uniform24'||mode==='timed24'||apPlans[mode]?.limited===true));
 }
 
 // Surveyed starts are released only at t=1. The direct-range receiver gets
 // V1 alone, plus independently measured one-way distances for current pairs.
 // Input: current poses[V][2] in metres and unordered one-based pair IDs.
-// Work O(V) for all starts, O(V²) for all direct ranges.
-export function measureSlamWire(wire, poses, {seed,sigmaD,slamInitialHeading,apMode,leftMethod,leftSlamVariant,slamVariant}, method, initialV1HeadingRad, previousPoses) {
+// Work O(V) for all starts, O(V²) for all direct ranges, O(V S) to check S wall spans.
+export function measureSlamWire(wire, poses, {seed,sigmaD,slamInitialHeading,apMode,leftMethod,leftSlamVariant,slamVariant}, method, initialV1HeadingRad, previousPoses, spans) {
   // Acquire each requested survey once. receiverWire projects this union per lane.
   const ranged = method === 'spline-slam-range' || leftMethod === 'spline-slam-range';
   const surveyed = method === 'spline-slam' || leftMethod === 'spline-slam';
@@ -27,7 +28,7 @@ export function measureSlamWire(wire, poses, {seed,sigmaD,slamInitialHeading,apM
   const leftAP=usesAP(leftMethod,apMode,leftSlamVariant),rightAP=usesAP(method,apMode,slamVariant);
   if(leftAP||rightAP){
     const includeFirst=leftAP&&leftMethod==='spline-slam-range' || rightAP&&method==='spline-slam-range';
-    result.slamAP=measureAP(apLayouts[apMode],poses,wire.t,seed,sigmaD,apPlans[apMode],includeFirst,previousPoses);
+    result.slamAP=measureAP(apLayouts[apMode],poses,wire.t,seed,sigmaD,apPlans[apMode],includeFirst,previousPoses,spans);
   }
   if (ranged) result.slamDirectRanges = wire.configs.map(({i,j}) => {
     const a = poses[i - 1], b = poses[j - 1];
@@ -45,7 +46,7 @@ export function withSlamMeasurements(scene, method, {leftMethod,leftSlamVariant,
     frame.t === 1 || ranged || scene.input.apMode ? scene.truth[k].p : undefined,
     {...scene.input,leftMethod,leftSlamVariant,slamVariant,slamInitialHeading}, method,
     ranged && slamInitialHeading && frame.t === 1 ? v1InitialHeadingRad : undefined,
-    scene.input.apMode==='timed24' && k ? scene.truth[k-1].p : undefined));
+    scene.input.apMode==='timed24' && k ? scene.truth[k-1].p : undefined,scene.spans));
   return {...scene, wire};
 }
 

@@ -6,7 +6,8 @@ import {workerMethod} from '../../drf/method-client.mjs';
 import {geometrySlamRevision,freeSlamRevision,isFreeSlam,isGeometrySlam,recordedMethodName,slamVariantName} from '../../drf/right-methods.mjs';
 import {createSceneGeometry,generateSnapshot} from '../../drf/scenario.mjs';
 import {receiverWire} from '../../drf/slam-measurements.mjs';
-import {apLayouts} from '../../drf/ap-ranges.mjs';
+import {apLayouts,apPlans} from '../../drf/ap-ranges.mjs';
+import {visible} from '../../drf/specular.mjs';
 import {truthCacheKey,createTruthCache} from '../../drf/truth-cache.mjs';
 import {createScenarioPreparer} from '../../drf/prepare-scenario.mjs';
 
@@ -195,7 +196,11 @@ test('fixed APs remeasure the same cached scene without changing the survey or e
     for(const [k,{slamAP,...wire}] of scene.wire.entries()){
       assert.deepEqual(wire,ordinary.wire[k]);
       assert.deepEqual(Object.keys(slamAP),['ranges']);
-      assert.equal(slamAP.ranges.length,k?anchors.length*raw.vehicles:0);
+      if(k && apPlans[apMode]?.limited){
+        const expected=anchors.flatMap(([x,y],j)=>scene.truth[k].p.flatMap(([a,b],i)=>
+          (x-a)**2+(y-b)**2<=(apPlans[apMode].maxRangeM??Infinity)**2 && visible(scene.spans,[x,y],[a,b]) ? [[i,-1-j]] : []));
+        assert.deepEqual(slamAP.ranges.map(r=>r.slice(0,2)),expected);
+      }else assert.equal(slamAP.ranges.length,k?anchors.length*raw.vehicles:0);
     }
   }
   assert.equal(cache.stats().generated,1);

@@ -59,7 +59,7 @@ test('No Direct AP surveys and Direct ranges coexist on the same free-drive pack
   }
 });
 
-for(const apMode of ['uniform24','timed24'])test(apMode+' works in either pane without exposing AP ranges to Motion prior',()=>{
+for(const apMode of ['uniform24','timed24','shadow24'])test(apMode+' works in either pane without exposing AP ranges to Motion prior',()=>{
   const raw={...base,scene:'layered',wallSide:'upper',route:'free',snapshots:100,apMode};
   const geometry=createSceneGeometry(simulatorPageSettings({...raw,rightMethod:direct}));
   for(const [leftMethod,rightMethod] of [[direct,echo],[echo,direct],[direct,direct]]){
@@ -82,15 +82,16 @@ for(const apMode of ['uniform24','timed24'])test(apMode+' works in either pane w
   }
 });
 
-test('Timed 24 cache and public/DGX replays preserve the preceding position across measurement blocks',async t=>{
+for(const mode of ['timed24','shadow24'])test(mode+' cache and public/DGX replays preserve timing and visibility across measurement blocks',async t=>{
   const raw=simulatorPageSettings({...base,scene:'layered',wallSide:'upper',route:'free',snapshots:100,
-    leftMethod:direct,rightMethod:echo,apMode:'timed24'});
+    leftMethod:direct,rightMethod:echo,apMode:mode});
   const {apMode,...physical}=normalizeInput(raw),geometry=createSceneGeometry(physical);
   const cache=createTruthCache({persistent:null,packaged:null}),prepare=createScenarioPreparer({cache});
-  const uniform=await prepare({...raw,apMode:'uniform24'}),timed=await prepare(raw);
+  const uniform=await prepare({...raw,apMode:'uniform24'}),cached=await prepare(raw);
   assert.equal(cache.stats().generated,1);
-  assert.deepEqual(uniform.wire[0],timed.wire[0]);
-  assert.notDeepEqual(uniform.wire[1].slamAP,timed.wire[1].slamAP);
+  assert.deepEqual(uniform.wire[0],cached.wire[0]);
+  if(mode==='timed24')assert.notDeepEqual(uniform.wire[1].slamAP,cached.wire[1].slamAP);
+  else assert(cached.wire.at(-1).slamAP.ranges.length<uniform.wire.at(-1).slamAP.ranges.length);
   const transport=node=>async (_,req)=>{
     const {input,start,end}=JSON.parse(req.body);
     assert.deepEqual(input,physical);
@@ -104,7 +105,7 @@ test('Timed 24 cache and public/DGX replays preserve the preceding position acro
   const nodeScene=await remoteScenario(raw,'http://127.0.0.1');
   for(const k of [1,12,24,99]){
     const reference=generateSnapshot(raw,geometry.spans,k+1,geometry.wallModel).wire;
-    for(const scene of [timed,publicScene,nodeScene]){
+    for(const scene of [cached,publicScene,nodeScene]){
       assert.deepEqual(scene.wire[k].slamAP,reference.slamAP);
       assert.deepEqual(Object.keys(scene.wire[k].slamAP),['ranges']);
       assert.deepEqual(scene.wire[k].slamDirectRanges,uniform.wire[k].slamDirectRanges);

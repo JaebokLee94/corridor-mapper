@@ -87,7 +87,7 @@ test('pilot pair is paid for once and compressed means survive both packet proje
   const seed=194,sigma=.4,anchors=apLayouts.entry2;
   for(const [apMode,plan] of Object.entries(apPlans)){
     const cfg={...input,apMode};
-    const {ranges}=measureAP(anchors,starts,2,seed,sigma,plan,false,starts);
+    const {ranges}=measureAP(anchors,starts,2,seed,sigma,plan,false,starts,[]);
     assert.equal(ranges.length,6);
     if(plan.mode==='target')assert(ranges.every(r=>r[3]>=1&&r[3]<=12));
     else assert.equal(ranges.reduce((s,r)=>s+r[3],0),6*plan.m);
@@ -107,7 +107,7 @@ test('pilot pair is paid for once and compressed means survive both packet proje
       copy.slamAP.ranges[0][3]=bad;
       assert.throws(()=>model.step(copy),/AP/);
     }
-    assert.throws(()=>model.step(frame(2,ranges.slice(1))),/budget/);
+    if(!plan.limited)assert.throws(()=>model.step(frame(2,ranges.slice(1))),/budget/);
     assert.equal(model.step(packet).poseEvidence.apRanges,ranges.reduce((s,r)=>s+r[3],0));
   }
 });

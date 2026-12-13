@@ -1,12 +1,14 @@
-import {makeGeometrySlam} from './geometry-slam.mjs?v=20261213-direct-ap&geom=2';
+import {makeGeometrySlam} from './geometry-slam.mjs?v=20261214-ap-visibility&geom=2';
 
-import {fitDistances,readRanges} from './slam-range-only.mjs?v=20261213-direct-ap&geom=2';
+import {fitDistances,readRanges} from './slam-range-only.mjs?v=20261214-ap-visibility&geom=2';
+import {associations,readEchoLinks} from './slam-echo-only.mjs?v=20261214-ap-visibility&geom=2';
+import {solve} from './pspt-math.mjs';
 import weights from './direct-ap-weights.mjs';
-import {usesAP} from './slam-measurements.mjs?v=20261213-direct-ap';
-import {apLayouts,apPlans} from './ap-ranges.mjs?v=20261213-direct-ap';
+import {usesAP} from './slam-measurements.mjs?v=20261214-ap-visibility';
+import {apLayouts,apPlans} from './ap-ranges.mjs?v=20261214-ap-visibility';
 
 // Read the fixed site from the selected survey. Never accept coordinates on the wire.
-function observations(ap,n,anchors,surveyOnly,plan){
+function observations(ap,n,anchors,surveyOnly,plan,initial){
   const rows=Array.from({length:n},()=>[]),seen=new Set();
   const ranges=ap?.ranges;
   if(!Array.isArray(ranges)||surveyOnly&&ranges.length)throw new RangeError('Invalid AP observations');
@@ -20,7 +22,7 @@ function observations(ap,n,anchors,surveyOnly,plan){
     seen.add(id);
     rows[i].push([...anchors[k],Math.max(0,d),count,k]);
   }
-  if(plan && !surveyOnly && (rows.some(r=>r.length!==2||r[0][3]!==r[1][3])||
+  if(plan && (!plan.limited||initial) && !surveyOnly && (rows.some(r=>r.length!==2||r[0][3]!==r[1][3])||
     plan.mode!=='target'&&rows.reduce((s,r)=>s+r[0][3],0)!==n*plan.m))throw new RangeError('Inconsistent AP budget');
   return rows;
 }
@@ -81,6 +83,8 @@ function continuityScales(q,rows,links,sigma){
     sums[i]+=e;sums[j]+=e;degree[i]++;degree[j]++;
   }
   return q.map(([x,y],i)=>{
+    // The trained scale expects a complete AP pair. Keep the nominal prior on incomplete rows.
+    if(rows[i].length<2)return .8;
     const [[a,b,d],[u,v,r]]=rows[i],l=Math.hypot(x-a,y-b),m=Math.hypot(x-u,y-v);
     const cosine=Math.abs((x-a)*(x-u)+(y-b)*(y-v))/Math.max(1e-12,l*m);
     return continuityScale([Math.log1p(6*((l-d)**2+(m-r)**2)/sigma**2),
@@ -91,7 +95,7 @@ function continuityScales(q,rows,links,sigma){
 // At t=1 the V1 survey fixes the side of the AP baseline via direct ranges.
 // At later steps all N poses are free. Fixed endpoints occupy indices >= N.
 // O(N³ + E) per joint iteration, O(N²) memory including the normal matrix.
-function jointFit(prior,rows,links,sites,sigma,anchor){
+function jointFit(prior,rows,links,sites,sigma,anchor,reflections){
   const n=rows.length,fixed=sites.slice(),edges=[];
   if(anchor)fixed.push(anchor);
   for(const edge of links){
@@ -116,7 +120,45 @@ function jointFit(prior,rows,links,sites,sigma,anchor){
     });
     return fitDistances(seed,edges,1e5,seed,fixed);
   }
-  return fitDistances(prior,edges,continuityScales(prior,rows,links,sigma),prior,fixed);
+  const scale=continuityScales(prior,rows,links,sigma);
+  const seed=fitDistances(prior,edges,scale,prior,fixed);
+  if(!reflections)return seed;
+  return refineWithEchoes(seed,prior,scale,edges,sites,reflections,sigma,rows);
+}
+
+// Refine [N,2] positions in m using the previous estimated wall. Each step
+// rebuilds the robust echo associations. Only echoes touching a missing AP
+// link are added. The centre penalties are regularizers, not independent
+// measurements. O(N³ + E + association cost) per step, O(N²) normal matrix.
+function refineWithEchoes(seed,prior,scale,edges,sites,{echoes,walls},sigma,rows){
+  const n=prior.length;
+  let p=seed;
+  for(let step=0;step<3;step++){
+    const q=p.concat(sites);
+    const H=Array.from({length:2*n},(_,i)=>Array.from({length:2*n},(_,j)=>i===j?1/scale[i>>1]**2:0));
+    const b=p.flatMap((v,i)=>v.map((x,k)=>(prior[i][k]-x)/scale[i]**2));
+    function add(i,j,ga,gb,e,w){
+      const ids=[2*i,2*i+1,2*j,2*j+1],g=[...ga,...gb],m=j>=n?2:4;
+      for(let k=0;k<m;k++){
+        b[ids[k]]-=w*g[k]*e;
+        for(let l=0;l<m;l++)H[ids[k]][ids[l]]+=w*g[k]*g[l];
+      }
+    }
+    for(const {i,j,dHat,weight} of edges){
+      const x=q[i][0]-q[j][0],y=q[i][1]-q[j][1],r=Math.max(1e-9,Math.hypot(x,y));
+      add(i,j,[x/r,y/r],[-x/r,-y/r],r-dHat,weight);
+    }
+    for(const {i,j,hit,e} of associations(p,echoes,walls,sigma,.8)){
+      if(rows[i].length===2&&rows[j].length===2)continue;
+      // Cauchy weight with extra variance for the fitted reflector.
+      const v=sigma*sigma*2;
+      add(i,j,hit.ga,hit.gb,e,1/(v+e*e));
+    }
+    const d=solve(H,b);
+    p=p.map(([x,y],i)=>[x+d[2*i],y+d[2*i+1]]);
+    if(Math.max(...d.map(Math.abs))<1e-4)break;
+  }
+  return p;
 }
 
 // One packet -> [N,2] world estimates (m) and EchoSpline polylines. The
@@ -124,15 +166,27 @@ function jointFit(prior,rows,links,sites,sigma,anchor){
 export function makeApSlam(input){
   const direct=input.rightMethod==='spline-slam-range';
   if(!usesAP(input.rightMethod,input.apMode,input.slamVariant))
-    throw new RangeError('AP assistance requires No Direct geometry or Direct geometry with Uniform 24 or Timed 24');
+    throw new RangeError('AP assistance requires No Direct geometry or Direct geometry with a supported two-AP plan');
   if(!Object.hasOwn(apLayouts,input.apMode))throw new RangeError('Unknown AP layout');
   const model=makeGeometrySlam(input),solver=direct?model.echo:model;
   const anchors=apLayouts[input.apMode],plan=apPlans[input.apMode];
-  let velocity,lastMeans;
+  // In 2D, at least three incident pair ranges give one redundant constraint
+  // per car. Count the actual links before using this extra pose refinement.
+  const sparseMap=plan?.limited&&(!direct||solver.n<=3);
+  const gap=Array(solver.n).fill(0);
+  const report=sparseMap?makeGeometrySlam({...input,rightMethod:'spline-slam'}).spline:null;
+  let velocity,lastMeans,filtered=false,curves,dirty=false;
+  // Retain the full working map for tracking. A second prefix uses only
+  // pairs within a three-snapshot grace period of two-site support.
+  function collect({t,configs}){
+    const kept=configs.filter(({i,j})=>gap[i-1]<=3&&gap[j-1]<=3);
+    if(kept.length!==configs.length)filtered=true;
+    if(kept.length){report.observe({t,configs:kept});dirty=true;}
+  }
   return {step(packet){
     const {t,slamAP}=packet,previous=solver.poses;
     if(t!==solver.t+1)throw new RangeError('Expected consecutive AP packets');
-    const rows=observations(slamAP,solver.n,anchors,!direct&&t===1,plan);
+    const rows=observations(slamAP,solver.n,anchors,!direct&&t===1,plan,t===1);
     // The mean sample age is 0.25 frames. Extrapolate using the two most
     // recent raw means, never an extrapolated value. The survey is at age 0.
     // Fixed range weights approximate the increased noise after extrapolation.
@@ -154,16 +208,27 @@ export function makeApSlam(input){
       if(t===1)packet={t,configs:packet.configs,slamKnownStarts:jointFit(null,rows,links,anchors,solver.sigma,anchor)};
     }
     const update=proposals=>{
+      const degree=Array(solver.n).fill(0);
+      for(const {i,j} of links){degree[i]++;degree[j]++;}
+      const joint=plan?.limited&&rows.some(r=>!r.length)&&degree.every(v=>v>=3);
       const centres=proposals.map((q,i)=>{
-        if(!rows[i].length)return q;
-        const gain=rows[i].length>1 ? .85 : .6;
+        if(plan?.limited)gap[i]=rows[i].length===2?0:gap[i]+1;
+        if(!rows[i].length&&!plan?.limited)return q;
+        const gain=rows[i].length>1 ? .85 : joint ? 1 : rows[i].length ? .6 : .5;
         return q.map((z,k)=>z+gain*(previous[i][k]+velocity[i][k]-z));
       });
-      if(direct)return jointFit(centres,rows,links,anchors,solver.sigma);
+      if(direct)return jointFit(centres,rows,links,anchors,solver.sigma,null,
+        joint?{echoes:readEchoLinks(packet.configs,solver.n),walls:solver.walls}:null);
       return centres.map((q,i)=>!rows[i].length?q:
         fit(q,rows[i],solver.sigma/Math.sqrt(rows[i][0][3]),anchors.length===2 ? .8 : solver.priorSd));
     };
-    const result=solver.step(packet,t===1?undefined:update,links);
+    const result=solver.step(packet,t===1?undefined:update,links,report?collect:null);
+    if(filtered&&dirty&&result.mapUpdated){
+      const next=report.estimate().curves;
+      if(next.some(c=>c.length>1))curves=next;
+      dirty=false;
+    }
+    if(curves)result.curves=curves;
     if(plan?.timed)lastMeans=means??result.estimatedPoses.map(([x,y])=>
       anchors.map(([a,b])=>Math.hypot(x-a,y-b)));
     velocity=result.estimatedPoses.map((p,i)=>t===1?[0,0]:
