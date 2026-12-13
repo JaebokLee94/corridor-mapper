@@ -153,9 +153,11 @@ export async function createAttentionGpu(weights, cpu) {
       if (ref.some((v, k) => !Number.isFinite(actual[2 * i + k]) || Math.abs(v - actual[2 * i + k]) > 5e-4))
         throw new Error('Temporal GAT GPU calibration exceeded FP32 tolerance');
     }
+    // GPUAdapterInfo itself cannot cross the comparison worker's postMessage boundary.
+    const { vendor = '', architecture = '', device: id = '', description = '' } = adapter.info ?? {};
     return {
       close,
-      adapterInfo: adapter.info ?? {},
+      adapterInfo: { vendor, architecture, device: id, description },
       get completedCalls() {
         return calls;
       },

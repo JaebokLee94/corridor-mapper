@@ -3,7 +3,7 @@
 // invariant to world translation. Reordering the endpoints leaves its features
 // and the spatial interpretation of the predicted angle unchanged.
 import weights from './models/temporal-gat.mjs?v=20261208-upper-map-speed';
-import { createAttentionGpu } from './temporal-gat-gpu.mjs?v=20261208-upper-map-speed';
+import { createAttentionGpu } from './temporal-gat-gpu.mjs?v=20261213-gat-adapter';
 import { minimumAssignment } from './range-assignment.mjs';
 import { refineGatContacts } from './gat-gpr.mjs';
 import { extendTrajectoryDomain } from './trajectory-domain.mjs';

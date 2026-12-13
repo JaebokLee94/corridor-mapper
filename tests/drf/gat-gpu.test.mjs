@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GatGpr,refineGatContacts} from '../../drf/gat-gpr.mjs';
 import {createGatGpu,gatDenseBlockSize,gatDenseShader} from '../../drf/gat-gpu.mjs';
+import {createTemporalGatGpr} from '../../drf/temporal-gat.mjs';
 import {neuralRuntime} from '../../drf/model-runtime.mjs';
 import {experimentSettings} from '../../drf/experiment-settings.mjs';
 import {createSceneGeometry,generateSnapshot} from '../../drf/scenario.mjs';
@@ -103,25 +104,37 @@ function environment(gpu){
 }
 
 // This mock tests resource/control flow only; actual WGSL arithmetic is calibrated in-browser.
-function mockGpu(){
+function mockGpu(info={description:'mock'}){
   const lost=deferred(),state={buffers:[],submissions:0};
   const device={limits:{maxBufferSize:1<<28,maxStorageBufferBindingSize:1<<27,maxComputeWorkgroupsPerDimension:65535},lost:lost.promise,
     createBuffer({size}){const b={data:new ArrayBuffer(size),mapState:'unmapped',destroyed:false,
       destroy(){this.destroyed=true;},async mapAsync(){if(this.destroyed)throw new Error('destroyed');this.mapState='mapped';},
       getMappedRange(offset,size){return this.data.slice(offset,offset+size);},unmap(){this.mapState='unmapped';}};state.buffers.push(b);return b;},
     createShaderModule(v){return v;},createBindGroupLayout(v){return v;},createPipelineLayout(v){return v;},
-    async createComputePipelineAsync(v){return v;},createBindGroup(v){return v;},
+    async createComputePipelineAsync(v){return {...v,getBindGroupLayout(){return {};}};},createBindGroup(v){return v;},
     createCommandEncoder(){const copies=[];return {beginComputePass(){return {setPipeline(){},setBindGroup(){},dispatchWorkgroups(){},end(){}};},
       copyBufferToBuffer(a,ai,b,bi,n){copies.push(()=>new Uint8Array(b.data,bi,n).set(new Uint8Array(a.data,ai,n)));},finish(){return copies;}};},
     queue:{writeBuffer(b,offset,a){assert(!b.destroyed);new Uint8Array(b.data,offset,a.byteLength).set(new Uint8Array(a.buffer,a.byteOffset,a.byteLength));},
       submit(commands){state.submissions++;for(const copies of commands)for(const copy of copies)copy();}},destroy(){lost.resolve({message:'device destroyed'});}};
-  return {state,lost,gpu:{requestAdapter:async()=>({info:{description:'mock'},requestDevice:async()=>device})}};
+  return {state,lost,gpu:{requestAdapter:async()=>({info,requestDevice:async()=>device})}};
 }
 function zeroRuntime(){
   const names=['gat.0.W','gat.1.W','gat.2.W','gat.3.W','mlp.0.weight','mlp.2.weight','mlp.4.weight'];
   return {weights:Object.fromEntries(names.map(n=>[n,{shape:[2,4],values:new Float32Array(8)}])),
     call(_name,_inputs,n){return new Float32Array(n);}};
 }
+
+test('temporal GAT reports cloneable adapter fields to the comparison worker',async()=>{
+  const fields={vendor:'test',architecture:'mock',device:'01',description:'test GPU'};
+  // Like GPUAdapterInfo, the proxy has inherited fields and cannot cross postMessage.
+  const info=new Proxy(Object.create(fields),{});
+  const restore=environment(mockGpu(info).gpu),model=createTemporalGatGpr({rangeFit:true});
+  model.predict=()=>[0,0]; // The mock device returns zero-filled calibration buffers.
+  try{
+    assert.equal(await model.useGpu(),true,model.gpuFallbackReason);
+    assert.deepEqual(structuredClone(model.gpu.adapterInfo),fields);
+  }finally{model.close();restore();}
+});
 
 test('GAT GPU calibrates outside live counters, reuses buffers, and validates dimensions',async()=>{
   const f=mockGpu(),restore=environment(f.gpu),backend=createGatGpu(zeroRuntime());
