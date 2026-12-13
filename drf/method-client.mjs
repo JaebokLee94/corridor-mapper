@@ -1,6 +1,6 @@
 import {usesUpperRouteModel} from './upper-route-revision.mjs?v=20261207-spaced-fit';
 import {wallConfiguration} from './map-calibration.mjs?v=20261213-fixed-ap';
-import {slamReceiverSettings} from './experiment-settings.mjs?v=20261213-fixed-ap&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {slamReceiverSettings} from './experiment-settings.mjs?v=20261213-fixed-ap&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import {usesWallMatching,wallMatchingRevision,isGeometrySlam,geometrySlamRevision,isFreeSlam,freeSlamRevision,upperSlamRevision,layeredSlamMode} from './right-methods.mjs?v=20261213-fixed-ap&geom=2';
 // Each worker owns an ordered stream with one outstanding prefix.
 function stepClient(worker,init,readStep) {
@@ -56,6 +56,7 @@ export function workerMethod(worker,side,input,domain) {
     return stepClient(worker,init,data=>data.methods);
   }
   const overrides=input.mapCalibration?{mapCalibration:input.mapCalibration,wallConfiguration:wallConfiguration(input)}:{};
+  if(side==='echoSpline' && input.echoFitRevision)overrides.echoFitRevision=input.echoFitRevision;
   if(input.mapCalibration && input.fleetMotionRevision)overrides.fleetMotionRevision=input.fleetMotionRevision;
   if(input.mapCalibration && input.routeRevision)overrides.routeRevision=input.routeRevision;
   for(const key of ['wideFitRevision','upperMapRevision','sigmaP','splineInitializer','cnnMapStride','cnnResidualWeight','pairMapStride','pairWarmupFrames','slamMapStride','slamPoseSteps'])if(input[key]!=null)overrides[key]=input[key];

@@ -11,7 +11,7 @@ import { commonTangents } from './common-tangent.mjs?v=20261208-upper-map-speed'
 import { extendTrajectoryDomain } from './trajectory-domain.mjs';
 import { exactMedian } from './order-statistic.mjs';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,forecastRange,localLine,midpoint,movement,
-  weightSpread,cutoffFromSpread,trackNoise,missedCost,matchBudget,confidenceGap} from './echospline-spatial.mjs?v=20261213-cache';
+  weightSpread,cutoffFromSpread,trackNoise,missedCost,matchBudget,confidenceGap} from './echospline-spatial.mjs?v=20261213-consensus';
 import {partialRanges,rangeOrder} from './partial-range-assignment.mjs?v=20261213-cache';
 import { minimumAssignment } from './range-assignment.mjs';
 const clip=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -175,6 +175,57 @@ function tangentSupports(tracks,signs,limits,sides,sigmaRange) {
     }
   }
 }
+// Upper-wall initialization on the received prefix. For a trial tangent y=s*x+h,
+// n=(-s,1), D=b-a and v=d²-|D|², the ellipse supports h=n·mid+(v|n|²+(n·D)²)^.5/2.
+// Its contact has x=-dh/ds. Score each direction by robust intercept agreement
+// across nearby frames on that link. Curvature allows O(dx²) intercept error.
+// E measured echoes, K returns in a link window, A=81 slopes: O(AEK) time,
+// O(E) temporary storage. Output [x (m), y (m), dy/dx] for the existing spline.
+function upperContacts(pairs,[lo,hi],radius){
+  const points=[];
+  for(const {frames} of pairs.values()){
+    const rows=[];
+    for(const {a,b,rs,t} of frames){
+      const dx=b[0]-a[0],dy=b[1]-a[1];
+      for(const d of rs){
+        const v=d*d-dx*dx-dy*dy;
+        if(d>0 && v>.01)rows.push({t,dx,dy,v,x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,
+          top:Math.max(a[1],b[1]),best:2.5});
+      }
+    }
+    let first=0,end=0;
+    for(const p of rows){
+      while(rows[first].t<p.t-radius)first++;
+      while(end<rows.length && rows[end].t<=p.t+radius)end++;
+      p.first=first;p.end=end;
+    }
+    for(let i=-40;i<=40;i++){
+      const slope=.025*i;
+      for(const p of rows){
+        const dot=p.dy-slope*p.dx,r=Math.sqrt(p.v*(1+slope*slope)+dot*dot);
+        p.h=p.y-slope*p.x+r/2;
+        p.cx=p.x+(p.dx*dot-p.v*slope)/(2*r);
+      }
+      for(const p of rows){
+        const cy=p.h+slope*p.cx;
+        if(cy<p.top-.2 || p.cx<lo || p.cx>hi)continue;
+        let mass=0,shift=0;
+        for(let k=p.first;k<p.end;k++){
+          const q=rows[k];
+          if(p.t===q.t && p!==q)continue;
+          const dh=q.h-p.h,dx=q.cx-p.cx;
+          const w=1/(1+dh*dh/(.11+.001*dx*dx*dx*dx))/(1+.01*dx*dx);
+          mass+=w;shift+=w*dh;
+        }
+        const score=mass-1.5*slope*slope;
+        if(score>p.best){p.best=score;p.hit=[p.cx,cy+shift/mass,slope];}
+      }
+    }
+    for(const p of rows)if(p.hit)points.push(p.hit);
+  }
+  return points;
+}
+
 function inversePoint(p,r,rate,sign,straight,referenceFit,minCos=.3,maxRate=.975){
   const {a,b,va,vb}=p,bx=b[0]-a[0],by=sign*(b[1]-a[1]),s=r*r-bx*bx-by*by;
   if(!(s>.01&&r>0&&Math.abs(rate)<maxRate*(Math.hypot(...va)+Math.hypot(...vb))))return [];
@@ -442,6 +493,8 @@ export class EchoSpline {
     }
     for(const c of wire.configs){
       const key=c.i+','+c.j,rs=c.paths.map(p=>p.dHat),a=c.pHat_i,b=c.pHat_j;
+      // Sort our private copy so unordered returns give identical accumulation order.
+      if(this.consensusRadius && rs.length>1)rs.sort((a,b)=>a-b);
       this.echoMultiplicity?.addRanges(a,b,rs);
       if(!this.pairs.has(key))this.pairs.set(key,{frames:[],active:[]});
       const pair=this.pairs.get(key),frames=pair.frames,prev=frames.at(-1),p={t:wire.t,a,b,rs,va:[0,0],vb:[0,0]};
@@ -526,7 +579,9 @@ export class EchoSpline {
     if(this.initializer!=='range-rate'){
       if(this.spatial && this.fixedSupport===null && this.grid!==this.compactGrid)
         this.grid.support=this.stepDistances.length?exactMedian(this.stepDistances.slice()):0;
-      tangentSupports(this.tracks,signs,this.limits,sides,this.spatial?trackNoise(this.tracks):undefined);
+      const contacts=this.consensusRadius && this.limits && upperContacts(this.pairs,this.limits,this.consensusRadius);
+      if(contacts && contacts.length>=5)sides[0]=contacts;
+      else tangentSupports(this.tracks,signs,this.limits,sides,this.spatial?trackNoise(this.tracks):undefined);
     }
     else for(const tr of this.tracks)if(tr.length>=5)for(let j=0;j<tr.length;j++){
       const row=tr[j];

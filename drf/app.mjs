@@ -3,7 +3,7 @@ import {upperRouteRevision,upperEstimatorRevision} from './upper-route-revision.
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
 import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261204-echo-only-joint';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261213-fixed-ap&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=reflectors1';
+import { simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261213-fixed-ap&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
 import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261213-fixed-ap';
 import { wallXRange } from './wall-extent.mjs';
@@ -16,15 +16,15 @@ import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
 import { rightMethods, supportsWallMatching, slamVariantName, geometrySlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261213-fixed-ap&geom=2';
-import { echoProtocol } from './echo-comparison.mjs?v=20261213-fixed-ap&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
+import { echoProtocol } from './echo-comparison.mjs?v=20261213-fixed-ap&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261213-fixed-ap&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261213-fixed-ap&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261212-map-axis-inset';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261213-fixed-ap&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261213-fixed-ap&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { createRunPreloader } from './run-preloader.mjs?v=20261213-fixed-ap';
 
 renderMath();
@@ -54,7 +54,8 @@ function renderThresholdProtocol(protocol = echoProtocol()) {
       }
       if(wmp.id==='spline-slam-range' && wmp.parameters?.poseInputs!=='anchor-echoes-and-direct-ranges')
         description='This recorded run used V1’s surveyed start, measured displacements, echoes and direct distances.';
-      $('thresholdDetails').textContent=description+cadence+blend+pose+(wmp.training && wmp.training!=='None'?' '+wmp.training+'.':'');
+      const fit=p.radiusFrames?`EchoSpline uses upper tangents with ${p.knotSpacingM} m knots and ${p.supportDistanceM} m support reach. `:'';
+      $('thresholdDetails').textContent=fit+description+cadence+blend+pose+(wmp.training && wmp.training!=='None'?' '+wmp.training+'.':'');
       return;
     }
     $('thresholdDetails').textContent=`EchoSpline uses ${p.knotSpacingM} m knots and ${p.supportDistanceM==null?'one measured observation interval':p.supportDistanceM+' m'} of support reach. WM-P uses the fixed selection threshold ${wmp.threshold.toFixed(4)}.`;
@@ -196,7 +197,7 @@ function settings() {
 }
 function createLocalWorker(name) {
   const revision = '20261213-fixed-ap';
-  return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1`, import.meta.url), { type: 'module' });
+  return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
   // Download/decode one selected raw bank record, never generate measurements or
@@ -291,6 +292,7 @@ function serverSupportsMethod(input) {
   if(input?.slamVariant==='matching' && !state.server?.wallMatchingRevision)return false;
   if(input?.slamVariant && state.server?.geometrySlamRevision!==geometrySlamRevision)return false;
   if(input?.directBank || (!input?.slamVariant && (free || input?.route==='free') && state.server?.freeSlamRevision!==freeSlamRevision))return false;
+  if(input?.echoFitRevision && state.server?.echoFitRevision!==input.echoFitRevision)return false;
   if(input?.wideFitRevision && state.server?.wideFitRevision!==input.wideFitRevision)return false;
   if(input?.mapCalibration && state.server?.mapCalibration!==input.mapCalibration)return false;
   if(input?.driveToWallEnd && !state.server?.driveToWallEnd)return false;

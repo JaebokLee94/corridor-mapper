@@ -1,6 +1,7 @@
 // Operating design frozen on separate simulations. Distances and range errors are in metres.
 import {exactMedian} from './order-statistic.mjs';
 
+export const echoFitRevision = 'upper-consensus-20261213';
 export const spatialInitializer = 'spatial-tangent-20261204';
 export const previousSpatialInitializer = 'spatial-tangent';
 export const isSpatialInitializer = value => value === spatialInitializer || value === previousSpatialInitializer;

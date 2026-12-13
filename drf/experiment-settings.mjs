@@ -3,7 +3,7 @@ import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmit
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
 import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261213-fixed-ap';
 import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261213-fixed-ap';
-import {isSpatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
+import {echoFitRevision,isSpatialInitializer,spatialInitializer} from './echospline-spatial.mjs?v=20261213-consensus';
 import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261213-fixed-ap';
 
 import { supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261213-fixed-ap&geom=2';
@@ -41,7 +41,7 @@ export function simulatorSettings(raw={}) {
     : supportsOmitMotion(raw.rightMethod,vehicles) ? randomOmitRevision
     : supportsDriftMotion(raw.rightMethod,vehicles) ? randomDriftRevision : supportsDirectionalMotion(raw.rightMethod,vehicles)
     ? randomDirectionalRevision : raw.rightMethod === 'spline-slam-range' && vehicles === 10 ? randomFormationRevision : randomWallReadoutRevision;
-  return experimentSettings({...raw,wideFitRevision,randomWallReadoutRevision:wallRevision,randomPoseReadoutRevision,upperMapRevision,independentPoseRevision:poseRevision,echoPoseRevision:nearEchoRevision,fleetMotionRevision:layered?fleetRevision:undefined,routeRevision:independent?upperRouteRevision:undefined,wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true,mapCalibration:wall100Revision,
+  return experimentSettings({...raw,echoFitRevision,wideFitRevision,randomWallReadoutRevision:wallRevision,randomPoseReadoutRevision,upperMapRevision,independentPoseRevision:poseRevision,echoPoseRevision:nearEchoRevision,fleetMotionRevision:layered?fleetRevision:undefined,routeRevision:independent?upperRouteRevision:undefined,wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true,mapCalibration:wall100Revision,
     ...(isSplineSlam(canonicalRightMethod(raw.rightMethod))?{slamForwardOnly:true,slamInitialHeading:false,requireInitialV1Heading:false}:{})});
 }
 
@@ -127,12 +127,17 @@ export function experimentSettings(raw={}) {
   if(raw.upperMapRevision===upperMapRevision && input.mapCalibration===wall100Revision && input.scene==='layered' && input.wallSide==='upper' && input.sigmaP===0 && input.sigmaD===.4 && input.specular && (input.lambda0===0 || input.roughness===0) && input.fleetMotionRevision===closeFleetMotionRevision && (input.route==='straight' || input.routeRevision===upperRouteRevision))input.upperMapRevision=upperMapRevision;
   // The model is tied to a measured-range protocol, never to the speed label.
   // Recorded comparisons without this fit revision retain their original receiver.
-  if(raw.wideFitRevision===wideFitRevision && input.freeRouteRevision===freeRouteRevision &&
-      input.route==='free' && [3,10].includes(input.vehicles) && input.sigmaD===.4 &&
-      input.specular && (input.lambda0===0 || input.roughness===0) && input.resolution===.6 &&
+  const wideSensors=input.freeRouteRevision===freeRouteRevision && input.route==='free' &&
+    [3,10].includes(input.vehicles) && input.sigmaD===.4 && input.specular &&
+    (input.lambda0===0 || input.roughness===0) && input.resolution===.6;
+  const currentFit=!input.splineInitializer || input.splineInitializer===spatialInitializer;
+  if(raw.echoFitRevision===echoFitRevision && wideSensors && input.sigmaP===0 && currentFit)
+    input.echoFitRevision=echoFitRevision;
+  // Changing left-side spline settings must not switch the GAT checkpoint.
+  if(raw.wideFitRevision===wideFitRevision && wideSensors &&
       (isSplineSlam(method) ? variant==='motion' && input.snapshots<=100 :
-        input.sigmaP===0 && (!input.splineInitializer || input.splineInitializer==='spatial-tangent-20261204') &&
-        !input.echoKnotM && !input.echoSupportM && (input.cnnResidualWeight??1)===1))
+        input.sigmaP===0 && (method==='gat' || method==='gat-range-fit' ||
+          (currentFit && !input.echoKnotM && !input.echoSupportM && (input.cnnResidualWeight??1)===1))))
     input.wideFitRevision=wideFitRevision;
   if(physical || variant==='geometry' || variant==='matching'){
     input.slamModel=physical?freeSlamRevision:variant==='matching'?wallMatchingRevision:geometrySlamRevision;

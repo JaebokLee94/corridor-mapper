@@ -4,7 +4,7 @@ import {UpperWallTracker} from './upper-wmp.mjs?v=20261212-measured-patches';
 import {UpperPatchEvidence,upperPatchRows} from './upper-wmp-evidence.mjs?v=20261213-wide-fit';
 import wideMap from './models/wide-map.mjs?v=20261213-wide-fit';
 import {wallConfiguration} from './map-calibration.mjs?v=20261213-fixed-ap';
-import {knownSplineRecipe,configureKnownSpline,compactWall} from './known-spline.mjs?v=20261209-shared-compute&accuracy=dec8-fit-v2';
+import {knownSplineRecipe,configureKnownSpline,compactWall} from './known-spline.mjs?v=20261213-consensus';
 import {signalWallArm, supportsDriftMotion, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-fixed-ap&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261213-fixed-ap';
 import {upperRouteRevision,upperEstimatorRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261208-echo-lateral';
@@ -15,11 +15,11 @@ import {receiverWire} from './slam-measurements.mjs?v=20261213-fixed-ap';
 import {ReportRefinement} from './range-recovery/report-refinement.mjs?v=20261205-v1-heading';
 import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261208-upper-map-speed';
 import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?v=20261204-survey-remap';
-import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261204-derived';
+import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261213-consensus';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
 import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261213-fixed-ap&geom=2';
 import {geometryProtocol,makeGeometrySlam} from './geometry-slam.mjs?v=20261213-geometry&geom=2';
-import {slamReceiverSettings} from './experiment-settings.mjs?v=20261213-fixed-ap&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {slamReceiverSettings} from './experiment-settings.mjs?v=20261213-fixed-ap&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { isGeometrySlam, slamVariantName, isFreeSlam, rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261213-fixed-ap&geom=2';
 import { createUpperTrained } from './upper-trained/index.mjs?v=20261213-fixed-ap&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261207-general-wall100';
@@ -29,7 +29,7 @@ import { correctFit, residualValue } from './echospline-gbdt.mjs?v=20261204-deri
 import { GatGpr } from './gat-gpr.mjs?v=20261207-general-wall100';
 import { EchoArcCNN } from './echoarc-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineGpu } from './spline-gpu.mjs?v=20261119-cnn-stride4';
-import { EchoSpline } from './echospline.mjs?v=20261213-cache&accuracy=20261212';
+import { EchoSpline } from './echospline.mjs?v=20261213-consensus';
 import { GapRangeEvidence } from './bridge-evidence.mjs?v=20261112-chain-tips';
 import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261213-fixed-ap';
 import { protocolForFleet, selectGuarded, wmpFrame } from './comparison.mjs?v=20261204-surveyed-fleet';
@@ -275,7 +275,16 @@ export function echoProtocol(input={}) {
       const base=protocol[side];
       const common={...base.parameters,knotSpacingM:recipe.spacing,supportDistanceM:recipe.support,
         initialBending:recipe.bending,maximumFitIterations:recipe.iterations,refinementFrameStride:recipe.stride};
-      if(id==='spline-cnn-fast'){
+      if(recipe.consensusRadius){
+        protocol[side]={...base,revision:input.echoFitRevision,wallHypothesis:'upper',
+          tuning:{id:input.echoFitRevision,developmentSeeds:24,certified:false},
+          parameters:{initializer:common.initializer,horizontalDomain:common.horizontalDomain,
+            trajectoryMarginM,knotSpacingM:recipe.spacing,supportDistanceM:recipe.support,supportPolicy:'fixed',
+            initialBending:recipe.bending,maximumFitIterations:recipe.iterations,refinementFrameStride:recipe.stride,
+            correctionPerEcho:common.correctionPerEcho,rangeGateM:common.rangeGateM,
+            tangentFit:'robust upper ellipse support',radiusFrames:recipe.consensusRadius,
+            slopeStep:.025,maxAbsSlope:1,fallbackWindowM:physicalDesign.width}};
+      }else if(id==='spline-cnn-fast'){
         protocol[side]={...base,revision:base.revision+'-known-pose-full-fit-20261212',
           training:'The compact CNN was trained on 32 upper-wall seeds. Multiple resolved echoes select the original full fit and frozen 23-channel CNN with spatial residual correction.',
           parameters:{...common,distinctEchoGapSigma:3*Math.SQRT2,multiEchoFractionThreshold:.5,
@@ -302,6 +311,7 @@ export function echoProtocol(input={}) {
   if (usesTemporalGat(input)) {
     const gp=wide?wideMap.settings[input.rightMethod]:null;
     protocol.guarded = {...protocol.guarded, revision:wide?input.wideFitRevision:input.upperMapRevision,
+      ...(wide && input.rightMethod==='gat'?{description:'Temporal graph attention estimates reflection points from measured echo tracks. Gaussian process regression fits a wall through the binned points.'}:{}),
       training:wide?'Temporal graph attention fine-tuned on 96 random upper-wall seeds across both speeds and fleet sizes. A separate 24 seeds selected GPR parameters.':'Temporal graph attention fitted on 32 independent upper-wall seeds across three routes, using a shared H200 checkpoint.',
       parameters:{windowLags:[0,1,2,4,8,14,22], coordinateFrame:'current measured ellipse midpoint',
         supportBinM:gp?.bin??1.5, gpLengthM:gp?.length??6, gpNoise:gp?.noise??.12, maxGapM:gp?.maxGap??10, ...(gp?{uncertaintyCut:gp.cut}:{}),
@@ -434,7 +444,7 @@ export class EchoComparison {
     this.pairMethod=rightMethods[this.id]?.pairSelector;
     this.upperPairSettings=this.pairMethod ? upperPairRecipe(input,this.id) : null;
     if(this.pairMethod){
-      this.pairEstimator=new EchoComparison({...input,mapCalibration:undefined,echoSupportM:rightPolicy?.reach??input.echoSupportM,rightMethod:'wmp',echoBackend:this.echoBackend},domain,'echoSpline',stationaryCandidates);
+      this.pairEstimator=new EchoComparison({...input,echoFitRevision:undefined,mapCalibration:undefined,echoSupportM:rightPolicy?.reach??input.echoSupportM,rightMethod:'wmp',echoBackend:this.echoBackend},domain,'echoSpline',stationaryCandidates);
       this.pairEstimator.spline.side=rightPolicy?.side;
     }
     if(this.isSplineCnn)this.fixedSpline=!this.compactCnn && this.spline && this.spline.initializer===learnedInitializer && this.leftDeviceChoice.spline===this.deviceChoice.spline && (input.echoKnotM??2)===2 && this.spline.fixedSupport===(learnedSupport??null) && this.spline.side===rightPolicy?.side && !rightPolicy?.reach
