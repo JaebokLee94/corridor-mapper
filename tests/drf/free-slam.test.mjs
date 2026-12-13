@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {comparisonLane,directMotionRevision,simulatorPageSettings,simulatorSettings,experimentSettings,slamReceiverSettings} from '../../drf/experiment-settings.mjs';
+import {comparisonLane,directMotionRevision,echoRegistrationRevision,simulatorPageSettings,simulatorSettings,experimentSettings,slamReceiverSettings} from '../../drf/experiment-settings.mjs';
 import {EchoComparison,echoProtocol} from '../../drf/echo-comparison.mjs';
 import {workerMethod} from '../../drf/method-client.mjs';
 import {geometrySlamRevision,freeSlamRevision,isFreeSlam,isGeometrySlam,recordedMethodName,slamVariantName} from '../../drf/right-methods.mjs';
@@ -11,6 +11,7 @@ import {visible} from '../../drf/specular.mjs';
 import {truthCacheKey,createTruthCache} from '../../drf/truth-cache.mjs';
 import {createScenarioPreparer} from '../../drf/prepare-scenario.mjs';
 import {makeDirectMotion} from '../../drf/direct-motion.mjs';
+import {echoRegister} from '../../drf/echo-register.mjs';
 
 const routes=[{wallSide:'upper',route:'free'},{wallSide:'upper',route:'random'},
   {wallSide:'upper',route:'straight'},{wallSide:'lower'},{wallSide:'both'}];
@@ -230,23 +231,33 @@ test('new Direct motion uses its own checkpoint in either slot and preserves old
   const raw={...wide,rightMethod:'spline-slam-range',slamVariant:'motion'};
   for(const vehicles of [3,10]){
     const cfg=simulatorPageSettings({...raw,vehicles});
+    assert.equal(echoProtocol(experimentSettings(cfg)).guarded.revision,echoRegistrationRevision);
+    const previous=experimentSettings({...cfg,echoRegistrationRevision:undefined});
+    assert.equal(echoProtocol(previous).guarded.revision,directMotionRevision);
     const archived=experimentSettings({...cfg,directMotionRevision:undefined});
+    assert.equal(archived.echoRegistrationRevision,undefined);
     assert.equal(echoProtocol(archived).guarded.revision,cfg.wideFitRevision);
     assert.equal(experimentSettings({...cfg,drivePastEnds:false}).directMotionRevision,undefined);
     const init=await initPacket(cfg);
     assert.equal(init.directMotionRevision,directMotionRevision);
     assert(!('drivePastEnds' in init || 'apMode' in init));
-    assert.deepEqual(init,{...await initPacket(archived),directMotionRevision});
+    assert.deepEqual(await initPacket(previous),{...await initPacket(archived),directMotionRevision});
+    assert.deepEqual(init,{...await initPacket(previous),echoRegistrationRevision});
     const swapped=simulatorPageSettings({...raw,vehicles,leftMethod:raw.rightMethod,leftSlamVariant:'motion',
       slamVariant:'geometry',apMode:'uniform24'});
-    assert.equal(echoProtocol(experimentSettings(swapped)).echoSpline.revision,directMotionRevision);
+    assert.equal(echoProtocol(experimentSettings(swapped)).echoSpline.revision,echoRegistrationRevision);
+    const priorLeft=experimentSettings({...swapped,echoRegistrationRevision:undefined});
+    assert.equal(echoProtocol(priorLeft).echoSpline.revision,directMotionRevision);
     assert.deepEqual(await initPacket(comparisonLane(swapped,'echoSpline').input),init);
     const other=await initPacket(swapped);
     assert.equal(other.apMode,'uniform24');
-    assert(!('directMotionRevision' in other));
+    assert(!('directMotionRevision' in other || 'echoRegistrationRevision' in other));
     const old=experimentSettings({...swapped,directMotionRevision:undefined});
     assert.equal(echoProtocol(old).echoSpline.revision,cfg.wideFitRevision);
     assert.equal(simulatorPageSettings({...raw,vehicles,rightMethod:'spline-slam'}).directMotionRevision,undefined);
+    for(const change of [{rightMethod:'spline-slam'},{slamVariant:'geometry'},{route:'straight'},
+      {vehicles:4},{sigmaD:.5},{snapshots:101},{resolution:.5},{lambda0:1,roughness:1}])
+      assert.equal(simulatorPageSettings({...raw,vehicles,...change}).echoRegistrationRevision,undefined);
   }
 });
 
@@ -299,4 +310,22 @@ test('random route calibration selects only fitted receivers and retains the lef
     }
     assert.equal(live.guarded.revision,echoProtocol({...init,sigmaD:init.sigmaR}).guarded.revision);
   }
+});
+
+test('multi-scan registration preserves rigid geometry and cannot move a fleet without overlap',()=>{
+  const fleet=[[9,0],[18,-5],[27,1]],context=new Float64Array(64);
+  const links=[[0,1,10,45],[0,2,18,42],[1,2,11,44]];
+  const track=echoRegister(3);
+  assert.deepEqual(track.step(fleet,links,context,1),fleet);
+  const moved=track.step(fleet,links,context,2);
+  const area=([[x,y],[X,Y],[u,v]])=>(X-x)*(v-y)-(Y-y)*(u-x);
+  assert.notDeepEqual(moved,fleet);
+  assert(Math.abs(area(moved)-area(fleet))<1e-10);
+  for(const [i,j] of links){
+    const gap=p=>Math.hypot(p[i][0]-p[j][0],p[i][1]-p[j][1]);
+    assert(Math.abs(gap(moved)-gap(fleet))<1e-10);
+  }
+  assert.deepEqual(track.step(fleet,links.map(l=>l.slice(0,3)),context,3),fleet);
+  const far=fleet.map(([x,y])=>[x+70,y]);
+  assert.deepEqual(track.step(far,links,context,4),far);
 });

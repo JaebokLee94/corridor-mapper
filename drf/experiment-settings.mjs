@@ -1,15 +1,16 @@
 import {upperMapRevision} from './upper-map-revision.mjs?v=20261208-upper-map-speed';
-import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261214-passage&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261214-register&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
-import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261214-passage';
-import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261214-passage';
+import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261214-register';
+import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261214-register';
 import {echoFitRevision,isSpatialInitializer,spatialInitializer} from './echospline-spatial.mjs?v=20261213-consensus';
-import {usesAP} from './slam-measurements.mjs?v=20261214-passage';
-import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261214-passage';
+import {usesAP} from './slam-measurements.mjs?v=20261214-register';
+import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261214-register';
 
-import { supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261214-passage&geom=2';
+import { supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261214-register&geom=2';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
+export const echoRegistrationRevision='echo-register-20261214';
 export const directMotionRevision='direct-motion-20261214';
 export const pairFitRevision='pair-consensus-20261213';
 export const customComparison=input=>!!(input.leftMethod && input.leftMethod!=='echoSpline') || input.rightMethod==='echoSpline';
@@ -31,9 +32,13 @@ export function comparisonLane(input,slot){
     const lane=simulatorSettings(base);
     // Reconstructing an archived left slot must not upgrade its Direct receiver.
     if(input.directMotionRevision!==directMotionRevision || !input.drivePastEnds)delete lane.directMotionRevision;
+    if(!lane.directMotionRevision || input.echoRegistrationRevision!==echoRegistrationRevision)delete lane.echoRegistrationRevision;
     return {input:lane,side:id==='echoSpline'?'echoSpline':'guarded'};
   }
-  if(id!=='spline-slam-range'||variant!=='motion')delete base.directMotionRevision;
+  if(id!=='spline-slam-range'||variant!=='motion'){
+    delete base.directMotionRevision;
+    delete base.echoRegistrationRevision;
+  }
   if(id==='echoSpline')delete base.rightMethod;
   return {input:base,side:id==='echoSpline'?'echoSpline':'guarded'};
 }
@@ -48,8 +53,9 @@ function comparisonSettings(raw){
   if(raw.rightMethod==='echoSpline')result.rightMethod='echoSpline';
   if(id!=='echoSpline')result.leftMethod=id;
   if(isSplineSlam(id))result.leftSlamVariant=leftSlamVariant??'geometry';
-  const left=comparisonLane({...result,apMode:raw.apMode,directMotionRevision:raw.directMotionRevision},'echoSpline').input;
+  const left=comparisonLane({...result,apMode:raw.apMode,directMotionRevision:raw.directMotionRevision,echoRegistrationRevision:raw.echoRegistrationRevision},'echoSpline').input;
   if(left.directMotionRevision)result.directMotionRevision=left.directMotionRevision;
+  if(left.echoRegistrationRevision)result.echoRegistrationRevision=left.echoRegistrationRevision;
   if(left.trajectory)result.trajectory=left.trajectory;
   if(left.apMode)result.apMode=left.apMode;
   if(left.pairFitRevision)result.pairFitRevision=left.pairFitRevision;
@@ -81,7 +87,7 @@ export function simulatorSettings(raw={}) {
     raw={...raw,freeRouteRevision};
   const layered=(raw.scene??'layered')==='layered';
   // Previously recorded walks do not use the through route.
-  if(layered && (raw.route!=='free'||raw.freeRouteRevision))raw={...raw,drivePastEnds:true,directMotionRevision};
+  if(layered && (raw.route!=='free'||raw.freeRouteRevision))raw={...raw,drivePastEnds:true,directMotionRevision,echoRegistrationRevision};
   const independent=layered && raw.wallSide==='upper' && raw.route!=='straight';
   const fleetRevision=raw.wallSide==='upper'?closeFleetMotionRevision:fleetMotionRevision;
   const poseRevision = raw.rightMethod === 'spline-slam' && denseEchoRecovery(Number(raw.vehicles ?? DEFAULT_INPUT.vehicles),raw.route,Number(raw.sigmaD ?? DEFAULT_INPUT.sigmaD))
@@ -194,8 +200,10 @@ export function experimentSettings(raw={}) {
           (currentFit && !input.echoKnotM && !input.echoSupportM && (input.cnnResidualWeight??1)===1))))
     input.wideFitRevision=wideFitRevision;
   if(input.drivePastEnds && input.wideFitRevision && method==='spline-slam-range' &&
-      variant==='motion' && !input.apMode && raw.directMotionRevision===directMotionRevision)
+      variant==='motion' && !input.apMode && raw.directMotionRevision===directMotionRevision){
     input.directMotionRevision=directMotionRevision;
+    if(raw.echoRegistrationRevision===echoRegistrationRevision)input.echoRegistrationRevision=echoRegistrationRevision;
+  }
   if(physical || variant==='geometry' || variant==='matching'){
     input.slamModel=physical?freeSlamRevision:variant==='matching'?wallMatchingRevision:geometrySlamRevision;
     delete input.slamForwardOnly;

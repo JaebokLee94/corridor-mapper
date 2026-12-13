@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { simulatorPageSettings as normalizeInput } from '../../drf/experiment-settings.mjs';
 
 const source = readFileSync(new URL('../../drf/app.mjs', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../../drf.html', import.meta.url), 'utf8');
@@ -86,13 +87,15 @@ test('focus moves only when its action disappears and never lands on a disabled 
 
 
 test('preview and Run use the same hidden route and scene identity',()=>{
-  for(const route of ['random','straight']){
+  for(const route of ['free','random','straight']){
     const state={unshownSettings:{route},pendingInput:null};
     const fields={seed:'17',scene:'layered',wallSide:'upper',sigmaD:'.4',rightMethod:'spline-slam'};
+    if(route==='free')Object.assign(fields,{vehicles:'10',snapshots:'100',speedProfile:'variable',apMode:'off',
+      leftMethod:'spline-slam-range',rightMethod:'spline-slam-range:motion'});
     const form={elements:{namedItem:name=>({value:fields[name],checked:true})},reportValidity:()=>true};
     const generated=[];
     class FormData { *[Symbol.iterator](){yield* Object.entries(fields);} }
-    const context=vm.createContext({state,form,FormData,normalizeInput:x=>x,notice:assert.fail,
+    const context=vm.createContext({state,form,FormData,normalizeInput,notice:assert.fail,
       createSceneGeometry:input=>{generated.push({...input});return {walls:[],domain:[0,100,-20,50]};}});
     vm.runInContext(source.slice(source.indexOf('function sceneFormInput()'),source.indexOf('function createLocalWorker')),context);
     vm.runInContext(source.slice(source.indexOf('function sceneViewKey('),source.indexOf('function renderSelected(')),context);
@@ -101,6 +104,13 @@ test('preview and Run use the same hidden route and scene identity',()=>{
     assert.equal(input.route,route);assert.equal(generated[0].route,route);
     state.pendingInput=input;context.previewWalls();
     assert.equal(generated.length,1,'Run reuses the accepted preview wall');
+    if(route==='free'){
+      fields.apMode='uniform24';
+      state.pendingInput=context.settings();
+      assert.equal(state.pendingInput.apMode,'uniform24');
+      context.previewWalls();
+      assert.equal(generated.length,1,'Adding AP ranges does not reframe either Direct map');
+    }
     assert.equal(context.sceneViewKey({...input,sigmaD:'.7'}),context.sceneViewKey(input));
     state.pendingInput={...input,seed:'18'};context.previewWalls();
     assert.equal(generated.length,2);

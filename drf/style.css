@@ -150,7 +150,8 @@ details[open]>.prop-grid,details[open]>.toggle-list { margin-top:12px; }
 .workbench-title > .sidebar-controls + div { min-width:0; margin-right:auto; }
 .workbench-heading { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 16px; min-width:0; }
 .workbench-title p { color:var(--color-ink-muted); margin:0; }
-.run-state { display:inline-flex; align-items:center; gap:7px; font-weight:500; white-space:nowrap; }
+/* Reserve the run status and backend width before measurements arrive. */
+.run-state { display:inline-flex; flex:0 0 16em; justify-content:flex-end; align-items:center; gap:7px; font-weight:500; white-space:nowrap; }
 .run-state::before { content:""; width:7px; height:7px; background:var(--color-ink-muted); border-radius:50%; }
 body[data-state="running"] .run-state::before { background:#178c70; }
 body[data-state="done"] .run-state::before { background:#178c70; }
@@ -263,7 +264,7 @@ table { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums;
 kbd { font:inherit; color:var(--color-ink-muted); padding:2px 4px; background:var(--color-surface-1); border:1px solid var(--color-line); border-radius:3px; margin:0 2px; }
 /* Heatmaps reserve 116 px for axes/colourbars; history reserves 86 px.
  * Widen each heatmap card by 10 px and narrow history by 20 px for equal plot widths. */
-.field-grid { display:grid; grid-template-columns:repeat(2,minmax(0,calc((100% - 36px) / 3 + 10px))) minmax(0,1fr); gap:18px; }
+.field-grid { display:grid; grid-template-columns:repeat(2,calc((100% - 36px) / 3 + 10px)) minmax(0,1fr); gap:18px; }
 .field-grid .vlabel { align-items:center; padding:14px 14px 4px; gap:10px; }
 .field-heading { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 10px; min-width:0; }
 .field-grid h2 { font-size:14px; }
@@ -427,7 +428,8 @@ dialog p { font-size:16px; line-height:1.65; margin:12px 0; }
 .map-timer { position:absolute; top:20px; right:calc(var(--plot-right-inset,16px) + 4px); z-index:1; color:var(--color-ink); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap; pointer-events:none; }
 .map-pane+.map-pane { border-left:1px solid var(--color-line); }
 .map-pane-heading { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:8px; min-width:0; padding:3px var(--plot-right-inset,16px) 3px calc(var(--heading-inset) + var(--method-button-inset) + 1px); }
-.map-heading-details { display:flex; flex-wrap:wrap; align-items:center; gap:0 8px; min-width:0; }
+/* Keep the method selector and CPU/GPU label on one row, even on narrow cards. */
+.map-heading-details { display:flex; align-items:center; gap:8px; min-width:0; min-height:29px; }
 .method-progress { margin-right:auto; font-size:12px; color:var(--color-ink-muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
 .map-name { min-width:0; max-width:100%; margin:0; font-size:18px; color:var(--color-accent); }
 .baseline-name { color:var(--color-baseline); }
@@ -500,6 +502,9 @@ dialog p { font-size:16px; line-height:1.65; margin:12px 0; }
   #viewMain { display:grid; min-height:0; grid-template-rows:auto minmax(0,1fr) auto; }
   .map-panel { --heading-inset:12px; --method-button-inset:8px; }
   .map-heading { padding:8px var(--heading-inset) 4px; flex-wrap:wrap; gap:4px 12px; }
+  /* Let method names shorten within the space left by the map toolbar. */
+  .map-heading-main { flex:1 1 270px; }
+  .map-heading-main .method-switch { min-width:0; flex-wrap:nowrap; }
   .map-heading h2 { font-size:15px; }
   .method-switch { padding:0 12px 6px; gap:2px; }
   .method-switch button { min-height:30px; padding:5px var(--method-button-inset); }
@@ -518,7 +523,7 @@ dialog p { font-size:16px; line-height:1.65; margin:12px 0; }
   .playback-bar { padding:0; gap:12px; }
   .timeline { gap:10px; }
   .timeline button,.speed-label select { min-height:30px; height:30px; padding:4px 8px; }
-  .field-grid { min-height:0; grid-template-columns:repeat(2,minmax(0,calc((100% - 24px) / 3 + 10px))) minmax(0,1fr); gap:12px; }
+  .field-grid { min-height:0; grid-template-columns:repeat(2,calc((100% - 24px) / 3 + 10px)) minmax(0,1fr); gap:12px; }
   .field-grid>.view { display:grid; grid-template-rows:auto minmax(0,1fr); min-height:0; }
   .field-grid .vlabel { padding:6px 14px 0; gap:6px; }
   .field-grid .view-meta { margin-top:0; font-size:12px; }
@@ -539,8 +544,6 @@ dialog p { font-size:16px; line-height:1.65; margin:12px 0; }
 @media(min-width:1100px) and (max-width:1280px) and (min-height:700px) {
   .dashboard { --field-row-min:200px; }
   .dashboard:has(#mapPair[data-mode="compare"]) { --comparison-width:clamp(238px,21vw,270px); --field-row-min:clamp(170px,25dvh,200px); }
-  #viewMain:has(#mapPair[data-mode="compare"]) .map-heading-main { flex:1 1 270px; }
-  #viewMain:has(#mapPair[data-mode="compare"]) .method-switch { flex-wrap:nowrap; }
 }
 @media(min-width:1600px) and (min-height:700px) {
   :root { --sidebar:280px; --comparison-width:320px; }

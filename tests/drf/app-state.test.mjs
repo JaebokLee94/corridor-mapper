@@ -165,6 +165,10 @@ test('new SLAM runs require the matching solver revision and the selected sensor
   assert.equal(context.supportsServerRun(nearDirect),false);
   state.server.nearDirectRevision=nearDirectRevision;
   assert.equal(context.supportsServerRun(nearDirect),true);
+  const registered={...nearDirect,route:'free',slamVariant:'motion',echoRegistrationRevision:'echo-register-20261214'};
+  assert.equal(context.supportsServerRun(registered),false);
+  state.server.echoRegistrationRevision=registered.echoRegistrationRevision;
+  assert.equal(context.supportsServerRun(registered),true);
   assert.equal(can('spline-slam'),true);
   assert.equal(can('spline-slam-range'),true);
   const upper={rightMethod:'spline-slam',scene:'paper-upper',trajectory:'slam-upper-varied',vehicles:3,snapshots:100};
@@ -1479,10 +1483,33 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       methodFrames:{echoSpline:[sample(1,5),sample(2,10,early)],guarded:[sample(1,15)]}};
     const maps={};
     for(const name of ['map','baselineMap','densityMap','contrastMap'])maps[name]={set(value){this.state=value;}};
-    const context=vm.createContext({$,document,form:$('settings'),state,rightMethods,slamVariantName,recordedMethodName,isDirectPredictRecord,activeRightMethods,isSplineSlam,slamMapFrame,slamMapBounds,setMethodLabel,apLayouts,apPlans,usesAP,
+    const context=vm.createContext({$,document,form:$('settings'),state,rightMethods,slamVariantName,recordedMethodName,isDirectPredictRecord,activeRightMethods,isSplineSlam,slamMapFrame,slamMapBounds,setMethodLabel,apLayouts,apPlans,apLabel,usesAP,
       ...maps,hoverGeneration:0,PAPER_DOMAIN,wallXRange,interpolationResult,fmt:String,performance,
       percentile,renderInterpolationPanel(){},drawComparisonHistory(){},renderDiagnostics(){}});
-    vm.runInContext(section('function sceneViewKey(','let previewKey')+section('function renderSelected(','// Sweep diagnostics'),context);
+    vm.runInContext(section('function sceneViewKey(','// Sweep diagnostics'),context);
+    await t.test('Direct AP names stay fixed from preview through disabled controls and recorded results',()=>{
+      const id='spline-slam-range',left=$('leftMethod'),right=$('rightMethod'),ap=$('settings').elements.apMode;
+      const input=normalizeInput({...PAPER_SETTINGS,scene:'layered',route:'free',vehicles:10,speedProfile:'variable',seed:1400001,
+        leftMethod:id,leftSlamVariant:'geometry',rightMethod:id,slamVariant:'motion',apMode:'uniform24'});
+      const protocol=echoProtocol(input),option=$('directRangeMethod').cloneNode(true);
+      option.id='left-directRangeMethod';left.add(option);left.value=id;right.value=id+':motion';
+      const plan=new dom.window.Option(apLabel(input.apMode),input.apMode);
+      ap.add(plan);ap.value=input.apMode;ap.disabled=false;
+      context.sceneFormInput=()=>input;context.createSceneGeometry=()=>state.scenario;
+      const preview=context.state={...state,scenario:null,methodFrames:null,frames:[],selected:0};
+      for(const phase of ['preview','preparing','running']){
+        ap.disabled=phase!=='preview';
+        if(phase==='preparing')preview.pendingInput=input;
+        if(phase==='running')Object.assign(preview,{...state,scenario:{...state.scenario,input},protocol});
+        context.renderSelected();
+        assert.equal($('methodGuarded').title,protocol.echoSpline.name,phase);
+        assert.equal($('methodBaseline').title,protocol.guarded.name,phase);
+        assert.equal(option.text,protocol.echoSpline.name,phase);
+        assert.match(left.title,/\+ 2 APs · Uniform 24$/);
+        assert.doesNotMatch(right.title,/APs/);
+      }
+      context.state=state;option.remove();plan.remove();right.value='wmp';
+    });
     for(const route of ['free','random','straight',undefined]){
       state.scenario.input.route=route;
       context.renderSelected();

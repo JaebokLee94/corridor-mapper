@@ -72,6 +72,7 @@ test('local service rejects foreign origins, DNS rebinding, non-JSON and private
   assert.equal(health.schema, 'echomap-server/1');
   assert.equal(health.freeRouteRevision, 'wide-bends-v1');
   assert.equal(health.drivePastEnds, true);
+  assert.equal(health.echoRegistrationRevision, 'echo-register-20261214');
   assert.equal(health.freeSlamRevision, 'free-range-20261213');
   assert.equal(health.geometrySlamRevision, 'geometry-pairs-20261213');
   assert.equal(health.slamEchoOnly, true);

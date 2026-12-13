@@ -1,4 +1,4 @@
-import {apLayouts,apPlans,measureAP} from './ap-ranges.mjs?v=20261214-passage';
+import {apLayouts,apPlans,measureAP} from './ap-ranges.mjs?v=20261214-register';
 import {createRng} from './rng.mjs';
 
 export function usesAP(method,mode,variant='geometry'){

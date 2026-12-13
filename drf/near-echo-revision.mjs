@@ -1,4 +1,4 @@
-import {usesCloseFleet,closeFleetMotionRevision} from './paper-preset.mjs?v=20261214-passage';
+import {usesCloseFleet,closeFleetMotionRevision} from './paper-preset.mjs?v=20261214-register';
 import {upperRouteRevision} from './upper-route-revision.mjs';
 
 // Solver selection is independent of the physical data revision. Recordings

@@ -1,9 +1,9 @@
-import { workerDisplayField, workerMethod } from './method-client.mjs?v=20261214-passage&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { preparePublicScenario } from './public-measure.mjs?v=20261214-passage';
-import { createRunEngine } from './run-engine.mjs?v=20261214-passage&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { warmTruthCache } from './prepare-scenario.mjs?v=20261214-passage';
-import { normalizeInput } from './scenario.mjs?v=20261214-passage';
-import { truthCacheKey } from './truth-cache.mjs?v=20261214-passage';
+import { workerDisplayField, workerMethod } from './method-client.mjs?v=20261214-register&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { preparePublicScenario } from './public-measure.mjs?v=20261214-register';
+import { createRunEngine } from './run-engine.mjs?v=20261214-register&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { warmTruthCache } from './prepare-scenario.mjs?v=20261214-register';
+import { normalizeInput } from './scenario.mjs?v=20261214-register';
+import { truthCacheKey } from './truth-cache.mjs?v=20261214-register';
 
 const identity = raw => {
   const input = normalizeInput(raw);
@@ -19,7 +19,7 @@ const engine = createRunEngine({ prepare:preparePublicScenario,
   },
   createMethod(side,input,domain){
     const worker=globalThis.__echoMethodUrl?new Worker(globalThis.__echoMethodUrl):
-      new Worker(new URL('./compare.worker.mjs?v=20261214-passage&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1',import.meta.url),{type:'module'});
+      new Worker(new URL('./compare.worker.mjs?v=20261214-register&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1',import.meta.url),{type:'module'});
     return workerMethod(worker,side,input,domain);
   },
   emit(message) {

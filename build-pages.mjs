@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
+import { constants, copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import { runtimeFiles } from './tools/pages-manifest.mjs';
 
 // Public runtime only: keep historical research sources out of the Pages artifact.
@@ -7,6 +7,7 @@ rmSync(output, { recursive: true, force: true });
 for (const path of runtimeFiles) {
   const target = new URL(path, output);
   mkdirSync(new URL('./', target), { recursive: true });
-  copyFileSync(new URL(path, root), target);
+  // Use independent copy-on-write files where available, with normal copy fallback.
+  copyFileSync(new URL(path, root), target, constants.COPYFILE_FICLONE);
 }
 console.log(`Built simulator Pages artifact: ${runtimeFiles.length} files.`);

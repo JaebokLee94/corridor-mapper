@@ -58,6 +58,13 @@ test('offline bundle is current and its classic Blob workers preserve the field'
     const source = await blobs.get(worker.url).text();
     assert.ok(!source.includes('import.meta'), `${name}: no module metadata dependency`);
     assert.doesNotThrow(() => new vm.Script(source), `${name}: parses as a classic script`);
+    if(name==='compare'){
+      for(const model of ['wide-motion','direct-motion','echo-register']){
+        const raw=read('drf/'+model+'-weights.mjs').toString().slice('export default '.length).trim().replace(/;$/,'');
+        assert.equal(JSON.stringify(context.__motionWeights[model]),JSON.stringify(JSON.parse(raw)));
+      }
+      assert.ok(source.includes('globalThis.__motionWeights='+JSON.stringify(context.__motionWeights)+';'));
+    }
     if(['compare','sweep'].includes(name)){
       const model=JSON.parse(read('drf/models/spline-cnn-fast.mjs').toString().slice('export default '.length).trim().replace(/;$/,''));
       assert.ok(source.includes('"spline-cnn-fast":'+JSON.stringify(model)),`${name}: current CNN matches its frozen asset`);

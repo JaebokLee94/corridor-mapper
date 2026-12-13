@@ -1,5 +1,6 @@
 import {cell,dense,edgesFor,refine} from './wide-motion.mjs?v=20261214-direct';
-import {readRanges,recoverRangeShape} from './slam-range-only.mjs?v=20261214-passage&geom=2';
+import {readRanges,recoverRangeShape} from './slam-range-only.mjs?v=20261214-register&geom=2';
+import {echoRegister} from './echo-register.mjs?v=20261214-register';
 import w from './direct-motion-weights.mjs?v=20261214-direct';
 
 const clip=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -62,7 +63,8 @@ function wallMemory(){
 // Learned elapsed-time prior mx, no speed label. Outputs [N,2] poses in m
 // and supported upper-wall polylines. O(N³ + E H² + N G H) per packet plus
 // O(G H²) per map update, O((E+N+G)H) state, E=N(N-1)/2, H<=64.
-export function makeDirectMotion({vehicles:n,rightMethod,snapshots}){
+export function makeDirectMotion({vehicles:n,rightMethod,snapshots,echoRegistrationRevision}){
+  const registration=echoRegistrationRevision==='echo-register-20261214'?echoRegister(n):null;
   const m=n*(n-1)/2,mx=w.mx[n],map=wallMemory();
   const edge=cell(w,'edge',m),node=cell(w,'node',n),decode=cell(w,'decode',n);
   const previous=[];
@@ -109,11 +111,12 @@ export function makeDirectMotion({vehicles:n,rightMethod,snapshots}){
     if(t===1)prior[0]=anchor.slice();
     // Regularize the measured formation around the recurrent prediction.
     // Distances alone cannot determine the world rotation or reflection.
-    const poses=t===1 ? refine(pairs,prior,t,.99)
+    const fitted=t===1 ? refine(pairs,prior,t,.99)
       : recoverRangeShape(prior,readRanges(packet.slamDirectRanges,n,.4),2.5);
+    const poses=registration?registration.step(fitted,pairs,pooled,t):fitted;
     const mapUpdated=t===snapshots||t%5===0;
     const output=mapUpdated&&seen?map.estimate():null;
-    if(output)curves=output.curves;
+    if(output)curves=registration?registration.curves(output):output.curves;
     last=t;
     return {t,curveMethod:rightMethod,candidates:[],posePopulation:'all',estimatedPoses:poses,
       curves,mapUpdated,anchorWorld:anchor.slice(),ambiguous:true};

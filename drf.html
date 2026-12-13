@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="assets/echomap-icon-32.png?v=20261103" sizes="32x32" />
   <link rel="icon" type="image/svg+xml" href="assets/echomap-icon.svg?v=20261103" sizes="any" />
   <link rel="apple-touch-icon" href="assets/echomap-touch-icon.png?v=20261103" sizes="180x180" />
-  <link rel="stylesheet" href="drf/style.css?v=20261214-passage" />
+  <link rel="stylesheet" href="drf/style.css?v=20261214-register" />
 </head>
 <body>
   <a class="skip-link" href="#workspace">Skip to experiment</a>
@@ -218,7 +218,7 @@
     <h3>EchoSpline-CNN</h3><p>A 23-channel CNN combines multiscale reflection candidates with a tree-corrected EchoSpline height estimate. In the current spatial version, a regressor uses measured fit descriptors and the CNN correction to refine the wall height inside each supported interval.</p>
     <h3>WM-P (pair tracking)</h3><p>DRF ridges initialise local quadratic patches and mirror alternatives. Four hypotheses (neither, original, mirror, both) accumulate predictive evidence before geometry updates. Geometry and own-patch evidence guards require at least two informative matched snapshots. Ambiguous geometry can remain held.</p>
     <h3>EchoSpline-SLAM</h3>
-    <p id="slamModelHelp"><strong>Geometry only</strong> learns to estimate wall distances from the ranges in a single snapshot. It trains on static layouts with one wall and does not learn vehicle trajectories. Two-wall scenes are outside its training distribution. <strong>Motion prior</strong> is trained on vehicle movement patterns. With the default range settings on Upper wall · random, Direct tracks each vehicle pair over time and estimates the wall from their accumulated measurements without APs. The model supports Standard and Strong with 3 or 10 vehicles for up to 100 snapshots. Other settings use earlier models. Accuracy may fall with different driving patterns or steeper walls.</p>
+    <p id="slamModelHelp"><strong>Geometry only</strong> learns to estimate wall distances from the ranges in a single snapshot. It trains on static layouts with one wall and does not learn vehicle trajectories. Two-wall scenes are outside its training distribution. <strong>Motion prior</strong> is trained on vehicle movement patterns. With the default range settings on Upper wall · random, Direct compares reflected ranges across snapshots to adjust the fleet’s position and orientation. It combines the aligned reflection profiles with the learned wall estimate without using APs. The model supports Standard and Strong with 3 or 10 vehicles for up to 100 snapshots. Other settings use earlier models. Accuracy may fall with different driving patterns or steeper walls.</p>
     <p>No Direct starts with every vehicle’s surveyed position. Direct starts with V1’s surveyed position alone. Its initial heading is unknown. With APs off, Direct cannot resolve absolute orientation or handedness from distances alone. If the initial direct-range graph is disconnected, a later complete graph can only recover a relative formation. Neither SLAM mode receives odometry or later measured or true vehicle positions. Both modes report snapshot and trajectory RMSE for all vehicles in the simulator’s original axes. Trajectory RMSE covers every vehicle and every snapshot shown so far.</p>
     <p id="apModeHelp">Select Geometry only on Upper wall · random with 3 or 10 vehicles and 100 snapshots. When both maps use Geometry only, they share the AP setting. The entrance APs at (−5, 5) and (0, −40)&nbsp;m provide one-way ranges without echoes. All AP readings have independent, zero-mean noise. Direct starts measuring at snapshot 1 and No Direct at snapshot 2. Open Vehicle positions to see counts per vehicle.</p>
     <p id="apTimingHelp"><strong>Uniform 24</strong> (default) takes 12 simultaneous readings per vehicle at each AP. <strong>Timed 24</strong> uses the same count. From snapshot 2, each AP takes 12 evenly spaced readings as the vehicle moves, from 0.40 to 0.10 snapshot intervals before the current snapshot. The receiver estimates the current range by linear extrapolation from successive means.</p>
@@ -232,8 +232,8 @@
   <noscript><p class="noscript">Enable JavaScript to run the experiment. The source code is available from the Source link.</p></noscript>
   <script>
     const runtime=document.createElement('script');
-    if(location.protocol==='file:') runtime.src='drf/offline.bundle.js?v=20261214-passage&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';
-    else {runtime.type='module';runtime.src='drf/app.mjs?v=20261214-passage&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';}
+    if(location.protocol==='file:') runtime.src='drf/offline.bundle.js?v=20261214-register&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';
+    else {runtime.type='module';runtime.src='drf/app.mjs?v=20261214-register&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';}
     runtime.onerror=()=>{const status=document.getElementById('status');status.textContent='Could not load the application. Reload the page or check the local files.';status.title=status.textContent;};
     document.body.append(runtime);
   </script>

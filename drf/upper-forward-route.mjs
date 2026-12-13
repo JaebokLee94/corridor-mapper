@@ -1,4 +1,4 @@
-import {wallEndProgress} from './paper-preset.mjs?v=20261214-passage';
+import {wallEndProgress} from './paper-preset.mjs?v=20261214-register';
 import {createRng} from './rng.mjs';
 import {twoLayerWallBounds} from './wall.mjs';
 

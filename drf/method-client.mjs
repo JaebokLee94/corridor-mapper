@@ -1,7 +1,7 @@
 import {usesUpperRouteModel} from './upper-route-revision.mjs?v=20261207-spaced-fit';
-import {wallConfiguration} from './map-calibration.mjs?v=20261214-passage';
-import {comparisonLane,slamReceiverSettings} from './experiment-settings.mjs?v=20261214-passage&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import {rightMethods,usesWallMatching,wallMatchingRevision,isGeometrySlam,geometrySlamRevision,isFreeSlam,freeSlamRevision,upperSlamRevision,layeredSlamMode} from './right-methods.mjs?v=20261214-passage&geom=2';
+import {wallConfiguration} from './map-calibration.mjs?v=20261214-register';
+import {comparisonLane,slamReceiverSettings} from './experiment-settings.mjs?v=20261214-register&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import {rightMethods,usesWallMatching,wallMatchingRevision,isGeometrySlam,geometrySlamRevision,isFreeSlam,freeSlamRevision,upperSlamRevision,layeredSlamMode} from './right-methods.mjs?v=20261214-register&geom=2';
 // Each worker owns an ordered stream with one outstanding prefix.
 function stepClient(worker,init,readStep) {
   let pending,failure,closed=false;
@@ -39,6 +39,7 @@ export function workerMethod(worker,side,input,domain) {
     if(input.apMode)init.apMode=input.apMode;
     if(isGeometrySlam(input))return stepClient(worker,{...init,slamModel:usesWallMatching(input)?wallMatchingRevision:geometrySlamRevision,wallSide:input.wallSide},data=>data.methods);
     if(input.directMotionRevision)init.directMotionRevision=input.directMotionRevision;
+    if(input.echoRegistrationRevision)init.echoRegistrationRevision=input.echoRegistrationRevision;
     if(input.wideFitRevision && input.slamVariant==='motion')
       return stepClient(worker,{...init,wideFitRevision:input.wideFitRevision,slamVariant:'motion'},data=>data.methods);
     init.echoKnotM=echoKnotM;
