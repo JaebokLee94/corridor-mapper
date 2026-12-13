@@ -288,7 +288,7 @@ test('switching comparison methods preserves the random route without route comm
       const settings=window.settings(),curved=isSplineSlam(id);
       assert.equal(settings.trajectory,curved?'slam-layered-random':undefined);
       assert.equal(settings.seed,15);
-      assert.equal($('wallConfiguration').selectedOptions[0].textContent,'Upper wall · random curves and speeds (legacy)');
+      assert.equal($('wallConfiguration').selectedOptions[0].textContent,'Upper wall · random (legacy)');
       assert.equal($('slamRouteNote'),null);
       assert.equal($('regularRouteHelp'),null);
       assert.equal($('slamRouteHelp'),null);
