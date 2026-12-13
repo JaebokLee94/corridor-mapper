@@ -1,13 +1,14 @@
-import {matchesPhysicalSettings} from './paper-preset.mjs?v=20261213-wide-bends';
-import {normalizeInput,measureTruthSnapshot} from './scenario.mjs?v=20261213-wide-bends';
-import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261213-wide-bends';
-import {liveDgxInitialHeading} from './live-dgx-heading.mjs?v=20261213-wide-bends';
+import {matchesPhysicalSettings} from './paper-preset.mjs?v=20261213-relay';
+import {normalizeInput,measureTruthSnapshot} from './scenario.mjs?v=20261213-relay';
+import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261213-relay';
+import {liveDgxInitialHeading} from './live-dgx-heading.mjs?v=20261213-relay';
 
 const publicOrigin='https://jaeboklee94.github.io', endpoint='https://echomap-measure.umkuku-auth.workers.dev/v1/physical';
 // Keep cached physical paths and online inference separate. Public clients apply the same seeded noise locally.
 export async function fetchPublicScene(rawInput,progress,fetchBlock=fetch){
  const input=normalizeInput(rawInput),measuredInput=rawInput?.rightMethod?{...input,rightMethod:rawInput.rightMethod,slamInitialHeading:rawInput.slamInitialHeading}:input;
- const {requireInitialV1Heading:unused,...physicalInput}=input;
+ const {requireInitialV1Heading:unused,apMode,...physicalInput}=input;
+ if(apMode==='mobile')throw Error('Vehicle AP paths require the local simulator.');
  const before=performance.now(),truth=[],wire=[];let geometry;
  for(let start=1;start<=input.snapshots;start+=12){
    const end=Math.min(start+11,input.snapshots);
@@ -35,7 +36,7 @@ export async function preparePublicScenario(raw,progress=()=>{},options={}){
  if(await warmTruthCache(input)){
    const scene=await prepareScenario(raw,progress,options);return {...scene,measurementBackend:'saved-physical-paths'};
  }
- if(input.vehicles<=10&&input.cellStep>=.02&&input.lambda0>0&&input.lambda0<=15&&input.roughness>0&&input.roughness<=10){
+ if(input.apMode!=='mobile'&&input.vehicles<=10&&input.cellStep>=.02&&input.lambda0>0&&input.lambda0<=15&&input.roughness>0&&input.roughness<=10){
    options.onPhase?.('dgx');let last=0;
    try{return await fetchPublicScene(raw,(t,n)=>{last=t;progress(t,n);});}
    catch(err){if(err.message==='Cancelled')throw err;

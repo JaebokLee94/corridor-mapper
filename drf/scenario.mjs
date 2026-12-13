@@ -10,14 +10,14 @@ import { specularPoints } from './specular.mjs?v=20261002-model8';
 import { diffuseProfile, sampleDiffuse } from './diffuse.mjs?v=20261002-model8';
 import { createRng } from './rng.mjs';
 import { createUpperVariedRoute, UPPER_VARIED_ROUTE } from './upper-varied-route.mjs';
-import {freePoses} from './free-route.mjs?v=20261213-wide-bends';
-import {layeredForwardPose} from './layered-forward-route.mjs?v=20261213-wide-bends';
+import {freePoses,apStops} from './free-route.mjs?v=20261213-relay';
+import {layeredForwardPose} from './layered-forward-route.mjs?v=20261213-relay';
 import {createGeneralForwardRoute, GENERAL_FORWARD_ROUTE} from './general-forward-route.mjs';
-import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261213-wide-bends';
+import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261213-relay';
 import { makeWire } from './wire.mjs';
-import { measureSlamWire } from './slam-measurements.mjs?v=20261205-v1-heading';
+import { measureSlamWire } from './slam-measurements.mjs?v=20261213-relay';
 
-import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress, freeRouteRevision, fleetMotionRevision, closeFleetMotionRevision, usesCloseFleet } from './paper-preset.mjs?v=20261213-wide-bends';
+import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress, freeRouteRevision, fleetMotionRevision, closeFleetMotionRevision, usesCloseFleet } from './paper-preset.mjs?v=20261213-relay';
 
 export const DEFAULT_INPUT = Object.freeze({
   scene: 'layered', wallSide: 'both', vehicles: 10, snapshots: 120, sigmaP: 0, sigmaD: 0.4,
@@ -74,6 +74,12 @@ export function normalizeInput(raw = {}) {
       p.routeRevision=upperRouteRevision;
       if(p.trajectory)p.trajectory='slam-layered-free';
     }
+  }
+  if(raw.apMode!=null && raw.apMode!=='off'){
+    if(!['fixed1','fixed2','mobile'].includes(raw.apMode))throw new RangeError('Unknown AP mode');
+    if(p.freeRouteRevision!==freeRouteRevision || ![3,10].includes(p.vehicles) || p.snapshots!==100)
+      throw new RangeError('APs require Upper wall · random, 3 or 10 vehicles and 100 snapshots.');
+    p.apMode=raw.apMode;
   }
   p.band = p.band === 'full' ? 'full' : Number(p.band);
   p.specular = p.specular === true || p.specular === 'true';
@@ -223,6 +229,8 @@ export function createSceneGeometry(input) {
         if(routeFloors)routeFloors[v]=Math.min(routeFloors[v],y);
       }
     }
+    // Validate the same unpaused paths and wall for every arm before applying stop commands.
+    if(input.apMode==='mobile')Object.assign(wallModel,{apMode:input.apMode,vehicles:input.vehicles});
     const starts = wallModel.starts, offset = wallModel.routeOffset ?? 0;
     let fleetFloor=bounds.ymin;
     const fleetCameraBounds=routeFloors?.map(y=>{
@@ -344,6 +352,7 @@ export function generateTruthSnapshot(raw, spans, t, wallModel = null) {
   const p = truePoses(t, input.vehicles, wallModel, input.trajectory),
     activeWalls = [...new Set(spans.map(span => span.wall))];
   const truth = { t, p, configs: [] };
+  if(input.apMode==='mobile')truth.apStopped=apStops(wallModel,t);
   if (input.route!=='free' && t===1 && input.trajectory && (input.requireInitialV1Heading ||
     (raw.rightMethod==='spline-slam-range' && raw.slamInitialHeading===true))) {
     truth.v1InitialHeadingRad=nativeInitialV1Heading(wallModel,p[0][0],input.trajectory);
@@ -437,7 +446,8 @@ export function measureTruthSnapshot(raw, snapshot) {
   const slamInitialHeading = input.route!=='free' && raw?.slamInitialHeading===true;
   const heading = t===1 && raw?.rightMethod==='spline-slam-range' && slamInitialHeading
     ? snapshot.v1InitialHeadingRad : undefined;
-  return { truth, wire: measureSlamWire(makeWire(measured), p, {...input,slamInitialHeading},
+  if(input.apMode==='mobile')truth.apStopped=snapshot.apStopped.slice();
+  return { truth, wire: measureSlamWire(makeWire(measured), p, {...input,slamInitialHeading,apStopped:truth.apStopped},
     raw?.rightMethod, heading) };
 }
 /** Uncached composition preserves the existing truth/wire contract. */

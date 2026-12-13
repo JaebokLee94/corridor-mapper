@@ -99,6 +99,22 @@ test('benchmark shares physical measurements but passes each SLAM worker only it
   }
 });
 
+test('benchmark preserves vehicle AP stops and gives only No Direct the AP observations',async()=>{
+  const cases=benchmarkCases({...base,snapshots:100,scene:'layered',route:'free',rightMethod:'spline-slam',apMode:'mobile'});
+  const f=fixture(),p=[[0,1],[0,2],[0,3]],methods=['spline-slam-range','spline-slam','echoSpline'];
+  const record=await startDeviceBenchmark({cases,methods,repeats:1,warmup:false,
+    prepare:async input=>{
+      assert.equal(input.apMode,'mobile');
+      return {...scene,truth:[{p},{p}],wire:scene.wire.map((w,k)=>({...w,slamAP:{stopped:k?[1]:[],ranges:[]},...(k?{}:{slamKnownStarts:p})}))};
+    },makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
+  assert.equal(record.status,'complete');
+  for(const {method,input,sensors} of f.calls){
+    assert.equal(input.apMode,method==='spline-slam'?'mobile':undefined);
+    assert.equal(sensors[1].includes('slamAP'),method==='spline-slam');
+    assert.equal(sensors[1].includes('slamDirectRanges'),method==='spline-slam-range');
+  }
+});
+
 test('matching stays on eligible No Direct trials when the common measurement source is Direct',async()=>{
   const cases=benchmarkCases({...base,scene:'layered',wallSide:'upper',route:'free',rightMethod:'spline-slam',slamVariant:'matching'},'matrix');
   const methods=['spline-slam-range','spline-slam'], f=fixture();

@@ -3,23 +3,25 @@ import {upperPairRecipe} from './echo-pair-selection/upper-pair-info.mjs?v=20261
 import {UpperWallTracker} from './upper-wmp.mjs?v=20261212-measured-patches';
 import {UpperPatchEvidence,upperPatchRows} from './upper-wmp-evidence.mjs?v=20261213-wide-fit';
 import wideMap from './models/wide-map.mjs?v=20261213-wide-fit';
-import {wallConfiguration} from './map-calibration.mjs?v=20261213-wide-bends';
+import {wallConfiguration} from './map-calibration.mjs?v=20261213-relay';
 import {knownSplineRecipe,configureKnownSpline,compactWall} from './known-spline.mjs?v=20261209-shared-compute&accuracy=dec8-fit-v2';
-import {signalWallArm, supportsDriftMotion, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-wide-bends&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
-import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261213-wide-bends';
+import {signalWallArm, supportsDriftMotion, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-relay&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261213-relay';
 import {upperRouteRevision,upperEstimatorRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261208-echo-lateral';
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
-import {receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
+import {makeApSlam} from './ap-slam.mjs?v=20261213-relay';
+import {fixedAPs} from './ap-ranges.mjs?v=20261213-relay';
+import {receiverWire} from './slam-measurements.mjs?v=20261213-relay';
 import {ReportRefinement} from './range-recovery/report-refinement.mjs?v=20261205-v1-heading';
 import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261208-upper-map-speed';
 import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?v=20261204-survey-remap';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261204-derived';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
-import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261213-wide-bends&geom=2';
+import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261213-relay&geom=2';
 import {geometryProtocol,makeGeometrySlam} from './geometry-slam.mjs?v=20261213-geometry&geom=2';
-import {slamReceiverSettings} from './experiment-settings.mjs?v=20261213-wide-bends&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
-import { isGeometrySlam, slamVariantName, isFreeSlam, rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261213-wide-bends&geom=2';
-import { createUpperTrained } from './upper-trained/index.mjs?v=20261213-wide-bends&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {slamReceiverSettings} from './experiment-settings.mjs?v=20261213-relay&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import { isGeometrySlam, slamVariantName, isFreeSlam, rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261213-relay&geom=2';
+import { createUpperTrained } from './upper-trained/index.mjs?v=20261213-relay&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261207-general-wall100';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4&accuracy=20261212';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -29,12 +31,12 @@ import { EchoArcCNN } from './echoarc-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineGpu } from './spline-gpu.mjs?v=20261119-cnn-stride4';
 import { EchoSpline } from './echospline.mjs?v=20261213-cache&accuracy=20261212';
 import { GapRangeEvidence } from './bridge-evidence.mjs?v=20261112-chain-tips';
-import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261205-v1-heading';
+import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261213-relay';
 import { protocolForFleet, selectGuarded, wmpFrame } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
 import {makeWideMotion} from './wide-motion.mjs?v=20261213-wide-fit';
-import {calibrationFor,createMapCorrection,wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261213-wide-bends';
+import {calibrationFor,createMapCorrection,wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261213-relay';
 
 const paperSettings = new Map([
   [3, {threshold:6, parameters:{K:8, ext:1.1}}],
@@ -343,6 +345,19 @@ export function echoProtocol(input={}) {
     protocol.guarded=receiver!==input?echoProtocol(receiver).guarded:
       {...protocol.guarded,slamVariant:'motion',name:slamVariantName(input.rightMethod,'motion')};
   }
+  if(input.apMode){
+    const g=protocol.guarded,mobile=input.apMode==='mobile';
+    if(!isGeometrySlam(input)||input.rightMethod!=='spline-slam'||g.slamVariant!=='geometry'||
+        !['fixed1','fixed2','mobile'].includes(input.apMode))throw new RangeError('Unsupported AP receiver');
+    g.revision+='-ap-1';
+    g.name+=mobile?' + vehicle APs':input.apMode==='fixed1'?' + 1 fixed AP':' + 2 fixed APs';
+    if(mobile)g.training+=' A separate stop scheduler learned from simulated surveys and outcomes on H200.';
+    g.description='Initial survey, reflected paths and additional one-way AP ranges. Held vehicles retain their last position estimate.';
+    Object.assign(g.parameters,{apMode:input.apMode,poseInputs:'starts-echoes-ap',
+      poseUpdate:'Echo registration, continuity and AP range residuals with four damped Gauss-Newton steps',
+      ...(mobile?{stopPolicy:'Initial survey selects a relay and hold intervals. No re-survey at handoff.'}:
+        {fixedAPs:fixedAPs.slice(0,input.apMode==='fixed1'?1:2)})});
+  }
   return protocol;
 }
 function usesUpperWmp(input) {
@@ -387,7 +402,8 @@ export class EchoComparison {
     if(isFreeSlam(input)||isGeometrySlam(input)){
       this.slamInitialHeading=false;
       this.rightCorrection=null;
-      this.slam=isGeometrySlam(input)?makeGeometrySlam(input):makeFreeSlam(input);
+      this.apMode=input.apMode;
+      this.slam=this.apMode?makeApSlam(input):isGeometrySlam(input)?makeGeometrySlam(input):makeFreeSlam(input);
       return;
     }
     if(this.wideMap && input.slamVariant==='motion' && isSplineSlam(this.id)){

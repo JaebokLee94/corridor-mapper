@@ -1,7 +1,7 @@
 import {usesUpperRouteModel} from './upper-route-revision.mjs?v=20261207-spaced-fit';
-import {wallConfiguration} from './map-calibration.mjs?v=20261213-wide-bends';
-import {slamReceiverSettings} from './experiment-settings.mjs?v=20261213-wide-bends&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
-import {usesWallMatching,wallMatchingRevision,isGeometrySlam,geometrySlamRevision,isFreeSlam,freeSlamRevision,upperSlamRevision,layeredSlamMode} from './right-methods.mjs?v=20261213-wide-bends&geom=2';
+import {wallConfiguration} from './map-calibration.mjs?v=20261213-relay';
+import {slamReceiverSettings} from './experiment-settings.mjs?v=20261213-relay&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {usesWallMatching,wallMatchingRevision,isGeometrySlam,geometrySlamRevision,isFreeSlam,freeSlamRevision,upperSlamRevision,layeredSlamMode} from './right-methods.mjs?v=20261213-relay&geom=2';
 // Each worker owns an ordered stream with one outstanding prefix.
 function stepClient(worker,init,readStep) {
   let pending,failure,closed=false;
@@ -35,6 +35,7 @@ export function workerMethod(worker,side,input,domain) {
   const {vehicles,scene,rightMethod,echoKnotM,echoSupportM,sigmaD,snapshots}=input;
   if (side==='guarded' && (rightMethod==='spline-slam'||rightMethod==='spline-slam-range')) {
     const init={type:'init',side,vehicles,rightMethod,snapshots,sigmaR:sigmaD};
+    if(input.apMode)init.apMode=input.apMode;
     if(isGeometrySlam(input))return stepClient(worker,{...init,slamModel:usesWallMatching(input)?wallMatchingRevision:geometrySlamRevision,wallSide:input.wallSide},data=>data.methods);
     if(input.wideFitRevision && input.slamVariant==='motion')
       return stepClient(worker,{...init,wideFitRevision:input.wideFitRevision,slamVariant:'motion'},data=>data.methods);

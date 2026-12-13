@@ -4,6 +4,9 @@
 import {createRng} from './rng.mjs';
 import {evaluateWall} from './wall.mjs';
 
+import {pausedTracks} from './ap-drive.mjs?v=20261213-relay';
+import {chooseRelay} from './ap-policy.mjs?v=20261213-relay';
+
 const paths=new WeakMap();
 const draw=(r,a,b)=>a+(b-a)*r.uniform();
 const slopeBound=c=>c.coefficients.slice(1).reduce((s,a,i)=>Math.max(s,Math.abs(a-c.coefficients[i])/c.spacing),0);
@@ -159,14 +162,24 @@ function plan(model){
     if(!track)throw new Error('Could not place a collision-free survey trajectory.');
     fleet.push(track);
   }
-  return fleet;
+  return {fleet,roof};
+}
+
+export function apStops(model,t){
+  return paths.get(model).schedule[t-1].slice();
 }
 
 // Time is one-based and may be fractional. Return owned pose arrays.
 export function freePoses(model,t,vehicles){
   if(!Number.isFinite(t)||t<1||t>120)throw new RangeError('Free route needs time in [1,120].');
   if(!paths.has(model))paths.set(model,plan(model));
-  const fleet=paths.get(model),i=Math.floor(t)-1,u=t-1-i;
+  const data=paths.get(model);
+  if(model.apMode==='mobile'&&!data.mobile){
+    const tracks=data.fleet.slice(0,model.vehicles);
+    data.schedule=chooseRelay(tracks.map(track=>track[0]));
+    data.mobile=pausedTracks(tracks,data.schedule,data.roof);
+  }
+  const fleet=data.mobile??data.fleet,i=Math.floor(t)-1,u=t-1-i;
   return Array.from({length:vehicles},(_,v)=>{
     const a=fleet[v][i];
     if(!u)return a.slice();

@@ -1,10 +1,11 @@
+import {measureAP} from './ap-ranges.mjs?v=20261213-relay';
 import {createRng} from './rng.mjs';
 
 // Surveyed starts are released only at t=1. The direct-range receiver gets
 // V1 alone, plus independently measured one-way distances for current pairs.
 // Input: current poses[V][2] in metres and unordered one-based pair IDs.
 // Work O(V) for all starts, O(V²) for all direct ranges.
-export function measureSlamWire(wire, poses, {seed,sigmaD,slamInitialHeading}, method, initialV1HeadingRad) {
+export function measureSlamWire(wire, poses, {seed,sigmaD,slamInitialHeading,apMode,apStopped}, method, initialV1HeadingRad) {
   const ranged = method === 'spline-slam-range';
   if (!ranged && method !== 'spline-slam') return wire;
   const result = {t:wire.t, configs:wire.configs};
@@ -17,6 +18,7 @@ export function measureSlamWire(wire, poses, {seed,sigmaD,slamInitialHeading}, m
       result.slamAnchorHeadingRad = initialV1HeadingRad;
     }
   }
+  if (!ranged && apMode) result.slamAP=measureAP(apMode,apStopped,poses,wire.t,seed,sigmaD);
   if (ranged) result.slamDirectRanges = wire.configs.map(({i,j}) => {
     const a = poses[i - 1], b = poses[j - 1];
     const noise = createRng(seed, 'direct-range', wire.t, i, j).normal();
@@ -30,14 +32,15 @@ export function withSlamMeasurements(scene, method, {slamInitialHeading=false,v1
   if (method !== 'spline-slam' && method !== 'spline-slam-range') return scene;
   const ranged = method === 'spline-slam-range';
   const wire = scene.wire.map((frame,k) => measureSlamWire(frame,
-    frame.t === 1 || ranged ? scene.truth[k].p : undefined, {...scene.input,slamInitialHeading}, method,
+    frame.t === 1 || ranged || scene.input.apMode ? scene.truth[k].p : undefined,
+    {...scene.input,slamInitialHeading,apStopped:scene.truth[k].apStopped}, method,
     ranged && slamInitialHeading && frame.t === 1 ? v1InitialHeadingRad : undefined));
   return {...scene, wire};
 }
 
 // Give each worker only its declared sensors, even when benchmark recordings
 // store the union required to replay several receivers on the same physical scene.
-export function receiverWire(snapshot, method, {slamInitialHeading=false}={}) {
+export function receiverWire(snapshot, method, {slamInitialHeading=false,apMode}={}) {
   const ranged=method==='spline-slam-range';
   if (!ranged && method!=='spline-slam') return {t:snapshot.t,configs:snapshot.configs};
   // The comparison's left map may still need measured positions. Project before
@@ -54,6 +57,15 @@ export function receiverWire(snapshot, method, {slamInitialHeading=false}={}) {
       result.slamAnchorHeadingRad=angle;
     }
     if (!ranged && snapshot.slamKnownStarts!==undefined) result.slamKnownStarts=snapshot.slamKnownStarts.map(p=>p.slice());
+  }
+  if (!ranged && apMode) {
+    const {stopped,ranges}=snapshot.slamAP??{};
+    if(!Array.isArray(stopped)||!Array.isArray(ranges)||
+       (apMode!=='mobile'&&stopped.length)||
+       ranges.some(r=>!Array.isArray(r)||r.length!==3||!r.every(Number.isFinite)||
+         (apMode==='mobile'?r[1]<0:r[1]!==-1&&!(apMode==='fixed2'&&r[1]===-2))))
+      throw new RangeError('Missing or incompatible AP measurements');
+    result.slamAP={stopped:stopped.slice(),ranges:ranges.map(r=>r.slice())};
   }
   if (ranged && snapshot.slamDirectRanges!==undefined)
     result.slamDirectRanges=snapshot.slamDirectRanges.map(({i,j,dHat,sigmaD})=>({i,j,dHat,sigmaD}));

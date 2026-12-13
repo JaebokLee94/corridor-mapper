@@ -5,7 +5,7 @@
  * must additionally contain the complete requested vehicle/time prefix.
  * Validation is O(stored paths); an already validated in-memory hit is O(1).
  */
-import { matchesPhysicalSettings } from './paper-preset.mjs?v=20261213-wide-bends';
+import { matchesPhysicalSettings } from './paper-preset.mjs?v=20261213-relay';
 
 export const TRUTH_CACHE_SCHEMA = 'echomap-truth/1';
 export const TRUTH_CACHE_GENERATOR = 'raw-paths-20261104-v1';
@@ -40,6 +40,8 @@ export function truthCacheKey(input) {
   if (input.driveFromEntrance) value.driveFromEntrance=true;
   if (input.routeRevision) value.routeRevision=input.routeRevision;
   if (input.freeRouteRevision) value.freeRouteRevision=input.freeRouteRevision;
+  // A vehicle AP changes the physical paths, and a larger fleet cannot supply its prefix.
+  if (input.apMode==='mobile') value.vehicleAP=['v1',input.vehicles];
   if (input.speedProfile) value.speedProfile=input.speedProfile;
   if (input.fleetMotionRevision) value.fleetMotionRevision=input.fleetMotionRevision;
   if (input.requireInitialV1Heading===true) value.initialKinematics='v1-world-heading-v1';
@@ -79,6 +81,12 @@ export function validateTruthBundle(bundle, input, key = truthCacheKey(input)) {
       || !snapshot.p.every(point2) || !Array.isArray(snapshot.configs)
       || snapshot.configs.length !== bundle.vehicles * (bundle.vehicles - 1) / 2
       || Object.hasOwn(snapshot, 'poseNoise')) return false;
+    if (input.apMode==='mobile') {
+      const stops=snapshot.apStopped;
+      if(!Array.isArray(stops) || new Set(stops).size!==stops.length ||
+         !stops.every(i=>t>0 && integer(i) && i<input.vehicles &&
+           snapshot.p[i].every((x,k)=>x===bundle.truth[t-1].p[i][k]))) return false;
+    }
     let n = 0;
     for (let i = 1; i <= bundle.vehicles; i++) for (let j = i + 1; j <= bundle.vehicles; j++) {
       const c = snapshot.configs[n++];

@@ -1,10 +1,10 @@
-import {measureSlamWire,receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
-import { experimentSettings, simulatorPageSettings } from './experiment-settings.mjs?v=20261213-wide-bends&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
-import { preparePublicScenario } from './public-measure.mjs?v=20261213-wide-bends';
-import { workerMethod } from './method-client.mjs?v=20261208-upper-map-speed&pose=echo-gru1&wall=reflectors1';
+import {measureSlamWire,receiverWire} from './slam-measurements.mjs?v=20261213-relay';
+import { experimentSettings, simulatorPageSettings } from './experiment-settings.mjs?v=20261213-relay&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import { preparePublicScenario } from './public-measure.mjs?v=20261213-relay';
+import { workerMethod } from './method-client.mjs?v=20261213-relay&pose=echo-gru1&wall=reflectors1';
 import { createGrid } from './field.mjs?v=20261119-cnn-stride4';
 import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261209-shared-compute';
-import { activeRightMethods, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261213-wide-bends&geom=2';
+import { activeRightMethods, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261213-relay&geom=2';
 import { percentile } from './statistics.mjs';
 
 export const benchmarkMethods = ['echoSpline', ...activeRightMethods];
@@ -165,7 +165,7 @@ export function expectedGpuStages(method, variant) {
 }
 const abortError = () => new DOMException('Benchmark cancelled', 'AbortError');
 function productionMethod(method, input, domain) {
-  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261213-wide-bends&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1', import.meta.url), { type: 'module' });
+  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261213-relay&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1', import.meta.url), { type: 'module' });
   return workerMethod(worker, method === 'echoSpline' ? 'echoSpline' : 'guarded', input, domain);
 }
 
@@ -178,7 +178,7 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
   makeEvaluator = (scene, input) => createPSPTEvaluator(scene, createGrid(input.grid, input.grid, scene.domain)),
   page = globalThis.document, localSave = false, source = null } = {}) {
   const plan = benchmarkPlan(methods, repeats, warmup), controller = new AbortController();
-  const measurementMethod = methods.includes('spline-slam-range') ? 'spline-slam-range' : methods.find(isSplineSlam) ?? 'wmp';
+  const defaultSource = methods.includes('spline-slam-range') ? 'spline-slam-range' : methods.find(isSplineSlam) ?? 'wmp';
   const record = { schema: 'echomap-device-benchmark-v1', started: new Date().toISOString(), status: 'running',
     protocol: { snapshots: cases.map(c => c.input.snapshots), repeats, warmup, serial: true,
       timed: 'Sum of production estimator update milliseconds; initialization, generation, evaluation and rendering excluded',
@@ -218,6 +218,7 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
     const { id: variantId, ...override } = job.variant;
     const { echoBackend, computeDevice, ...base } = condition.input;
     const requested = { ...base, ...override, rightMethod: job.method === 'echoSpline' ? 'wmp' : job.method };
+    if(job.method!=='spline-slam')delete requested.apMode;
     // A Direct measurement source can serve a No Direct wall-matching trial.
     if(condition.requestedVariant)requested.slamVariant=condition.requestedVariant;
     // Recompute method-specific calibration when both receivers share one range sequence.
@@ -226,6 +227,7 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
     const run = { caseId: condition.id, method: job.method, variant: job.variant, round: job.round,
       stage: job.stage, status: 'running', rows: [], visibilityEvents: [], started: new Date().toISOString() };
     if(isSplineSlam(job.method))run.slamVariant=input.slamVariant;
+    if(input.apMode)run.apMode=input.apMode;
     record.trials.push(run);
     const expected = expectedGpuStages(job.method, variantId);
     const hasStages = info => !!info && !info.fallbackReason && expected.every(stage => info[stage] === true);
@@ -311,11 +313,17 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
       for (const condition of cases) {
         await waitVisible(); emit({ phase: 'preparing', message: condition.id + ' · preparing one frozen measurement sequence' });
         const normalize=condition.publicSettings?simulatorPageSettings:experimentSettings;
+        // The AP policy sets the physical trajectory for every trial in this case.
+        const measurementMethod=condition.input.apMode?'spline-slam':defaultSource;
         const measurementInput = normalize({ ...condition.input, rightMethod: measurementMethod });
         const measuredCondition = { ...condition, input: measurementInput, requestedVariant:condition.input.slamVariant };
         let scene = await prepare(measurementInput, (t, total) => { check(); emit({ phase: 'preparing', message: condition.id + ' · measurements ' + t + '/' + total }); });
         check();
-        if(measurementMethod==='spline-slam-range' && methods.includes('spline-slam')){
+        if(measurementInput.apMode && methods.includes('spline-slam-range')){
+          const wire=scene.wire.map((w,k)=>({...w,...measureSlamWire(w,scene.truth[k].p,
+            {...measurementInput,apMode:undefined},'spline-slam-range')}));
+          scene={...scene,wire};
+        }else if(measurementMethod==='spline-slam-range' && methods.includes('spline-slam')){
           const wire=scene.wire.slice(),survey=measureSlamWire(wire[0],scene.truth[0].p,measurementInput,'spline-slam');
           wire[0]={...wire[0],slamKnownStarts:survey.slamKnownStarts};
           scene={...scene,wire};

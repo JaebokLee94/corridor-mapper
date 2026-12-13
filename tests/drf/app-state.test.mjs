@@ -442,6 +442,41 @@ test('wall matching is offered only for three vehicles on a free drive and keeps
   }finally{window.close();}
 });
 
+test('AP controls follow the selected receiver, speed and supported scene, including shared links',async()=>{
+  const {JSDOM}=await import('jsdom');
+  const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),{url:'http://localhost/drf.html',runScripts:'outside-only'});
+  try{
+    const $=id=>window.document.getElementById(id),form=$('settings'),ap=form.elements.apMode;
+    Object.assign(window,{$,form,state:{frames:[]},PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,
+      canonicalRightMethod,supportsWallMatching,isSplineSlam,renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){}});
+    window.eval(section('function fillSettings(','function createLocalWorker('));
+    window.eval(section("$('wallConfiguration').onchange", "form.addEventListener('change', () => warmSelectedInput"));
+    const change=(el,value)=>{el.value=value;el.dispatchEvent(new window.Event('change',{bubbles:true}));};
+    for(const vehicles of [3,10])for(const speedProfile of ['native','variable']){
+      window.fillSettings(normalizeInput({...PAPER_SETTINGS,scene:'layered',wallSide:'upper',route:'free',rightMethod:'spline-slam',vehicles,speedProfile}));
+      assert(!ap.disabled && !$('apModeField').hidden);
+      assert(!('apMode' in window.settings()));
+      for(const mode of ['fixed1','fixed2','mobile']){
+        change(ap,mode);
+        const saved=JSON.parse(decodeURIComponent(window.location.hash.slice(4)));
+        assert.equal(saved.apMode,mode);
+        assert.equal(saved.speedProfile??'native',speedProfile);
+        window.fillSettings(normalizeInput(saved));
+        assert.equal(ap.value,mode);
+      }
+      for(const [target,value] of [[$('rightMethod'),'spline-slam-range'],[$('rightMethod'),'spline-slam:motion'],
+          [form.elements.vehicles,'5'],[form.elements.snapshots,'99'],[$('wallConfiguration'),'upper-straight']]){
+        const original=target.value;
+        change(ap,'mobile');
+        change(target,value);
+        assert($('apModeField').hidden && ap.disabled);
+        assert(!('apMode' in window.settings()));
+        change(target,original);
+      }
+    }
+  }finally{window.close();}
+});
+
 test('switching comparison methods preserves the random route without route commentary',async()=>{
   const {JSDOM}=await import('jsdom');
   const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),{runScripts:'outside-only'});
@@ -1328,6 +1363,19 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       assert.match($('slamPoseLabel').textContent,/RMSE \(V1–V2\) 3.54 m/);
       assert.equal($('slamStartColumn').hidden,false);
       assert.equal($('slamPoseRows').rows[1].cells[4].textContent,'(6.00, 3.00)');
+      const originalWire=state.scenario.wire;
+      state.scenario.wire=originalWire.map((w,i)=>({...w,slamAP:{stopped:i?[1]:[]}}));
+      state.scenario.input.apMode='mobile';
+      state.replayPosition=24;
+      context.renderSelected();
+      assert.match($('slamSensorNote').textContent,/V2 \(2\)/);
+      assert.equal($('slamPoseRows').rows[1].cells[0].textContent,'V2 · AP');
+      assert.match($('slamPoseLabel').textContent,/AP V2/);
+      state.replayPosition=12;
+      context.renderSelected();
+      assert.doesNotMatch($('slamSensorNote').textContent,/V2/);
+      state.scenario.wire=originalWire;
+      delete state.scenario.input.apMode;
       const savedProtocol=state.protocol;
       state.protocol={echoSpline:{},guarded:{id:'spline-slam',parameters:{knownStartVehicles:'all'}}};
       context.renderSelected();
