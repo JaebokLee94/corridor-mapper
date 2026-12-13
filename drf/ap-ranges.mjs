@@ -1,24 +1,38 @@
 import {createRng} from './rng.mjs';
 
-export const fixedAPs=[[0,-40],[100,-40]];
+// Surveyed fixed sites [K][2] in metres. Layouts stay constant throughout a run.
+export const apLayouts={
+  fixed1:[[0,-40]],
+  fixed2:[[0,-40],[100,-40]],
+  compact2:[[0,-20],[0,0]],
+  entry2:[[-5,5],[0,-40]],
+  entry4:[[-10,5],[-5,-40],[0,-40],[0,5]],
+  entry6:[[-10,-40],[-10,0],[-10,5],[-5,-40],[-5,5],[0,-40]],
+  entry12:[[-10,-40],[-10,0],[-10,5],[-5,-40],[-5,-35],[-5,0],[-5,5],[0,-40],[0,-35],[0,-30],[0,0],[0,5]],
+  site2:[[5,-40],[90,-40]],
+  site4:[[0,5],[20,-40],[85,-40],[100,5]],
+  site6:[[0,-40],[20,-40],[40,-40],[60,-40],[80,-40],[100,-40]],
+  site12:[[0,-40],[10,-40],[20,-40],[25,-40],[35,-40],[45,-40],[55,-40],[65,-40],[75,-40],[80,-40],[90,-40],[100,-40]]
+};
 
-// Simulated sensor only. One noisy one-way range per distinct edge (m).
-// Held cars retain wall echoes. No duplicate samples or positions on the wire.
-// O(N A) time and storage for A anchors, IDs 0..N-1 or -1, -2 for fixed APs.
-export function measureAP(mode,stopped,poses,t,seed,sigmaD){
-  if(t===1)return {stopped:[],ranges:[]};
-  const mobile=mode==='mobile';
-  const anchors=mobile?stopped:mode==='fixed1'?[-1]:mode==='fixed2'?[-1,-2]:null;
-  if(!anchors)throw new RangeError('Missing AP schedule or unknown AP mode');
-  const ranges=[],held=new Set(stopped);
-  for(const j of anchors){
-    const [a,b]=mobile?poses[j]:fixedAPs[-1-j];
+export function apLabel(mode){
+  if(mode==='fixed1')return '1 fixed AP';
+  if(mode==='fixed2')return '2 fixed APs';
+  if(mode==='compact2')return 'Narrow entrance · 2 APs';
+  const count=apLayouts[mode].length;
+  return (mode.startsWith('entry')?'Entrance':'Distributed')+' · '+count+' APs';
+}
+
+// Sensor only. One noisy range per car/site at t > 1. The same noise draw
+// follows each AP slot across layouts. IDs -1 through -K identify sites.
+// No AP echoes or transmitted vehicle coordinates. O(N K) time and storage.
+export function measureAP(anchors,poses,t,seed,sigmaD){
+  const ranges=[];
+  if(t>1)for(const [k,[a,b]] of anchors.entries()){
     for(const [i,[x,y]] of poses.entries()){
-      if(i===j||held.has(i)&&i>j)continue;
-      const noise=mobile?createRng(seed,'direct-range',t,Math.min(i,j)+1,Math.max(i,j)+1)
-        :createRng(seed,'ap',i,t,-1-j);
-      ranges.push([i,j,Math.hypot(x-a,y-b)+sigmaD*noise.normal()]);
+      const noise=createRng(seed,'ap',i,t,k).normal();
+      ranges.push([i,-1-k,Math.hypot(x-a,y-b)+sigmaD*noise]);
     }
   }
-  return {stopped:mobile?stopped.slice():[],ranges};
+  return {ranges};
 }

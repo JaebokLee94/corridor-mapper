@@ -18,7 +18,6 @@ function configuredEndpoint() {
 export async function remoteScenario(raw, endpoint, progress=()=>{}, physicalOnly=false) {
   const input=normalizeInput(raw), url=new URL('/v1/measure',endpoint);
   const {requireInitialV1Heading,apMode,...physicalInput}=input;
-  if(apMode==='mobile')throw Error('Vehicle AP paths require the local simulator.');
   const needHeading=requireInitialV1Heading===true || (raw?.rightMethod==='spline-slam-range' && raw.slamInitialHeading===true);
   if(url.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(url.hostname)) throw new Error('Use a loopback SSH tunnel');
   const started=performance.now(), truth=Array(input.snapshots), wire=Array(input.snapshots);

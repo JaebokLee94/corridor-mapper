@@ -1,10 +1,10 @@
-import {measureSlamWire,receiverWire} from './slam-measurements.mjs?v=20261213-relay';
-import { experimentSettings, simulatorPageSettings } from './experiment-settings.mjs?v=20261213-relay&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
-import { preparePublicScenario } from './public-measure.mjs?v=20261213-relay';
-import { workerMethod } from './method-client.mjs?v=20261213-relay&pose=echo-gru1&wall=reflectors1';
+import {measureSlamWire,receiverWire} from './slam-measurements.mjs?v=20261213-fixed-ap';
+import { experimentSettings, simulatorPageSettings } from './experiment-settings.mjs?v=20261213-fixed-ap&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import { preparePublicScenario } from './public-measure.mjs?v=20261213-fixed-ap';
+import { workerMethod } from './method-client.mjs?v=20261213-fixed-ap&pose=echo-gru1&wall=reflectors1';
 import { createGrid } from './field.mjs?v=20261119-cnn-stride4';
 import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261209-shared-compute';
-import { activeRightMethods, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261213-relay&geom=2';
+import { activeRightMethods, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261213-fixed-ap&geom=2';
 import { percentile } from './statistics.mjs';
 
 export const benchmarkMethods = ['echoSpline', ...activeRightMethods];
@@ -165,7 +165,7 @@ export function expectedGpuStages(method, variant) {
 }
 const abortError = () => new DOMException('Benchmark cancelled', 'AbortError');
 function productionMethod(method, input, domain) {
-  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261213-relay&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1', import.meta.url), { type: 'module' });
+  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261213-fixed-ap&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1', import.meta.url), { type: 'module' });
   return workerMethod(worker, method === 'echoSpline' ? 'echoSpline' : 'guarded', input, domain);
 }
 
@@ -313,7 +313,7 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
       for (const condition of cases) {
         await waitVisible(); emit({ phase: 'preparing', message: condition.id + ' · preparing one frozen measurement sequence' });
         const normalize=condition.publicSettings?simulatorPageSettings:experimentSettings;
-        // The AP policy sets the physical trajectory for every trial in this case.
+        // Add fixed AP ranges once, then project only the requested sensors to each receiver.
         const measurementMethod=condition.input.apMode?'spline-slam':defaultSource;
         const measurementInput = normalize({ ...condition.input, rightMethod: measurementMethod });
         const measuredCondition = { ...condition, input: measurementInput, requestedVariant:condition.input.slamVariant };

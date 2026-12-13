@@ -1,27 +1,21 @@
 import {makeGeometrySlam} from './geometry-slam.mjs?v=20261213-geometry&geom=2';
 
-import {fixedAPs as fixed} from './ap-ranges.mjs?v=20261213-relay';
+import {apLayouts} from './ap-ranges.mjs?v=20261213-fixed-ap';
 
-// Zero-based (receiver, AP, measured metres); -1 and -2 label surveyed fixed APs.
-// A vehicle AP carries the last estimate, never a new survey. Ranges between
-// two held poses are constant terms in the moving vehicles' objective.
-function observations(ap,n,previous,t){
-  const {stopped,ranges}=ap??(t===1?{stopped:[],ranges:[]}:{}),ids=new Set();
-  const valid=i=>Number.isInteger(i)&&i>=0&&i<n;
-  if(!Array.isArray(stopped)||!Array.isArray(ranges)||!Array.from(stopped).every(valid)||
-     new Set(stopped).size!==stopped.length||t===1&&(stopped.length||ranges.length))
-    throw new RangeError('Invalid AP observations');
-  const held=new Set(stopped),rows=Array.from({length:n},()=>[]);
-  for(const range of ranges){
-    if(!Array.isArray(range)||range.length!==3)throw new RangeError('Invalid AP range');
-    const [i,j,d]=range;
-    const key=Math.min(i,j)*n+Math.max(i,j);
-    if(!valid(i)||i===j||!(j===-1||j===-2||held.has(j))||!Number.isFinite(d)||ids.has(key))
-      throw new RangeError('Invalid or duplicate AP range');
-    ids.add(key);
-    if(!held.has(i))rows[i].push([...(j<0?fixed[-1-j]:previous[j]),Math.max(0,d)]);
+// Read the fixed site from the selected survey. Never accept coordinates on the wire.
+function observations(ap,n,anchors,t){
+  const rows=Array.from({length:n},()=>[]),seen=new Set();
+  const ranges=ap?.ranges;
+  if(!Array.isArray(ranges)||t===1&&ranges.length)throw new RangeError('Invalid AP observations');
+  for(const r of ranges){
+    if(!Array.isArray(r)||r.length!==3)throw new RangeError('Invalid AP range');
+    const [i,j,d]=r,k=-j-1,id=k*n+i;
+    if(!Number.isInteger(i)||i<0||i>=n||!Number.isInteger(j)||k<0||k>=anchors.length||
+       !Number.isFinite(d)||seen.has(id))throw new RangeError('Invalid or duplicate AP range');
+    seen.add(id);
+    rows[i].push([...anchors[k],Math.max(0,d)]);
   }
-  return {held,rows};
+  return rows;
 }
 
 // Damped Gauss-Newton minimizes ||p-q||² / priorSd² + sum (||p-a||-d)² / sigma².
@@ -58,28 +52,28 @@ function fit([qx,qy],rows,sigma,priorSd){
   return [x,y];
 }
 
-// Input: successive No Direct packets plus AP ranges and confirmed stops.
+// Input: successive No Direct packets and ranges to fixed APs.
 // Output: world poses [V][2] in metres and physical EchoSpline polylines.
 // O(V + ranges) extra time and memory per frame. Velocity (m/frame) is an
-// exponentially filtered difference of prior estimates, reset on each stop.
+// exponentially filtered difference of prior estimates.
 export function makeApSlam(input){
   if(input.rightMethod!=='spline-slam'||input.slamVariant&&input.slamVariant!=='geometry')
     throw new RangeError('AP assistance requires No Direct geometry');
-  const solver=makeGeometrySlam(input);
+  if(!Object.hasOwn(apLayouts,input.apMode))throw new RangeError('Unknown AP layout');
+  const solver=makeGeometrySlam(input),anchors=apLayouts[input.apMode];
   let velocity;
   return {step(packet){
     const {t,slamAP}=packet,previous=solver.poses;
     if(t!==solver.t+1)throw new RangeError('Expected consecutive AP packets');
-    const {held,rows}=observations(slamAP,solver.n,previous,t);
+    const rows=observations(slamAP,solver.n,anchors,t);
     const result=solver.step(packet,t===1?undefined:proposals=>proposals.map((q,i)=>{
       const p=previous[i];
-      if(held.has(i))return p;
       if(!rows[i].length)return q;
       const gain=rows[i].length>1 ? .85 : .6;
       const centre=q.map((z,k)=>z+gain*(p[k]+velocity[i][k]-z));
       return fit(centre,rows[i],solver.sigma,solver.priorSd);
     }));
-    velocity=result.estimatedPoses.map((p,i)=>t===1||held.has(i)?[0,0]:
+    velocity=result.estimatedPoses.map((p,i)=>t===1?[0,0]:
       p.map((z,k)=>.65*(z-previous[i][k])+.35*velocity[i][k]));
     result.poseEvidence.apRanges=rows.reduce((s,r)=>s+r.length,0);
     if(result.poseEvidence.apRanges)result.poseEvidence.priorOnly=false;

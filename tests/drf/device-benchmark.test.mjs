@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {measureSlamWire} from '../../drf/slam-measurements.mjs';
 import {geometrySlamRevision} from '../../drf/right-methods.mjs';
 import {experimentSettings} from '../../drf/experiment-settings.mjs';
 import { benchmarkMethods, benchmarkCases, benchmarkPlan, compareWallOutputs, startDeviceBenchmark, expectedGpuStages, benchmarkDisplayRows, summarizeDeviceTrials, sampleBenchmarkFrames } from '../../drf/device-benchmark.mjs';
@@ -99,17 +100,17 @@ test('benchmark shares physical measurements but passes each SLAM worker only it
   }
 });
 
-test('benchmark preserves vehicle AP stops and gives only No Direct the AP observations',async()=>{
-  const cases=benchmarkCases({...base,snapshots:100,scene:'layered',route:'free',rightMethod:'spline-slam',apMode:'mobile'});
+test('benchmark gives fixed AP observations only to No Direct',async()=>{
+  const cases=benchmarkCases({...base,snapshots:100,scene:'layered',route:'free',rightMethod:'spline-slam',apMode:'fixed2'});
   const f=fixture(),p=[[0,1],[0,2],[0,3]],methods=['spline-slam-range','spline-slam','echoSpline'];
   const record=await startDeviceBenchmark({cases,methods,repeats:1,warmup:false,
     prepare:async input=>{
-      assert.equal(input.apMode,'mobile');
-      return {...scene,truth:[{p},{p}],wire:scene.wire.map((w,k)=>({...w,slamAP:{stopped:k?[1]:[],ranges:[]},...(k?{}:{slamKnownStarts:p})}))};
+      assert.equal(input.apMode,'fixed2');
+      return {...scene,truth:[{p},{p}],wire:scene.wire.map(w=>measureSlamWire(w,p,input,input.rightMethod))};
     },makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
   assert.equal(record.status,'complete');
   for(const {method,input,sensors} of f.calls){
-    assert.equal(input.apMode,method==='spline-slam'?'mobile':undefined);
+    assert.equal(input.apMode,method==='spline-slam'?'fixed2':undefined);
     assert.equal(sensors[1].includes('slamAP'),method==='spline-slam');
     assert.equal(sensors[1].includes('slamDirectRanges'),method==='spline-slam-range');
   }

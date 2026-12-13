@@ -18,8 +18,6 @@ export const usesSpacedFleet=revision=>revision===fleetMotionRevision || usesClo
 export const matchesPhysicalSettings = (input,geometry) =>
   (input.route!=='free' || geometry?.wallModel?.route==='free') &&
   (input.freeRouteRevision===geometry?.wallModel?.freeRouteRevision) &&
-  (input.apMode==='mobile' ? geometry?.wallModel?.apMode==='mobile' && geometry.wallModel.vehicles===input.vehicles
-    : geometry?.wallModel?.apMode!=='mobile') &&
   (!input.driveToWallEnd || geometry?.wallModel?.driveToWallEnd===true) &&
   (!input.driveFromEntrance || geometry?.wallModel?.driveFromEntrance===true) &&
   (!input.fleetMotionRevision || geometry?.wallModel?.fleetMotionRevision===input.fleetMotionRevision) &&

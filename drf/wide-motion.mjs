@@ -1,5 +1,5 @@
 import weights from './wide-motion-weights.mjs?v=20261213-wide-fit';
-import {readEchoLinks} from './slam-echo-only.mjs?v=20261213-relay&geom=2';
+import {readEchoLinks} from './slam-echo-only.mjs?v=20261213-fixed-ap&geom=2';
 import {EchoSpline} from './echospline.mjs?v=20261213-cache&accuracy=20261212';
 
 // Fit node clearances to current bistatic ranges using a local planar approximation.

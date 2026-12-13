@@ -1,3 +1,4 @@
+import {apLayouts,apLabel} from '../../drf/ap-ranges.mjs';
 import {nearEchoRevision} from '../../drf/near-echo-revision.mjs';
 import {closeFleetMotionRevision,freeRouteRevision} from '../../drf/paper-preset.mjs';
 import {nearDirectRevision} from '../../drf/near-direct-revision.mjs';
@@ -130,6 +131,11 @@ test('new SLAM runs require the matching solver revision and the selected sensor
     state.server.geometrySlamRevision=geometrySlamRevision;
     assert.equal(context.supportsServerRun(trained),true);
   }
+  const entrance={...latest,slamVariant:'geometry',apMode:'entry2'};
+  state.server.apRanges=true;
+  assert.equal(context.supportsServerRun(entrance),false);
+  state.server.apModes=['fixed2','entry2'];
+  assert.equal(context.supportsServerRun(entrance),true);
   const spaced={...v3,fleetMotionRevision:'spaced-curves-v1'};
   assert.equal(context.supportsServerRun(spaced),false);
   state.server.fleetMotionRevision=spaced.fleetMotionRevision;
@@ -442,13 +448,30 @@ test('wall matching is offered only for three vehicles on a free drive and keeps
   }finally{window.close();}
 });
 
+test('a retired vehicle AP link keeps the survey settings and turns APs off',()=>{
+  const raw={...PAPER_SETTINGS,scene:'layered',wallSide:'upper',route:'free',rightMethod:'spline-slam',
+    vehicles:3,seed:451,speedProfile:'variable',apMode:'mobile'};
+  const location={hostname:'localhost',hash:'#v1='+encodeURIComponent(JSON.stringify(raw))},notices=[];
+  vm.runInNewContext(section('const pageDefaults =','(globalThis.__drfOffline ?'),{
+    location,DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,fillSettings(){},
+    notice:text=>notices.push(text),history:{replaceState:(_,__,hash)=>{location.hash=hash;}}});
+  const saved=JSON.parse(decodeURIComponent(location.hash.slice(4)));
+  assert.equal(saved.seed,451);
+  assert.equal(saved.speedProfile,'variable');
+  assert(!('apMode' in saved));
+  assert.match(notices[0],/APs are off/);
+});
+
 test('AP controls follow the selected receiver, speed and supported scene, including shared links',async()=>{
   const {JSDOM}=await import('jsdom');
   const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),{url:'http://localhost/drf.html',runScripts:'outside-only'});
   try{
     const $=id=>window.document.getElementById(id),form=$('settings'),ap=form.elements.apMode;
-    Object.assign(window,{$,form,state:{frames:[]},PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,
+    Object.assign(window,{$,form,apLayouts,apLabel,state:{frames:[]},PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,
       canonicalRightMethod,supportsWallMatching,isSplineSlam,renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){}});
+    window.eval(section('for(const mode of Object.keys(apLayouts))','const state ='));
+    assert.deepEqual([...ap.options].map(o=>o.value),['off',...Object.keys(apLayouts)]);
+    assert.equal(ap.querySelector('[value="entry2"]').textContent,apLabel('entry2'));
     window.eval(section('function fillSettings(','function createLocalWorker('));
     window.eval(section("$('wallConfiguration').onchange", "form.addEventListener('change', () => warmSelectedInput"));
     const change=(el,value)=>{el.value=value;el.dispatchEvent(new window.Event('change',{bubbles:true}));};
@@ -456,7 +479,7 @@ test('AP controls follow the selected receiver, speed and supported scene, inclu
       window.fillSettings(normalizeInput({...PAPER_SETTINGS,scene:'layered',wallSide:'upper',route:'free',rightMethod:'spline-slam',vehicles,speedProfile}));
       assert(!ap.disabled && !$('apModeField').hidden);
       assert(!('apMode' in window.settings()));
-      for(const mode of ['fixed1','fixed2','mobile']){
+      for(const mode of Object.keys(apLayouts)){
         change(ap,mode);
         const saved=JSON.parse(decodeURIComponent(window.location.hash.slice(4)));
         assert.equal(saved.apMode,mode);
@@ -467,7 +490,7 @@ test('AP controls follow the selected receiver, speed and supported scene, inclu
       for(const [target,value] of [[$('rightMethod'),'spline-slam-range'],[$('rightMethod'),'spline-slam:motion'],
           [form.elements.vehicles,'5'],[form.elements.snapshots,'99'],[$('wallConfiguration'),'upper-straight']]){
         const original=target.value;
-        change(ap,'mobile');
+        change(ap,'entry2');
         change(target,value);
         assert($('apModeField').hidden && ap.disabled);
         assert(!('apMode' in window.settings()));
@@ -1295,7 +1318,7 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       methodFrames:{echoSpline:[sample(1,5),sample(2,10,early)],guarded:[sample(1,15)]}};
     const maps={};
     for(const name of ['map','baselineMap','densityMap','contrastMap'])maps[name]={set(value){this.state=value;}};
-    const context=vm.createContext({$,document,form:$('settings'),state,rightMethods,slamVariantName,recordedMethodName,isDirectPredictRecord,activeRightMethods,isSplineSlam,slamMapFrame,slamMapBounds,setMethodLabel,
+    const context=vm.createContext({$,document,form:$('settings'),state,rightMethods,slamVariantName,recordedMethodName,isDirectPredictRecord,activeRightMethods,isSplineSlam,slamMapFrame,slamMapBounds,setMethodLabel,apLayouts,
       ...maps,hoverGeneration:0,PAPER_DOMAIN,wallXRange,interpolationResult,fmt:String,performance,
       percentile,renderInterpolationPanel(){},drawComparisonHistory(){},renderDiagnostics(){}});
     vm.runInContext(section('function sceneViewKey(','let previewKey')+section('function renderSelected(','// Sweep diagnostics'),context);
@@ -1363,18 +1386,14 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       assert.match($('slamPoseLabel').textContent,/RMSE \(V1–V2\) 3.54 m/);
       assert.equal($('slamStartColumn').hidden,false);
       assert.equal($('slamPoseRows').rows[1].cells[4].textContent,'(6.00, 3.00)');
-      const originalWire=state.scenario.wire;
-      state.scenario.wire=originalWire.map((w,i)=>({...w,slamAP:{stopped:i?[1]:[]}}));
-      state.scenario.input.apMode='mobile';
-      state.replayPosition=24;
+      state.scenario.input.apMode='fixed2';
       context.renderSelected();
-      assert.match($('slamSensorNote').textContent,/V2 \(2\)/);
-      assert.equal($('slamPoseRows').rows[1].cells[0].textContent,'V2 · AP');
-      assert.match($('slamPoseLabel').textContent,/AP V2/);
-      state.replayPosition=12;
+      assert.match($('slamSensorNote').textContent,/fixed APs at \(0, −40\), \(100, −40\) m/);
+      state.scenario.input.apMode='entry2';
       context.renderSelected();
-      assert.doesNotMatch($('slamSensorNote').textContent,/V2/);
-      state.scenario.wire=originalWire;
+      for(const [x,y] of apLayouts.entry2)
+        assert($('slamSensorNote').textContent.includes(`(${x}, ${y})`.replaceAll('-','−')));
+      assert.equal($('slamPoseRows').rows[1].cells[0].textContent,'V2');
       delete state.scenario.input.apMode;
       const savedProtocol=state.protocol;
       state.protocol={echoSpline:{},guarded:{id:'spline-slam',parameters:{knownStartVehicles:'all'}}};

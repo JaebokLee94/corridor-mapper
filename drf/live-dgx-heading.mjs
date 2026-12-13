@@ -1,6 +1,6 @@
 import {UPPER_VARIED_ROUTE} from './upper-varied-route.mjs';
-import {UPPER_FORWARD_ROUTE} from './upper-forward-route.mjs?v=20261213-relay';
-import {nativeInitialV1Heading,truePoses} from './scenario.mjs?v=20261213-relay';
+import {UPPER_FORWARD_ROUTE} from './upper-forward-route.mjs?v=20261213-fixed-ap';
+import {nativeInitialV1Heading,truePoses} from './scenario.mjs?v=20261213-fixed-ap';
 
 // Called only while assembling a freshly requested native DGX run. A legacy
 // server can omit the heading measurement. Its declared route and observed V1

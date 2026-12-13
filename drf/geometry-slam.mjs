@@ -1,7 +1,7 @@
 import layers from './geometry-weights.mjs?v=20261213-geometry';
-import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261213-relay&geom=2';
+import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261213-fixed-ap&geom=2';
 import {wallMatcher} from './wall-matching.mjs?v=20261213-match';
-import {usesWallMatching,wallMatchingRevision,geometrySlamRevision,slamVariantName} from './right-methods.mjs?v=20261213-relay&geom=2';
+import {usesWallMatching,wallMatchingRevision,geometrySlamRevision,slamVariantName} from './right-methods.mjs?v=20261213-fixed-ap&geom=2';
 
 function linear(x,index){
   const [w,b]=layers[index];

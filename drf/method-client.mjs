@@ -1,7 +1,7 @@
 import {usesUpperRouteModel} from './upper-route-revision.mjs?v=20261207-spaced-fit';
-import {wallConfiguration} from './map-calibration.mjs?v=20261213-relay';
-import {slamReceiverSettings} from './experiment-settings.mjs?v=20261213-relay&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
-import {usesWallMatching,wallMatchingRevision,isGeometrySlam,geometrySlamRevision,isFreeSlam,freeSlamRevision,upperSlamRevision,layeredSlamMode} from './right-methods.mjs?v=20261213-relay&geom=2';
+import {wallConfiguration} from './map-calibration.mjs?v=20261213-fixed-ap';
+import {slamReceiverSettings} from './experiment-settings.mjs?v=20261213-fixed-ap&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {usesWallMatching,wallMatchingRevision,isGeometrySlam,geometrySlamRevision,isFreeSlam,freeSlamRevision,upperSlamRevision,layeredSlamMode} from './right-methods.mjs?v=20261213-fixed-ap&geom=2';
 // Each worker owns an ordered stream with one outstanding prefix.
 function stepClient(worker,init,readStep) {
   let pending,failure,closed=false;

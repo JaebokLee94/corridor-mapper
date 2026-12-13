@@ -1,4 +1,4 @@
-import {wallEndProgress} from './paper-preset.mjs?v=20261213-relay';
+import {wallEndProgress} from './paper-preset.mjs?v=20261213-fixed-ap';
 import {createRng} from './rng.mjs';
 import {twoLayerWallBounds} from './wall.mjs';
 

@@ -6,6 +6,7 @@ import {workerMethod} from '../../drf/method-client.mjs';
 import {geometrySlamRevision,freeSlamRevision,isFreeSlam,isGeometrySlam,recordedMethodName,slamVariantName} from '../../drf/right-methods.mjs';
 import {createSceneGeometry,generateSnapshot} from '../../drf/scenario.mjs';
 import {receiverWire} from '../../drf/slam-measurements.mjs';
+import {apLayouts} from '../../drf/ap-ranges.mjs';
 import {truthCacheKey,createTruthCache} from '../../drf/truth-cache.mjs';
 import {createScenarioPreparer} from '../../drf/prepare-scenario.mjs';
 
@@ -164,19 +165,16 @@ test('wall matching has a dedicated range-only worker and no trajectory inputs',
 
 const wide={scene:'layered',route:'free',wallSide:'upper',vehicles:3,snapshots:100,
   seed:1664,sigmaD:.4,sigmaP:0,roughness:0,lambda0:0,resolution:.6,specular:true};
-test('vehicle APs isolate fleet-dependent paths and the estimator receives no route or seed',async()=>{
+test('fixed AP layouts share physical paths and send no route or seed to the estimator',async()=>{
   const raw={...wide,rightMethod:'spline-slam'},base=simulatorPageSettings(raw);
   assert.deepEqual(simulatorPageSettings({...raw,apMode:'off'}),base);
-  const mobile=simulatorPageSettings({...raw,apMode:'mobile'});
-  assert.notEqual(truthCacheKey(mobile),truthCacheKey(base));
-  assert.notEqual(truthCacheKey(mobile),truthCacheKey({...mobile,vehicles:10}));
   for(const override of [{rightMethod:'spline-slam-range'},{slamVariant:'motion'},{slamVariant:'matching'},
-    {route:'straight'},{vehicles:4},{snapshots:99},{apMode:'unknown'}])
-    assert.throws(()=>simulatorPageSettings({...raw,apMode:'mobile',...override}),/AP/);
-  for(const apMode of ['fixed1','fixed2','mobile']){
+    {route:'straight'},{vehicles:4},{snapshots:99},{apMode:'mobile'},{apMode:'constructor'},{apMode:['fixed2']}])
+    assert.throws(()=>simulatorPageSettings({...raw,apMode:'fixed2',...override}),/AP/);
+  for(const apMode of Object.keys(apLayouts)){
     const cfg=simulatorPageSettings({...raw,apMode});
     assert.equal(experimentSettings(cfg).apMode,apMode);
-    if(apMode!=='mobile')assert.equal(truthCacheKey(cfg),truthCacheKey(base));
+    assert.equal(truthCacheKey(cfg),truthCacheKey(base));
     const init=await initPacket(cfg);
     assert.deepEqual(init,{...await initPacket(base),apMode});
     assert.deepEqual(init,await initPacket(simulatorPageSettings({...raw,apMode,speedProfile:'variable',seed:25})));
@@ -187,22 +185,21 @@ test('vehicle APs isolate fleet-dependent paths and the estimator receives no ro
   }
 });
 
-test('mobile stop commands survive a cache hit without contaminating ordinary measurements',async()=>{
+test('fixed APs remeasure the same cached scene without changing the survey or echoes',async()=>{
   const cache=createTruthCache({persistent:null,packaged:null}),prepare=createScenarioPreparer({cache});
-  const raw={...wide,seed:2,rightMethod:'spline-slam'},cfg=simulatorPageSettings({...raw,apMode:'mobile'});
-  const first=await prepare(cfg),ordinary=await prepare(simulatorPageSettings(raw));
-  const second=await prepare(cfg);
-  assert.equal(cache.stats().generated,2);
-  assert.equal(cache.stats().memory,1);
-  assert.deepEqual(first.walls,ordinary.walls);
-  assert.deepEqual(first.truth[0].p,ordinary.truth[0].p);
-  assert.notDeepEqual(first.truth.at(-1).p,ordinary.truth.at(-1).p);
-  assert.deepEqual(second.wire,first.wire);
-  assert(ordinary.wire.every(w=>!('slamAP' in w)));
-  for(const {t,slamAP} of second.wire){
-    assert.deepEqual(slamAP.stopped,second.truth[t-1].apStopped);
-    for(const i of slamAP.stopped)assert.deepEqual(second.truth[t-1].p[i],second.truth[t-2].p[i]);
+  const raw={...wide,seed:2,rightMethod:'spline-slam'};
+  const ordinary=await prepare(simulatorPageSettings(raw));
+  for(const [apMode,anchors] of Object.entries(apLayouts)){
+    const scene=await prepare(simulatorPageSettings({...raw,apMode}));
+    assert.deepEqual(scene.truth,ordinary.truth);
+    for(const [k,{slamAP,...wire}] of scene.wire.entries()){
+      assert.deepEqual(wire,ordinary.wire[k]);
+      assert.deepEqual(Object.keys(slamAP),['ranges']);
+      assert.equal(slamAP.ranges.length,k?anchors.length*raw.vehicles:0);
+    }
   }
+  assert.equal(cache.stats().generated,1);
+  assert.equal(cache.stats().memory,Object.keys(apLayouts).length);
 });
 
 test('joint speed training does not expose the speed label to the worker or change the survey',async()=>{

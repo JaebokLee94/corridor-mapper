@@ -1,33 +1,37 @@
+import {apLayouts,apLabel} from './ap-ranges.mjs?v=20261213-fixed-ap';
 import {upperRouteRevision,upperEstimatorRevision} from './upper-route-revision.mjs?v=20261208-echo-lateral';
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
 import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261204-echo-only-joint';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261213-relay&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=reflectors1';
+import { simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261213-fixed-ap&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=reflectors1';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261119-cnn-stride4';
-import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261213-relay';
+import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261213-fixed-ap';
 import { wallXRange } from './wall-extent.mjs';
 import { renderMath } from './latex.mjs';
 import { setMathText } from './dom-math.mjs';
 import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261207-upper-forward';
 import { sweepCsv } from './sweep-export.mjs';
-import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261213-relay';
+import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261213-fixed-ap';
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261119-cnn-stride4';
-import { rightMethods, supportsWallMatching, slamVariantName, geometrySlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261213-relay&geom=2';
-import { echoProtocol } from './echo-comparison.mjs?v=20261213-relay&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
+import { rightMethods, supportsWallMatching, slamVariantName, geometrySlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261213-fixed-ap&geom=2';
+import { echoProtocol } from './echo-comparison.mjs?v=20261213-fixed-ap&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261213-relay&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261213-fixed-ap&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
 import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261212-map-axis-inset';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261213-relay&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
-import { createRunPreloader } from './run-preloader.mjs?v=20261213-relay';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261213-fixed-ap&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
+import { createRunPreloader } from './run-preloader.mjs?v=20261213-fixed-ap';
 
 renderMath();
 const $ = id => document.getElementById(id), form = $('settings');
+for(const mode of Object.keys(apLayouts)){
+  if(mode!=='fixed1' && mode!=='fixed2')form.elements.apMode.add(new Option(apLabel(mode),mode));
+}
 const state = { mode: 'idle', protocol: null, scenario: null, grid: null, frames: [], evaluations: [], selected: 0, next: 0, generatedSnapshots: 0, measurementTotal: 0,
   busy: false, replay: false, frameTimes: [], lastFrameAt: 0, replayPosition: 0, replayAt: 0,
   generation: 0, workers: [], sweep: null, sweepRuns: [], valid: false, followLive: true, method: 'compare' };
@@ -191,7 +195,7 @@ function settings() {
   return sceneFormInput();
 }
 function createLocalWorker(name) {
-  const revision = '20261213-relay';
+  const revision = '20261213-fixed-ap';
   return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
@@ -282,7 +286,7 @@ function supportsServerRun(input) {
   return state.server?.independentMethods && serverSupportsMethod(input);
 }
 function serverSupportsMethod(input) {
-  if(input?.apMode && !state.server?.apRanges)return false;
+  if(input?.apMode && !state.server?.apModes?.includes(input.apMode))return false;
   const free=input?.rightMethod && isFreeSlam(input);
   if(input?.slamVariant==='matching' && !state.server?.wallMatchingRevision)return false;
   if(input?.slamVariant && state.server?.geometrySlamRevision!==geometrySlamRevision)return false;
@@ -699,7 +703,7 @@ function updateHeatmapViewport() {
 }
 densityMap.onViewBoundsChange=contrastMap.onViewBoundsChange=updateHeatmapViewport;
 function sceneViewKey(input) {
-  return JSON.stringify([input.scene, input.wallSide, input.wallLengthM, input.driveToWallEnd, input.driveFromEntrance, input.fleetMotionRevision, input.routeRevision, input.freeRouteRevision, input.route, input.speedProfile, input.apMode, input.trajectory, input.vehicles, input.seed, input.sigmaM, input.deltaM, input.sigmaDGeometry, input.deltaD]);
+  return JSON.stringify([input.scene, input.wallSide, input.wallLengthM, input.driveToWallEnd, input.driveFromEntrance, input.fleetMotionRevision, input.routeRevision, input.freeRouteRevision, input.route, input.speedProfile, input.trajectory, input.vehicles, input.seed, input.sigmaM, input.deltaM, input.sigmaDGeometry, input.deltaD]);
 }
 let previewKey='',preview=[],previewBounds,previewFleetBounds,previewDomain;
 function previewWalls() {
@@ -812,11 +816,9 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   $('slamSensorNote').hidden=!showSlam;
   if(showSlam){
     const apMode=scenario?.input?.apMode ?? savedRight?.parameters?.apMode ?? (form.elements.apMode?.disabled?null:form.elements.apMode?.value);
-    const stopped=scenario?.wire?.[poseOverlay?.t-1]?.slamAP?.stopped??[];
-    $('slamSensorNote').textContent=apMode==='mobile'
-      ? 'Stopped vehicles provide ranges and keep receiving echoes. Their positions are held at the last estimate.'
-      : apMode==='fixed1' || apMode==='fixed2'
-      ? 'Echoes and ranges to '+(apMode==='fixed1'?'one fixed AP at (0, −40) m.':'fixed APs at (0, −40) m and (100, −40) m.')
+    const anchors=savedRight?.parameters?.fixedAPs ?? (apMode && apMode!=='off' && apLayouts[apMode]);
+    $('slamSensorNote').textContent=anchors?.length
+      ? 'Echoes and ranges to fixed '+(anchors.length===1?'AP':'APs')+' at '+anchors.map(([x,y])=>`(${x}, ${y})`.replaceAll('-','−')).join(', ')+' m.'
       : bank
       ? localName+' uses only V1’s initial position and heading, direct distances and reflected ranges. The map uses estimated positions. Run computes a final wall. Step computes a wall through the selected snapshot.'
       : inferredEllipseFoci
@@ -832,25 +834,15 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
     const score=Number.isFinite(error)?`RMSE (${peers}) ${error.toFixed(2)} m`:'Awaiting position estimates';
     const trajectory=inferredEllipseFoci && Number.isFinite(poseOverlay?.trajectoryRmseM)
       ? ' · Trajectory RMSE '+poseOverlay.trajectoryRmseM.toFixed(2)+' m' : '';
-    const activeAP=stopped.length?' · AP '+stopped.map(i=>'V'+(i+1)).join(', '):'';
-    $('slamPoseLabel').textContent=poseOverlay?`· Snapshot ${poseOverlay.t} · ${score}`+trajectory+activeAP:'';
+    $('slamPoseLabel').textContent=poseOverlay?`· Snapshot ${poseOverlay.t} · ${score}`+trajectory:'';
     if($('slamVehicleDetails').open){
-      if(apMode==='mobile' && poseOverlay){
-        const spans=[];
-        for(const {t,slamAP} of scenario.wire.slice(0,poseOverlay.t)){
-          const ids=slamAP.stopped.map(i=>'V'+(i+1)).join(', '),last=spans.at(-1);
-          if(ids && last?.ids===ids && last.end===t-1)last.end=t;
-          else if(ids)spans.push({ids,start:t,end:t});
-        }
-        if(spans.length)$('slamSensorNote').textContent+=' · AP snapshots '+spans.map(s=>s.ids+' ('+s.start+(s.start===s.end?'':'–'+s.end)+')').join(' · ');
-      }
       const format=p=>p?`(${p[0].toFixed(2)}, ${p[1].toFixed(2)})`:'—';
       const heading=savedRight?.parameters?.knownInitialHeading ? scenario?.wire?.[0]?.slamAnchorHeadingRad : undefined;
       $('slamTableCaption').textContent='World coordinates in metres'+(!allStarts && poseOverlay?.anchor?' · V1 start '+format(poseOverlay.anchor):'')+
         (Number.isFinite(heading)?' · Initial heading '+(heading*180/Math.PI).toFixed(1)+'° from +x':'');
       const rows=(poseOverlay?.reference??[]).map((p,i)=>{
         const estimate=poseOverlay.estimated[i],row=document.createElement('tr');
-        for(const [k,text] of ['V'+(i+1)+(stopped.includes(i)?' · AP':''),format(estimate),format(p),estimate?Math.hypot(estimate[0]-p[0],estimate[1]-p[1]).toFixed(2):'—',...(allStarts?[format(allStarts[i])]:[])].entries()){
+        for(const [k,text] of ['V'+(i+1),format(estimate),format(p),estimate?Math.hypot(estimate[0]-p[0],estimate[1]-p[1]).toFixed(2):'—',...(allStarts?[format(allStarts[i])]:[])].entries()){
           const cell=document.createElement(k===0?'th':'td');if(k===0)cell.scope='row';
           cell.textContent=text;row.append(cell);
         }
@@ -1399,6 +1391,10 @@ const pageDefaults = {...DEFAULT_INPUT, ...PAPER_SETTINGS, scene:'layered',wallS
 let initialInput = normalizeInput(pageDefaults);
 try {
   const hasSharedInput=location.hash.startsWith('#v1='),raw=hasSharedInput ? JSON.parse(decodeURIComponent(location.hash.slice(4))) : pageDefaults;
+  if(raw.apMode==='mobile'){
+    delete raw.apMode;
+    notice('This link uses a retired AP mode. APs are off. Select a fixed layout to enable them.');
+  }
   initialInput=normalizeInput({...raw,splineInitializer:raw.splineInitializer??'common-tangent',scene:raw.scene === PAPER_SETTINGS.scene ? raw.scene : 'layered'});
   if(raw.rightMethod==='spline-cnn')notice('이전 EchoSpline-CNN 설정을 현재 EchoSpline-CNN으로 전환했습니다.');
   if(raw.rightMethod==='gbdt')notice('EchoSpline-GBDT 벽 높이 모델이 종료되어 비교 기법을 WM-P로 설정했습니다.');
