@@ -10,6 +10,7 @@ import {randomPoseReadoutRevision, randomWallReadoutRevision, randomFormationRev
 
 const scene = {scene:'layered', wallSide:'upper', route:'random', snapshots:100, sigmaP:0, sigmaD:.4,
   roughness:0, lambda0:0, resolution:.6, specular:true};
+const selected = {"echo3": "plus"};
 const cases = [
   // Method, fleet size, original field readout, current readout
   ['spline-slam',3,'field-adaptive','field-drift'],
@@ -19,15 +20,18 @@ const cases = [
 ];
 
 test('new random-wall runs and worker replays select the versioned wall model independently of pose', async () => {
-  for(const [rightMethod,vehicles,previous,expectedArm] of cases) {
+  for(const [rightMethod,vehicles,previous,legacyArm] of cases) {
+    const model=selected[(rightMethod==='spline-slam'?'echo':'direct')+vehicles];
+    const expectedArm=model?'field-signals':legacyArm;
     const input=simulatorSettings({...scene,rightMethod,vehicles});
     const {randomWallReadoutRevision:version,...archived}=input;
     const formation=vehicles===10 && rightMethod==='spline-slam-range';
     const directional=vehicles===3 ? rightMethod==='spline-slam-range' : rightMethod==='spline-slam';
     const drift=!directional;
-    const omit=expectedArm==='field-omit';
-    assert.equal(version,omit?'upper-random-omit-20261213':drift?'upper-random-drift-20261212':directional?'upper-random-directional-20261212':formation?'upper-random-formation-20261212':'upper-random-field-20261212');
+    const omit=legacyArm==='field-omit';
+    assert.equal(version,model?'upper-random-signals-20261213':omit?'upper-random-omit-20261213':drift?'upper-random-drift-20261212':directional?'upper-random-directional-20261212':formation?'upper-random-formation-20261212':'upper-random-field-20261212');
     for(const [record,arm] of [[input,expectedArm],[archived,null],
+      [{...input,randomWallReadoutRevision:'upper-random-signals-20261213'},model?'field-signals':null],
       [{...input,randomWallReadoutRevision:'upper-random-omit-20261213'},omit?'field-omit':null],
       [{...input,randomWallReadoutRevision:'upper-random-drift-20261212'},drift?'field-drift':null],
       [{...input,randomWallReadoutRevision:'upper-random-directional-20261212'},directional?'field-directional':null],
@@ -42,9 +46,11 @@ test('new random-wall runs and worker replays select the versioned wall model in
       const solver=new EchoComparison({...worker.init,sigmaD:worker.init.sigmaR},[0,100,-20,50],'guarded');
       assert.equal(solver.upperTrained.randomWallReadout,arm);
       assert.equal(solver.protocol.guarded.parameters.randomWallReadout??null,arm);
-      assert.equal(solver.protocol.guarded.parameters.poseUpdate.includes('fleet centre'),['field-formation','field-directional','field-drift','field-omit'].includes(arm));
+      assert.equal(solver.protocol.guarded.parameters.poseUpdate.includes('fleet centre'),['field-formation','field-directional','field-drift','field-omit','field-signals'].includes(arm));
       assert.equal(solver.protocol.guarded.training.includes('5, 10, 25 and 50 steps'),
-        arm==='field-drift'||(arm==='field-omit'&&drift));
+        arm==='field-drift'||(['field-omit','field-signals'].includes(arm)&&drift));
+      assert.equal(solver.protocol.guarded.parameters.wallFeatures,arm==='field-signals'?model:undefined);
+      if(arm==='field-signals')assert.equal(solver.protocol.guarded.parameters.poseUpdate.includes('separate past wall'),omit);
       assert.equal(replay.randomPoseReadoutRevision,rightMethod==='spline-slam'&&vehicles===10?randomPoseReadoutRevision:undefined);
       client.close();solver.close();
     }

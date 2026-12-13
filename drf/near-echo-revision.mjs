@@ -12,6 +12,11 @@ const crossRevision = 'upper-random-wall-20261212';
 export const randomWallReadoutRevision = 'upper-random-field-20261212';
 export const randomFormationRevision = 'upper-random-formation-20261212';
 export const randomDirectionalRevision = 'upper-random-directional-20261212';
+export const randomSignalsRevision = 'upper-random-signals-20261213';
+export function signalWallArm(rightMethod,vehicles) {
+  if (rightMethod === 'spline-slam' && vehicles === 3) return 'plus';
+  return null;
+}
 export const randomOmitRevision = 'upper-random-omit-20261213';
 export function supportsOmitMotion(rightMethod,vehicles) {
   return (rightMethod === 'spline-slam-range' && vehicles === 3) ||
@@ -30,6 +35,10 @@ export function supportsDirectionalMotion(rightMethod, vehicles) {
 }
 export function randomWallReadoutFor(input,revision=input.randomWallReadoutRevision) {
   const direct = input.rightMethod === 'spline-slam-range';
+  if (revision === randomSignalsRevision) {
+    if (!direct && input.vehicles === 10 && input.randomPoseReadoutRevision !== randomPoseReadoutRevision) return null;
+    return signalWallArm(input.rightMethod,input.vehicles) ? 'field-signals' : null;
+  }
   if (revision === randomOmitRevision) {
     if (!direct && input.vehicles === 10 && input.randomPoseReadoutRevision !== randomPoseReadoutRevision) return null;
     return supportsOmitMotion(input.rightMethod,input.vehicles) ? 'field-omit' : null;

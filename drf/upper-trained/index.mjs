@@ -1,6 +1,14 @@
 import {hasDenseInitialEcho} from './general/dense-initial-echo.mjs';
 import {slamWallReadout} from '../slam-wall-continuity.mjs';
 import {receiverWire} from '../slam-measurements.mjs';
+import {signalWallArm} from '../near-echo-revision.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-signals1';
+
+// Load only the wall ensemble selected for this receiver.
+async function signalWeights(direct,vehicles) {
+  const arm = signalWallArm(direct ? 'spline-slam-range' : 'spline-slam',vehicles);
+  if (arm === 'plus') return (await import('./general/formation/signals-plus-weights.mjs')).default;
+  throw new RangeError('Unsupported random wall model');
+}
 
 const point = p => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]);
 const reading = value => value && Number.isFinite(value.dHat) &&
@@ -98,7 +106,7 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
   // Project only reflected lengths into a second receiver. Its estimated
   // initial formation comes from the anchor-only Direct run at t=1.
   let crossWall;
-  if (['cross-dominant','field-full','field-formation','field-drift','field-omit'].includes(randomWallReadout) && direct && jointRangeFit &&
+  if (['cross-dominant','field-full','field-formation','field-drift','field-omit','field-signals'].includes(randomWallReadout) && direct && jointRangeFit &&
       wallMode === 'random' && vehicles === 10 && finalT === 100 && sigmaD === .4) {
     const {createCrossWall} = await import('./general/cross-wall.mjs');
     crossWall = createCrossWall(await createUpperTrained({
@@ -107,7 +115,8 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
     }));
   }
   // Keep the operating point of the archived motion model under the new readout.
-  const omit = randomWallReadout === 'field-omit';
+  const signals = randomWallReadout === 'field-signals';
+  const omit = signals || randomWallReadout === 'field-omit';
   const motionReadout = omit
     ? ((direct ? vehicles === 10 : vehicles === 3) ? 'field-drift' : 'field-directional')
     : randomWallReadout;
@@ -117,11 +126,12 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
     ((direct && vehicles === 3 && jointRangeFit) || (!direct && vehicles === 10 && reportPositions));
   let formation,fieldArm=randomWallReadout;
   if (drift || directional || (randomWallReadout === 'field-formation' && crossWall)) {
-    const {createFormationUpdate} = await import('./general/formation/receiver.mjs?v=omit1');
+    const {createFormationUpdate} = await import('./general/formation/receiver.mjs?v=signals1');
     const model = drift ? (await import('./general/formation/drift-weights.mjs')).default
       : directional ? (await import('./general/formation/motion-weights.mjs')).default : undefined;
     formation = createFormationUpdate(vehicles,model,direct,drift,
-      omit ? (await import('./general/formation/omit-weights.mjs')).default : null);
+      signals ? await signalWeights(direct,vehicles)
+        : omit ? (await import('./general/formation/omit-weights.mjs')).default : null);
     fieldArm = direct ? (vehicles === 10 ? 'field-full' : 'field-bounded') : 'field-adaptive';
   }
   const refineWall = fieldArm?.startsWith('field-') && wallMode === 'random' &&
