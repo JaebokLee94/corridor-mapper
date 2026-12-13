@@ -260,11 +260,16 @@ test('a failed disk write permanently stops queued result publication, including
     'No already queued packet may be written after the first storage failure');
 });
 
-test('completed storage retention is bounded and removed on shutdown', async () => {
-  const service = await createSimulationServer({ completedTtlMs: 500 }), base = await service.listen(0);
+test('completed storage retention is bounded and removed on shutdown', async t => {
+  const completedTtlMs = 60_000;
+  const service = await createSimulationServer({ completedTtlMs }), base = await service.listen(0);
   try {
     const job = await (await post(base, '/api/jobs', { input: { ...input, snapshots: 1 } })).json();
-    await waitFor(base, job, value => value.status === 'done'); await delay(1100);
+    const done = await waitFor(base, job, value => value.status === 'done');
+    // GET runs cleanup. Move only the retention clock after real worker completion.
+    t.mock.timers.enable({ apis: ['Date'], now: done.completedAt + completedTtlMs - 1 });
+    assert.deepEqual((await (await fetch(base + '/api/jobs')).json()).jobs.map(value => value.id), [job.id]);
+    t.mock.timers.tick(2);
     assert.deepEqual((await (await fetch(base + '/api/jobs')).json()).jobs, []);
   } finally { await service.close(); }
   await assert.rejects(access(service.storage));
