@@ -1,5 +1,5 @@
 import weights from './wide-motion-weights.mjs?v=20261213-wide-fit';
-import {readEchoLinks} from './slam-echo-only.mjs?v=20261214-ap-visibility&geom=2';
+import {readEchoLinks} from './slam-echo-only.mjs?v=20261214-passage&geom=2';
 import {EchoSpline} from './echospline.mjs?v=20261213-cache&accuracy=20261212';
 
 // Fit node clearances to current bistatic ranges using a local planar approximation.
@@ -220,3 +220,5 @@ export function makeWideMotion({vehicles:n,rightMethod,snapshots}){
       curves,mapUpdated,anchorWorld:starts[0].slice(),...(direct?{ambiguous:true}:{knownStartsWorld:starts.map(p=>p.slice())})};
   }};
 }
+
+export {cell,dense,edgesFor,refine};

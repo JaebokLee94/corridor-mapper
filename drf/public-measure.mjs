@@ -1,7 +1,7 @@
-import {matchesPhysicalSettings} from './paper-preset.mjs?v=20261214-ap-visibility';
-import {normalizeInput,measurementInput,measureTruthSnapshot} from './scenario.mjs?v=20261214-ap-visibility';
-import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261214-ap-visibility';
-import {liveDgxInitialHeading} from './live-dgx-heading.mjs?v=20261214-ap-visibility';
+import {matchesPhysicalSettings} from './paper-preset.mjs?v=20261214-passage';
+import {normalizeInput,measurementInput,measureTruthSnapshot} from './scenario.mjs?v=20261214-passage';
+import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261214-passage';
+import {liveDgxInitialHeading} from './live-dgx-heading.mjs?v=20261214-passage';
 
 const publicOrigin='https://jaeboklee94.github.io', endpoint='https://echomap-measure.umkuku-auth.workers.dev/v1/physical';
 // Keep cached physical paths and online inference separate. Public clients apply the same seeded noise locally.

@@ -278,7 +278,7 @@ test('switching just the upper-wall route keeps its geometry and x budget while 
 });
 
 test('upper map bounds contain the selected fleet and whole wall independently of raw cache capacity',()=>{
-  for(const route of [undefined,'random','straight']){
+  for(const route of [undefined,'free','random','straight']){
     const input=simulatorSettings({scene:'layered',wallSide:'upper',route,seed:11,vehicles:10,snapshots:100});
     const g=createSceneGeometry(input);
     const wallY=g.walls[1].map(p=>p[1]);
@@ -290,14 +290,14 @@ test('upper map bounds contain the selected fleet and whole wall independently o
       const fleetY=poses.flatMap(frame=>frame.slice(0,vehicles).map(p=>p[1]));
       assert.ok([...wallY,...fleetY].every(y=>y>=y0-1e-9 && y<=y1+1e-9));
       close(y0,Math.min(g.wallGeneration.bounds.ymin,...fleetY));
-      close(y1,g.wallGeneration.bounds.ymax);
+      close(y1,Math.max(g.wallGeneration.bounds.ymax,...fleetY));
     }
   }
 });
 
 test('all selectable wall configurations span 0–100 m with their original route and wall sides',()=>{
   const choices=[
-    ['layered','upper',undefined,[1]], ['layered','upper','straight',[1]],
+    ['layered','upper',undefined,[1]], ['layered','upper','free',[1]], ['layered','upper','straight',[1]],
     ['layered','upper','random',[1]], ['layered','both',undefined,[0,1]], ['layered','lower',undefined,[0]],
   ];
   for(const [scene,wallSide,route,sides] of choices){
@@ -313,13 +313,32 @@ test('all selectable wall configurations span 0–100 m with their original rout
     if(scene==='layered')assert.notEqual(truthCacheKey(input),truthCacheKey(normalizeInput(raw)));
     assert.equal(input.route,route);
     const p1=truePoses(1,3,g.wallModel),p2=truePoses(2,3,g.wallModel);
-    // The five staggered columns can add four 0.95 m entrance offsets in the narrow passage.
-    const entranceLimit=wallSide==='both' && input.fleetMotionRevision==='spaced-curves-v1' ? 7+4*.95 : 7;
-    assert.ok(p1.every(([x])=>x>=0 && x<entranceLimit));
+    assert.ok(p1.every(([x])=>x<0));
     assert.ok(p2.every(([x],i)=>x>p1[i][0]));
     if(route==='straight')close(p1[0][1],p2[0][1]);
     const estimator=new EchoComparison({...input,rightMethod:'wmp'},g.domain,'guarded');
     try { assert.deepEqual(estimator.wmp.drf.grid.domain,g.domain); } finally { estimator.close(); }
+  }
+});
+
+test('new fleets cross both finite wall ends by snapshot 100 while pre-extension recordings stay in bounds',()=>{
+  for(const [wallSide,route] of [['upper','free'],['upper','straight'],['upper','random'],['lower'],['both']]){
+    for(const speedProfile of wallSide==='upper'?['native','variable']:['native']){
+      const cfg=simulatorSettings({scene:'layered',wallSide,route,speedProfile,vehicles:20,snapshots:100,
+        seed:17,rightMethod:'spline-slam-range',slamVariant:'geometry'});
+      const replay=experimentSettings({...cfg,drivePastEnds:undefined});
+      const live=createSceneGeometry(cfg),old=createSceneGeometry(replay);
+      assert.deepEqual(live.spans,old.spans);
+      assert.equal(experimentSettings(cfg).drivePastEnds,true);
+      assert.equal(replay.drivePastEnds,undefined);
+      for(const [t,centre] of [[1,-10],[100,110]]){
+        const poses=truePoses(t,20,live.wallModel,cfg.trajectory);
+        assert.ok(poses.every(([x,y])=>Math.abs(x-centre)<=5+1e-10 && Number.isFinite(y)),
+          [wallSide,route,speedProfile,t].join('/'));
+        const previous=truePoses(t,20,old.wallModel,replay.trajectory);
+        assert.ok(previous.every(([x])=>x>=0 && x<=100));
+      }
+    }
   }
 });
 

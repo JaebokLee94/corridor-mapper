@@ -14,8 +14,8 @@ const smooth=u=>u*u*(3-2*u);
 // Piecewise cubic y(x) has a horizontal tangent at each extremum. Sample
 // by arc length so steep bends don't multiply the requested ground speed.
 // Input: truth-only RNG and sampled upper wall. Output: 120 [x,y] in m.
-function windingTrack(r,L,variable,roof){
-  const start=draw(r,.8,9),end=L-draw(r,.8,7);
+function windingTrack(r,L,variable,roof,extended){
+  const start=extended?draw(r,-14,-6):draw(r,.8,9),end=extended?L+draw(r,6,14):L-draw(r,.8,7);
   const spans=3+Math.floor(4*r.uniform()),first=r.uniform()<.5?-1:1;
   const centre=draw(r,-9,2),amp=draw(r,6,36);
   const widths=Array.from({length:spans},()=>draw(r,.55,1.65));
@@ -27,7 +27,7 @@ function windingTrack(r,L,variable,roof){
     const up=(j%2?first:-first)>0;
     // Wall height limits positive turns only. The generator never moves
     // the wall or uses the route as an observation in the estimator.
-    const cap=Math.min(31,...roof.slice(Math.max(0,Math.floor(4*X)-16),Math.ceil(4*X)+17))-1;
+    const cap=Math.min(31,...roof.slice(Math.max(0,Math.floor(4*X)-16),Math.max(0,Math.ceil(4*X)+17)))-1;
     const amplitude=Math.min(amp,up?cap-centre:centre+30);
     const Y=centre+(up?1:-1)*amplitude*draw(r,.48,1);
     const steps=Math.ceil((X-x)*2);
@@ -38,7 +38,8 @@ function windingTrack(r,L,variable,roof){
     }
     x=X;y=Y;
   }
-  const duration=Math.floor(draw(r,99,120)),knots=Math.floor(draw(r,5,12));
+  // Normalize each integrated speed over 99 intervals regardless of prefix length.
+  const duration=extended?99:Math.floor(draw(r,99,120)),knots=Math.floor(draw(r,5,12));
   const speeds=Array.from({length:knots+1},()=>variable ? .13+2.65*r.uniform()**2 : draw(r,.5,1.65));
   const pause=r.uniform()<.38?Math.floor(draw(r,13,78)):-20,hold=draw(r,1,6);
   const distance=[0];
@@ -60,6 +61,7 @@ function windingTrack(r,L,variable,roof){
 
 function plan(model){
   const {seed,L}=model, variable=model.speedProfile==='variable';
+  const extended=model.drivePastEnds,lo=extended?-14:.6,endX=extended?L+14:L-.6;
   // The spline derivative is a convex combination of coefficient differences
   // divided by spacing. Each bin's bound covers its entire 0.25 m interval.
   const slope=slopeBound(model.mu)+slopeBound(model.d[1]);
@@ -69,7 +71,7 @@ function plan(model){
   // so the caller rechecks the affected segments, including their neighbours.
   function safe([x,y],dx,dy,t,trackToAdjust){
     const X=x+dx,Y=y+dy;
-    if(X<.6||X>L-.6||(trackToAdjust?Y< -30||Y>30:Y< -19.4))return false;
+    if(X<lo||X>endX||(trackToAdjust?Y< -30||Y>30:Y< -19.4))return false;
     // Include a 0.6 m body radius in x; preserve >=1 m vertical clearance.
     const hi=Math.min(roof.length-1,Math.floor(4*(Math.max(x,X)+.6)));
     for(let k=Math.max(0,Math.floor(4*(Math.min(x,X)-.6)));k<=hi;k++)
@@ -87,7 +89,7 @@ function plan(model){
       const gap=Math.hypot(px,py),gain=(1.4-gap)/(gap||1);
       for(let k=Math.max(0,t-7);k<=Math.min(119,t+6);k++){
         const w=gain*smooth(Math.max(0,1-Math.abs(k-t+1-u)/6));
-        trackToAdjust[k][0]=Math.max(trackToAdjust[k-1]?.[0]??.6,trackToAdjust[k][0]+px*w);
+        trackToAdjust[k][0]=Math.max(trackToAdjust[k-1]?.[0]??lo,trackToAdjust[k][0]+px*w);
         trackToAdjust[k][1]+=py*w;
       }
       return null;
@@ -95,7 +97,7 @@ function plan(model){
     return true;
   }
   function winding(id,retry){
-    const track=windingTrack(createRng(seed,'wide turns',id,retry),L,variable,roof);
+    const track=windingTrack(createRng(seed,'wide turns',id,retry),L,variable,roof,extended);
     const [x,y]=track[0];
     if(id<3 && fleet.some(([[a,b]])=>Math.hypot(x-a,y-b)<4))return;
     let corrections=0;
@@ -107,7 +109,7 @@ function plan(model){
       else if(ok===false || ++corrections>40)return;
       else t=Math.max(1,t-7);
     }
-    if(track[0][0]<.6 || track[0][0]>10 || Math.abs(track[0][1])>30 || track[119][0]<90)return;
+    if(track[0][0]<lo || track[0][0]>(extended?-6:10) || Math.abs(track[0][1])>30 || track[extended?99:119][0]<(extended?L+6:90))return;
     return track;
   }
   // Preserve the random walk for previously recorded scenes.

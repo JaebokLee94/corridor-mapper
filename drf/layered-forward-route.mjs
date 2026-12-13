@@ -1,4 +1,4 @@
-import {fleetMotionRevision,closeFleetMotionRevision,previousCloseFleetRevision,usesSpacedFleet} from './paper-preset.mjs?v=20261214-ap-visibility';
+import {fleetMotionRevision,closeFleetMotionRevision,previousCloseFleetRevision,usesSpacedFleet} from './paper-preset.mjs?v=20261214-passage';
 import {createRng} from './rng.mjs';
 import {evaluateCentre,evaluateUniformCubic,evaluateWall,twoLayerWallBounds} from './wall.mjs';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
@@ -67,10 +67,13 @@ function entrancePlan(model){
 
 function entrancePose(model,t,car,straight){
  let p=entrancePlans.get(model);if(!p){p=entrancePlan(model);entrancePlans.set(model,p);}
- // Continue forward after frame 100 with a continuous positive speed that
- // decays at the exit; the finite extension keeps all vehicles inside [0,L].
+ // Smoothly ease out after frame 100, without changing the first 100 poses.
  const extra=Math.max(0,t-100),u=(Math.min(t,100)-1+extra/(1+4*extra))/horizon,a=p.cars[car];
- let x=p.start+(p.end-p.start)*p.distance(u)/p.speedNorm+a.dx*Math.sin(a.wx*u+a.px);
+ // Centre the staggered formation near -10 and L+10. Stretch the
+ // integrated travel, keeping the physical gaps between columns.
+ const start=model.drivePastEnds?(model.wallSide==='both'?-14.5:-12.65):p.start;
+ const end=model.drivePastEnds?model.L+7.35:p.end;
+ let x=start+(end-start)*p.distance(u)/p.speedNorm+a.dx*Math.sin(a.wx*u+a.px);
  for(let k=0;k<a.col;k++){const [space,amp,w,ph]=p.spacing[k];x+=space+amp*Math.sin(w*u+ph);}
  // A narrow two-wall passage needs longitudinal room at the entrance.
  // The offset vanishes smoothly by the exit without changing the wall.
@@ -85,7 +88,7 @@ function entrancePose(model,t,car,straight){
   p.top??=twoLayerWallBounds(model).wallRanges[1][0];
   return [x,p.top-3.05+lane];
  }
- const [amp,w,ph]=p.columns[a.col],y=evaluateCentre(model,x).value+(model.routeOffset??0)+lane+amp*Math.sin(w*u+ph)+a.dy*Math.sin(a.wy*u+a.py);
+ const [amp,w,ph]=p.columns[a.col],y=evaluateCentre(model,Math.max(0,Math.min(x,model.L))).value+(model.routeOffset??0)+lane+amp*Math.sin(w*u+ph)+a.dy*Math.sin(a.wy*u+a.py);
  return [x,y];
 }
 const entrancePlans=new WeakMap();
@@ -379,13 +382,15 @@ function surveyPlan(model,route){
  function pose(t,car){
   const lane=lanes[car.lane],tail=Math.max(0,t-100);
   const u=(Math.min(t,100)-1+tail/(1+10*tail))/horizon,q=lane.travel(u);
-  let x=lane.start+(lane.end-lane.start)*q;
+  const start=model.drivePastEnds?lane.start-13.25:lane.start;
+  const end=model.drivePastEnds?lane.end+15.6:lane.end;
+  let x=start+(end-start)*q;
   for(let col=0;col<car.col;col++){
    const gap=lane.gaps[col];
    const blend=Math.sin(Math.PI*q)**2*(.65+.35*Math.sin(tau*gap.cycles*q+gap.phase));
    x+=gap.start+(gap.end-gap.start)*q+gap.swing*blend;
   }
-  return [x,lane.y+waveSum(car.bends,x/model.L)+guide(x)];
+  return [x,lane.y+waveSum(car.bends,x/model.L)+guide(Math.max(0,Math.min(model.L,x)))];
  }
  // Position-independent survey order. Early starts use the neutral guide.
  const order=spreadStartOrder(cars,cars.map(car=>pose(1,car)));

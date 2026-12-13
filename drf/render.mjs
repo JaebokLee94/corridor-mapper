@@ -2,7 +2,7 @@ import { recordedMethodName } from './right-methods.mjs?v=20261207-short-gaps';
 import {confirmedExtensions} from './checked-centre.mjs?v=20261112-chain-tips';
 import { centreSpline } from './centre-spline.mjs';
 import { wallXRange, clipWallPath } from './wall-extent.mjs';
-import { centreMetricNames, interpolationResult, interpolationPair } from './interpolation-panel.mjs?v=20261214-ap-visibility';
+import { centreMetricNames, interpolationResult, interpolationPair } from './interpolation-panel.mjs?v=20261214-passage';
 import { boundsOf } from "../surf/map.mjs";
 import { drawTex, measureTex, prepareCanvasMath } from "./latex.mjs";
 
@@ -252,6 +252,11 @@ export class DrfMap {
     const bounds=(!this.fullDomain || xRange) && cameraBounds
       ? {xmin:cameraBounds[0],xmax:cameraBounds[1],ymin:cameraBounds[2],ymax:cameraBounds[3]}
       : (!this.fullDomain || xRange) && wallPoints?.length ? boundsOf(wallPoints) : {xmin:domain[0],xmax:domain[1],ymin:domain[2],ymax:domain[3]};
+    // The heatmap grid still covers the physical scene; let tracks extend past its edges.
+    if (!geometry && this.state.xRange) {
+      bounds.xmin=Math.min(bounds.xmin,this.state.xRange[0]);
+      bounds.xmax=Math.max(bounds.xmax,this.state.xRange[1]);
+    }
     // CSS pixels/metre: every viewport and visible-range change updates the zoom floor.
     const preferredYSpan=!this.fullDomain && this.state.preferredYSpan;
     const sceneYSpan=Math.max(1,bounds.ymax-bounds.ymin)*1.04;

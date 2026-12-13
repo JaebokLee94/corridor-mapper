@@ -22,9 +22,9 @@ export function slamMapFrame(scenario, t, result, records, joined, side='guarded
   return {t,anchor,allVehicles,trajectoryRmseM,knownStarts:result?.knownStartsWorld,estimated,reference,tracks,referenceTracks,curves:result?.curves??[]};
 }
 
-export function slamMapBounds(cameraBounds,domain,overlay,showEstimates,showReference,showCurves) {
+export function slamMapBounds(cameraBounds,domain,overlay,showEstimates,showReference,showCurves,xRange=[-10,domain[1]+10]) {
   const bounds=cameraBounds??domain;
-  const result=[-10,domain[1]+10,bounds[2],bounds[3]];
+  const result=[...xRange,bounds[2],bounds[3]];
   if (!overlay) return result;
   function includePoint(p) {
     if (!p) return;

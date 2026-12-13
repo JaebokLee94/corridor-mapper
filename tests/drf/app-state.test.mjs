@@ -59,6 +59,7 @@ test('shared URLs preserve the exact seed and snapshot count across reloads; onl
     if(!hash){
       assert.equal(value.route,'free');
       assert.equal(value.freeRouteRevision,freeRouteRevision);
+      assert.equal(value.drivePastEnds,true);
       assert.equal(value.speedProfile,'variable');
     }
     assert.equal(value.vehicles,hash && !hash.includes('invalid') ? 7 : hostname==='jaeboklee94.github.io' ? 10 : 3);
@@ -127,6 +128,10 @@ test('new SLAM runs require the matching solver revision and the selected sensor
   assert.equal(context.supportsServerRun(latest),false);
   state.server.freeRouteRevision=freeRouteRevision;
   assert.equal(context.supportsServerRun(latest),true);
+  const extended={...latest,drivePastEnds:true};
+  assert.equal(context.supportsServerRun(extended),false);
+  state.server.drivePastEnds=true;
+  assert.equal(context.supportsServerRun(extended),true);
   for (const slamVariant of ['geometry','motion']) {
     const trained={...free,slamVariant};
     state.server.geometrySlamRevision='stale';
@@ -194,7 +199,7 @@ test('saved SLAM and pair-GBDT URLs keep their mode while retired wall-GBDT URLs
       fillSettings:input=>filled.push(input),history:{replaceState:(_,__,hash)=>{location.hash=hash;}}});
     boot();boot();
     const {rightMethod,...scene}=raw;
-    const expected={...(id==='gbdt'?scene:isSplineSlam(id)?{...raw,trajectory:'slam-layered-random',slamVariant:'geometry',slamModel:geometrySlamRevision}:raw),scene:'layered',route:'random',routeRevision:'vehicle-paths-v3',fleetMotionRevision:closeFleetMotionRevision,wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true};
+    const expected={...(id==='gbdt'?scene:isSplineSlam(id)?{...raw,trajectory:'slam-layered-random',slamVariant:'geometry',slamModel:geometrySlamRevision}:raw),scene:'layered',route:'random',routeRevision:'vehicle-paths-v3',fleetMotionRevision:closeFleetMotionRevision,wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true,drivePastEnds:true};
     assert.deepEqual(filled.map(value=>({...value})),[expected,expected]);
     assert.deepEqual(JSON.parse(decodeURIComponent(location.hash.slice(4))),expected);
     assert.equal(notices.length,id==='gbdt'?1:0);
@@ -279,10 +284,12 @@ test('archived random links keep their paths until a route, seed or new map is c
         assert.equal($('wallConfiguration').value,'upper-free');
         assert.deepEqual({...window.settings()},archived);
         assert.equal(window.settings().freeRouteRevision,undefined);
+        assert.equal(window.settings().drivePastEnds,route==='free'?undefined:true);
       };
       const checkCurrent=input=>{
         assert.equal(input.route,'free');
         assert.equal(input.freeRouteRevision,freeRouteRevision);
+        assert.equal(input.drivePastEnds,true);
         assert.equal(input.slamVariant,'motion');
         assert.deepEqual(JSON.parse(decodeURIComponent(window.location.hash.slice(4))),{...input});
         assert.equal($('wallMatchingMethod'),null);
@@ -743,7 +750,7 @@ test('local computation defaults to the browser and uses the server only when ex
   }
 });
 
-test('old CNN URLs migrate once to the current model without changing physical or device settings',async()=>{
+test('old CNN URLs migrate once to the current model and extended drive, preserving noise and device settings',async()=>{
   const {JSDOM}=await import('jsdom');
   const previous=Object.freeze({...DEFAULT_INPUT,...PAPER_SETTINGS,seed:0xffffffff,vehicles:7,snapshots:80,
     sigmaD:.7,sigmaM:9.3,deltaM:7,sigmaDGeometry:2.78,deltaD:2,rightMethod:'spline-cnn',
@@ -757,7 +764,7 @@ test('old CNN URLs migrate once to the current model without changing physical o
     window.crypto.getRandomValues=()=>assert.fail('A shared seed must not be replaced');
     window.eval(section('function fillSettings(','function createLocalWorker(')+section('const pageDefaults =','(globalThis.__drfOffline ?'));
     const restored=JSON.parse(decodeURIComponent(window.location.hash.slice(4)));
-    assert.deepEqual(restored,{...previous,scene:'layered',route:'random',routeRevision:'vehicle-paths-v3',fleetMotionRevision:closeFleetMotionRevision,wallLengthM:100,rightMethod:'spline-cnn-fast',driveToWallEnd:true,driveFromEntrance:true});
+    assert.deepEqual(restored,{...previous,scene:'layered',route:'random',routeRevision:'vehicle-paths-v3',fleetMotionRevision:closeFleetMotionRevision,wallLengthM:100,rightMethod:'spline-cnn-fast',driveToWallEnd:true,driveFromEntrance:true,drivePastEnds:true});
     assert.deepEqual({...window.settings()},restored);
     assert.equal($('rightMethod').selectedOptions[0].textContent,'EchoSpline-CNN (Rugged Wall Recovery)');
     assert.equal(protocols.at(-1).guarded.id,'spline-cnn-fast');
@@ -1137,7 +1144,7 @@ test('view reset preserves simulation, selection and replay, and clearing a run 
     runWorker:{},evalWorker:{},hoverWorker:{},DEFAULT_INPUT:{snapshots:60},pageDefaults:{snapshots:60,vehicles:3},PAPER_DOMAIN,URL,location:new URL('http://localhost/drf.html?interpolation=extended#old'),
     history:{replaceState(_state,_title,url){context.location=url;}},
     document,createDiagnosticView,wallXRange,interpolationResult,renderInterpolationPanel(){},setMathText:(node,parts)=>{node.textContent=parts.map(part=>typeof part==='string'?part:part.tex).join('');},
-    map:{set(){},fit(){fitCalls++;}},baselineMap:{set(){},fit(){fitCalls++;}},densityMap:{set(){},fit(){fitCalls++;}},contrastMap:{set(){},fit(){fitCalls++;}},previewWalls:()=>[],previewKey:'',previewBounds:undefined,previewFleetBounds:undefined,previewDomain:undefined,
+    map:{set(){},fit(){fitCalls++;}},baselineMap:{set(){},fit(){fitCalls++;}},densityMap:{set(){},fit(){fitCalls++;}},contrastMap:{set(){},fit(){fitCalls++;}},previewWalls:()=>[],previewKey:'',previewBounds:undefined,previewFleetBounds:undefined,previewDomain:undefined,previewDrivePastEnds:false,
     fmt:v=>Number.isFinite(v) ? String(v) : '—',percentile,
     requestAnimationFrame:fn=>{const id=++nextFrame;pending.set(id,fn);return id;},cancelAnimationFrame:id=>pending.delete(id),clearTimeout(){},
     drawComparisonHistory:(canvas,data)=>charts.set(canvas.id,data),drawHistogram:(canvas,data)=>charts.set(canvas.id,data),
@@ -1489,6 +1496,15 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
     assert.deepEqual(maps.map.state.cameraBounds,fleetBounds,'a larger cached scene uses the selected fleet prefix');
     assert.equal(maps.map.state.preferredYSpan,75);
     delete state.scenario.fleetCameraBounds;
+    const recordedKey=maps.map.state.sceneKey;
+    state.scenario.input.drivePastEnds=true;
+    context.renderSelected();
+    for(const map of Object.values(maps)){
+      assert.notEqual(map.state.sceneKey,recordedKey,'the new route resets the archived camera');
+      assert.deepEqual(Array.from(map.state.xRange),[-18,98]);
+      assert.deepEqual(map.state.wallRange,[0,80],'vehicle framing must not extend the wall');
+    }
+    delete state.scenario.input.drivePastEnds;
     for(const rightMethod of ['wmp','spline-cnn-fast']){
       $('rightMethod').value=rightMethod;context.renderSelected();
       for(const map of [maps.map,maps.baselineMap]){

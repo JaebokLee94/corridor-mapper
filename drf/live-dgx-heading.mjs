@@ -1,6 +1,6 @@
 import {UPPER_VARIED_ROUTE} from './upper-varied-route.mjs';
-import {UPPER_FORWARD_ROUTE} from './upper-forward-route.mjs?v=20261214-ap-visibility';
-import {nativeInitialV1Heading,truePoses} from './scenario.mjs?v=20261214-ap-visibility';
+import {UPPER_FORWARD_ROUTE} from './upper-forward-route.mjs?v=20261214-passage';
+import {nativeInitialV1Heading,truePoses} from './scenario.mjs?v=20261214-passage';
 
 // Called only while assembling a freshly requested native DGX run. A legacy
 // server can omit the heading measurement. Its declared route and observed V1

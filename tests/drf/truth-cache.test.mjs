@@ -49,6 +49,22 @@ test('canonical physical key excludes all noise, observation and estimator contr
   assert.throws(() => truthCacheKey({ ...input, roughness: NaN }), /Invalid normalized/);
 });
 
+test('old and extended paths cannot share physical truth, even under a relabelled key', () => {
+  const old = { ...input, scene: 'layered', wallLengthM: 100 };
+  const extended = { ...old, drivePastEnds: true };
+  const raw = fixture(old);
+  raw.geometry.wallModel = { L: 100 };
+  assert.equal(truthCacheKey(old), truthCacheKey({ ...old, drivePastEnds: false }));
+  assert.notEqual(truthCacheKey(old), truthCacheKey(extended));
+  assert.ok(validateTruthBundle(raw, old));
+  raw.key = truthCacheKey(extended);
+  assert.ok(!validateTruthBundle(raw, extended));
+  raw.geometry.wallModel.drivePastEnds = true;
+  assert.ok(validateTruthBundle(raw, extended));
+  raw.key = truthCacheKey(old);
+  assert.ok(!validateTruthBundle(raw, old));
+});
+
 test('fresh truth is reused without mutation for new measurement noise; insufficient capacity rebuilds', async () => {
   const cache = createTruthCache({ persistent: null, packaged: null });
   const raw = fixture(), saved = structuredClone(raw);

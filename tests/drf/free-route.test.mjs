@@ -37,8 +37,9 @@ test('free keeps the same accepted wall as archived random and a distinct physic
     for(const t of [1,3.5,30]){
       const p=truePoses(t,20,reconstructed).slice(0,3);
       assert.deepEqual(truePoses(t,3,short.wallModel,small.trajectory),p);
-      p[0][0]=-1;
-      assert.ok(truePoses(t,3,reconstructed)[0][0]>=0);
+      const x=p[0][0];
+      p[0][0]++;
+      assert.equal(truePoses(t,3,reconstructed)[0][0],x);
     }
   }
 });
@@ -77,7 +78,7 @@ test('random drives progress right with a mix of small and wide turns and indepe
       for(let i=0;i<20;i++){
         const ys=frames.slice(0,100).map(p=>p[i][1]);
         spans.push(Math.max(...ys)-Math.min(...ys));
-        assert(frames[0][i][0]<=10 && frames.at(-1)[i][0]>=90);
+        assert(Math.abs(frames[0][i][0]+10)<=5+1e-10 && Math.abs(frames[99][i][0]-110)<=5+1e-10);
         let paused=false;
         for(let t=1;t<120;t++){
           const [x,y]=frames[t][i],[a,b]=frames[t-1][i];
@@ -107,8 +108,12 @@ test('swept vehicle separation and upper wall clearance hold between snapshots',
         assert.ok(min>=1.2-1e-10);
       }
       for(const u of [0,.25,.5,.75,1])for(const [x,y] of truePoses(t-1+u,20,m)){
-        assert.ok(x>=.6 && x<=99.4 && Math.abs(y)<=30 && y>=cameraBounds[2] && y<=cameraBounds[3]);
-        for(const dx of [-.6,0,.6])assert.ok(evaluateWall(m,x+dx,1).value-y>=1-1e-9);
+        assert.ok(x>=-15 && x<=115 && Math.abs(y)<=30 && y>=cameraBounds[2] && y<=cameraBounds[3]);
+        // Check the footprint only where the finite wall exists, including its ends.
+        if(x+.6>=0 && x-.6<=m.L)for(const dx of [-.6,0,.6]){
+          const at=Math.min(m.L,Math.max(0,x+dx));
+          assert.ok(evaluateWall(m,at,1).value-y>=1-1e-9);
+        }
       }
       last=next;
     }

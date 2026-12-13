@@ -10,15 +10,15 @@ import { specularPoints } from './specular.mjs?v=20261002-model8';
 import { diffuseProfile, sampleDiffuse } from './diffuse.mjs?v=20261002-model8';
 import { createRng } from './rng.mjs';
 import { createUpperVariedRoute, UPPER_VARIED_ROUTE } from './upper-varied-route.mjs';
-import {apLayouts} from './ap-ranges.mjs?v=20261214-ap-visibility';
-import {freePoses} from './free-route.mjs?v=20261214-ap-visibility';
-import {layeredForwardPose} from './layered-forward-route.mjs?v=20261214-ap-visibility';
+import {apLayouts} from './ap-ranges.mjs?v=20261214-passage';
+import {freePoses} from './free-route.mjs?v=20261214-passage';
+import {layeredForwardPose} from './layered-forward-route.mjs?v=20261214-passage';
 import {createGeneralForwardRoute, GENERAL_FORWARD_ROUTE} from './general-forward-route.mjs';
-import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261214-ap-visibility';
+import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261214-passage';
 import { makeWire } from './wire.mjs';
-import { measureSlamWire } from './slam-measurements.mjs?v=20261214-ap-visibility';
+import { measureSlamWire } from './slam-measurements.mjs?v=20261214-passage';
 
-import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress, freeRouteRevision, fleetMotionRevision, closeFleetMotionRevision, usesCloseFleet } from './paper-preset.mjs?v=20261214-ap-visibility';
+import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress, freeRouteRevision, fleetMotionRevision, closeFleetMotionRevision, usesCloseFleet } from './paper-preset.mjs?v=20261214-passage';
 
 export const DEFAULT_INPUT = Object.freeze({
   scene: 'layered', wallSide: 'both', vehicles: 10, snapshots: 120, sigmaP: 0, sigmaD: 0.4,
@@ -38,6 +38,7 @@ export function normalizeInput(raw = {}) {
     if (raw.speedProfile==='variable') p.speedProfile='variable';
   }
   if (raw.route!=='free' && raw.driveToWallEnd===true && ['layered',PAPER_SETTINGS.scene].includes(p.scene)) p.driveToWallEnd=true;
+  if (p.scene==='layered' && raw.drivePastEnds===true) p.drivePastEnds=true;
   if (p.driveToWallEnd && raw.driveFromEntrance===true) p.driveFromEntrance=true;
   if (p.driveFromEntrance && p.scene==='layered'
     && (raw.fleetMotionRevision===fleetMotionRevision || p.wallSide==='upper' && usesCloseFleet(raw.fleetMotionRevision))
@@ -226,6 +227,8 @@ export function createSceneGeometry(input) {
     // A larger cached fleet can serve a smaller one; keep each fleet prefix's display extent.
     const routeFloors=wallSide==='upper' && usesCloseFleet(input.fleetMotionRevision)
       ? Array(20).fill(bounds.ymin) : null;
+    const routeCeilings=routeFloors && input.drivePastEnds ? Array(20).fill(bounds.ymax) : null;
+    if(input.drivePastEnds)wallModel.drivePastEnds=true;
     if(input.fleetMotionRevision)wallModel.fleetMotionRevision=input.fleetMotionRevision;
     if(input.routeRevision || input.fleetMotionRevision){
       if(input.routeRevision)wallModel.routeRevision=input.routeRevision;
@@ -234,17 +237,21 @@ export function createSceneGeometry(input) {
       if(independentFleet && input.speedProfile==='variable')wallModel.speedProfile='variable';
       minVehicleClearance=Infinity;
       for(let t=1;t<=120;t++)for(const [v,[x,y]] of truePoses(t,20,wallModel,input.trajectory).entries()){
-        if(wallSide!=='lower')minVehicleClearance=Math.min(minVehicleClearance,evaluateWall(wallModel,x,1).value-y);
-        if(wallSide!=='upper')minVehicleClearance=Math.min(minVehicleClearance,y-evaluateWall(wallModel,x,0).value);
+        if(x>=0 && x<=wallModel.L){
+          if(wallSide!=='lower')minVehicleClearance=Math.min(minVehicleClearance,evaluateWall(wallModel,x,1).value-y);
+          if(wallSide!=='upper')minVehicleClearance=Math.min(minVehicleClearance,y-evaluateWall(wallModel,x,0).value);
+        }
         minRouteY=Math.min(minRouteY,y);maxRouteY=Math.max(maxRouteY,y);
         if(routeFloors)routeFloors[v]=Math.min(routeFloors[v],y);
+        if(routeCeilings)routeCeilings[v]=Math.max(routeCeilings[v],y);
       }
     }
     const starts = wallModel.starts, offset = wallModel.routeOffset ?? 0;
-    let fleetFloor=bounds.ymin;
-    const fleetCameraBounds=routeFloors?.map(y=>{
+    let fleetFloor=bounds.ymin,fleetCeiling=bounds.ymax;
+    const fleetCameraBounds=routeFloors?.map((y,i)=>{
       fleetFloor=Math.min(fleetFloor,y);
-      return [0,wallModel.L,fleetFloor,bounds.ymax];
+      if(routeCeilings)fleetCeiling=Math.max(fleetCeiling,routeCeilings[i]);
+      return [0,wallModel.L,fleetFloor,fleetCeiling];
     });
     return { spans, walls: sampleWalls(spans, 0.1), wallModel, domain: [...domain],
       // Static display envelope: existing wall + all centreline offsets, never future measurements.

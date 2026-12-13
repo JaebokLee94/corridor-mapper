@@ -1,4 +1,4 @@
-import {wallEndProgress} from './paper-preset.mjs?v=20261214-ap-visibility';
+import {wallEndProgress} from './paper-preset.mjs?v=20261214-passage';
 import {createRng} from './rng.mjs';
 import {twoLayerWallBounds} from './wall.mjs';
 

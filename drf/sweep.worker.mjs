@@ -1,5 +1,5 @@
-import { preparePublicScenario } from './public-measure.mjs?v=20261214-ap-visibility';
-import { runExperiment } from './sweep.mjs?v=20261214-ap-visibility&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { preparePublicScenario } from './public-measure.mjs?v=20261214-passage';
+import { runExperiment } from './sweep.mjs?v=20261214-passage&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'run') return;
   try {

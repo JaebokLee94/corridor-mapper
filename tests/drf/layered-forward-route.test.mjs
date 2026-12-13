@@ -3,7 +3,7 @@ import test from 'node:test';
 import {layeredForwardPose} from '../../drf/layered-forward-route.mjs';
 import {createTwoLayerWallModel,evaluateCentre,evaluateWall} from '../../drf/wall.mjs';
 import {createSceneGeometry,normalizeInput,truePoses} from '../../drf/scenario.mjs';
-import {simulatorSettings} from '../../drf/experiment-settings.mjs';
+import {simulatorSettings,experimentSettings} from '../../drf/experiment-settings.mjs';
 import {closeFleetMotionRevision,previousCloseFleetRevision,fleetMotionRevision,matchesPhysicalSettings} from '../../drf/paper-preset.mjs';
 import {truthCacheKey} from '../../drf/truth-cache.mjs';
 
@@ -22,7 +22,7 @@ test('layered SLAM routes vary per seed, preserve fleet prefixes and clear both 
     assert.deepEqual(q.slice(0,10),truePoses(t,10,wallModel,input.trajectory));
     for(const [i,[x,y]] of q.entries()){
      assert.ok(x>prior[i][0]);if(kind==='straight')assert.equal(y,first[i][1]);
-     if(x<=wallModel.L){
+     if(x>=0 && x<=wallModel.L){
       if(kind==='both')assert.ok(Math.abs(y-evaluateCentre(wallModel,x).value)<2);
       if(kind==='both'||kind==='lower')assert.ok(y-evaluateWall(wallModel,x,0).value>=1-1e-8);
       if(kind!=='lower')assert.ok(evaluateWall(wallModel,x,1).value-y>=1-1e-8);
@@ -38,12 +38,13 @@ test('layered SLAM routes vary per seed, preserve fleet prefixes and clear both 
  }
 });
 
-test('entrance option keeps every individual in entrance and exit bands with safe nested formation',()=>{
+test('archived entrance runs keep every individual in the original bands with safe nested formation',()=>{
  for(const kind of ['upper','lower','both','straight']){
   const straight=kind==='straight';
   for(const seed of [47,9281,728834]){
-   const input=normalizeInput(simulatorSettings({scene:'layered',wallSide:straight?'upper':kind,...(straight?{route:'straight'}:{}),
-    seed,vehicles:20,snapshots:120,rightMethod:'spline-slam'}));
+   const settings=simulatorSettings({scene:'layered',wallSide:straight?'upper':kind,...(straight?{route:'straight'}:{}),
+    seed,vehicles:20,snapshots:120,rightMethod:'spline-slam'});
+   const input=experimentSettings({...settings,drivePastEnds:undefined});
    const {wallModel:m}=createSceneGeometry(input),model={...m,driveFromEntrance:true};
    const fleet=t=>Array.from({length:20},(_,i)=>layeredForwardPose(model,t,i,straight));
    const first=fleet(1),last=fleet(100);let old=first;
@@ -97,13 +98,13 @@ test('upper menu gives each car its own spatial bends and speed history, or a di
    priorSeeds.push(first);
    for(const t of [1,25,63,100])assert.deepEqual(truePoses(t,10,m),truePoses(t,10,other,slam.trajectory));
    for(const [i,p] of first.entries()){
-    assert.ok(p[0]>=0 && p[0]<=7 && last[i][0]>=90 && last[i][0]<=100);
+    assert.ok(Math.abs(p[0]+10)<=5+1e-10 && Math.abs(last[i][0]-110)<=5+1e-10);
     for(const q of first.slice(0,i))assert.ok(Math.hypot(p[0]-q[0],p[1]-q[1])>=1.2);
    }
    const frames=Array.from({length:100},(_,t)=>truePoses(t+1,10,m));
    for(const [t,poses] of frames.entries())for(const [i,[x,y]] of poses.entries()){
     if(t)assert.ok(x>frames[t-1][i][0]);
-    assert.ok(evaluateWall(m,x,1).value-y>=1);
+    if(x>=0 && x<=m.L)assert.ok(evaluateWall(m,x,1).value-y>=1);
     for(const [qx,qy] of poses.slice(0,i))assert.ok(Math.hypot(x-qx,y-qy)>=1.2);
     if(route==='straight')assert.equal(y,first[i][1]);
    }
@@ -173,7 +174,7 @@ test('menu fleets spread their starts and mix mild and winding random tracks acr
    assert.deepEqual(frame,truePoses(t+1,10,m));
    for(const [i,[x,y]] of frame.entries()){
     assert.ok(!t||x>frames[t-1][i][0]);
-    assert.ok(evaluateWall(m,x,1).value-y>=1);
+    if(x>=0 && x<=m.L)assert.ok(evaluateWall(m,x,1).value-y>=1);
    }
   }
   // Use the physical peak-to-peak y excursion, independent of any class label.

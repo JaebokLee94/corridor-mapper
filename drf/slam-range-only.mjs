@@ -1,4 +1,4 @@
-import {EchoOnlySlam,readEchoLinks,initialReflectors} from './slam-echo-only.mjs?v=20261214-ap-visibility&geom=2';
+import {EchoOnlySlam,readEchoLinks,initialReflectors} from './slam-echo-only.mjs?v=20261214-passage&geom=2';
 import {rangeShape} from './slam-direct-ranges.mjs';
 import {solve} from './pspt-math.mjs';
 
@@ -95,7 +95,7 @@ function orientShape(shape, predicted, origin=predicted[0], start=1) {
 
 // After incomplete ranges, a collinear provisional embedding can have a zero
 // transverse Jacobian even after a noncollinear triangle becomes measurable.
-function recoverRangeShape(prior,ranges,priorSd){
+export function recoverRangeShape(prior,ranges,priorSd){
   const local=fitDistances(prior,ranges,priorSd);
   const shape=geometrySeed(prior.length,ranges);
   if(!shape)return local;

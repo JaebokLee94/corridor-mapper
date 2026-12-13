@@ -38,6 +38,7 @@ test('SLAM auto-fit includes visible truth, estimates and rendered wall segments
   assert.deepEqual(slamMapBounds(domain,domain,overlay,true,true,true),[-10,170,-50,80]);
   assert.deepEqual(slamMapBounds(domain,domain,overlay,false,true,false),[-10,120,-20,50]);
   assert.deepEqual(slamMapBounds(domain,domain,overlay,false,false,false),[-10,110,-20,50]);
+  assert.deepEqual(slamMapBounds(domain,domain,overlay,true,false,false,[-18,118]),[-18,170,-50,50]);
   overlay.knownStarts=[[0,4],[-31,12]];
   assert.deepEqual(slamMapBounds(domain,domain,overlay,true,false,false),[-40,170,-50,50]);
   overlay.referenceTracks=[[[32,-65],[99,4]]];

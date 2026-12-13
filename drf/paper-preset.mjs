@@ -20,6 +20,7 @@ export const matchesPhysicalSettings = (input,geometry) =>
   (input.freeRouteRevision===geometry?.wallModel?.freeRouteRevision) &&
   (!input.driveToWallEnd || geometry?.wallModel?.driveToWallEnd===true) &&
   (!input.driveFromEntrance || geometry?.wallModel?.driveFromEntrance===true) &&
+  ((input.drivePastEnds===true)===(geometry?.wallModel?.drivePastEnds===true)) &&
   (!input.fleetMotionRevision || geometry?.wallModel?.fleetMotionRevision===input.fleetMotionRevision) &&
   (!input.routeRevision || geometry?.wallModel?.routeRevision===input.routeRevision) &&
   ((input.speedProfile??'native')===(geometry?.wallModel?.speedProfile??'native')) &&

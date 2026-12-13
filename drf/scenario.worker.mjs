@@ -1,4 +1,4 @@
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261214-ap-visibility';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261214-passage';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'generate') return;
   try {

@@ -54,8 +54,8 @@ test('image-source ranges on a horizontal wall recover its surveyed height',()=>
 });
 
 test('measured-only worker matches each fresh prefix and is invariant to echo order',async()=>{
-  const cfg=settings({seed:17113002,snapshots:30});
-  const geo=createSceneGeometry(cfg),wires=Array.from({length:30},(_,i)=>
+  const cfg=settings({seed:17113002,snapshots:35});
+  const geo=createSceneGeometry(cfg),wires=Array.from({length:cfg.snapshots},(_,i)=>
     generateSnapshot(cfg,geo.spans,i+1,geo.wallModel).wire);
   let init;
   const worker={postMessage(msg){init=msg;this.onmessage({data:{type:'initialized'}});},terminate(){}};
@@ -70,10 +70,10 @@ test('measured-only worker matches each fresh prefix and is invariant to echo or
   assert.notDeepEqual(reversed,wires);
   for(const w of reversed){
     const map=c.stepLeft(w);
-    if([1,10,23,30].includes(w.t)){
+    if([1,10,23,30,cfg.snapshots].includes(w.t)){
       const prefix=await estimateFinalMaps(cfg,geo.domain,wires.slice(0,w.t));
       assert.deepEqual(map.curves,prefix.echoSpline.curves);
-      if(w.t===30)assert(map.curves.length);
+      if(w.t===cfg.snapshots)assert(map.curves.length);
     }
   }
   c.close();

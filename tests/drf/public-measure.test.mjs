@@ -79,4 +79,5 @@ test('a 100 m physical service using the previous vehicle speed is rejected',asy
  const geometry=createSceneGeometry(old),frame=generateTruthSnapshot(old,geometry.spans,1,geometry.wallModel);
  const stale=async()=>new Response(gzipSync(JSON.stringify({start:1,end:1,geometry,frames:[frame]})));
  await assert.rejects(fetchPublicScene({...old,driveToWallEnd:true},()=>{},stale),/different wall length or drive speed/);
+ await assert.rejects(fetchPublicScene({...old,drivePastEnds:true},()=>{},stale),/different wall length or drive speed/);
 });

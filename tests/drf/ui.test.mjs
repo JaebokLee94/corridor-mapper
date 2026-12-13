@@ -262,6 +262,10 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
       exitMap.fit();exitMap.paint(exitCanvas,1);
       assert.equal(exitCanvas.dataset.view,initialView,`${name}: reset restores the initial scene view after vehicles exit`);
       assert.equal(JSON.stringify(exitState),record,`${name}: fixed framing must not mutate field, measured poses or evaluation candidates`);
+      exitMap.set({...beforeExit,mode,heatField,sceneKey:'extended',aspectMode:'fill',xRange:[-18,118],
+        cameraBounds:[0,100,-30,35],grid:{nx:2,ny:2,domain:[0,100,-30,35]}},true);
+      const extended=JSON.parse(exitCanvas.dataset.view);
+      assert.ok(extended.xmin<=-18+1e-9 && extended.xmax>=118-1e-9,`${name}: leave marker space at both ends`);
     }
     // The worker replaces the preview's wall and grid objects on every Run.
     const runCanvas=makeCanvas(),runMap=new DrfMap(runCanvas);

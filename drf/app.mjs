@@ -1,32 +1,32 @@
-import {apLayouts,apLabel,apPlans} from './ap-ranges.mjs?v=20261214-ap-visibility';
-import {usesAP} from './slam-measurements.mjs?v=20261214-ap-visibility';
+import {apLayouts,apLabel,apPlans} from './ap-ranges.mjs?v=20261214-passage';
+import {usesAP} from './slam-measurements.mjs?v=20261214-passage';
 import {upperRouteRevision,upperEstimatorRevision} from './upper-route-revision.mjs?v=20261208-echo-lateral';
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
-import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261214-ap-visibility';
+import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261214-passage';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { comparisonLane, simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261214-ap-visibility&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261214-ap-visibility';
-import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261214-ap-visibility';
+import { comparisonLane, simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261214-passage&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261214-passage';
+import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261214-passage';
 import { wallXRange } from './wall-extent.mjs';
 import { renderMath } from './latex.mjs';
 import { setMathText } from './dom-math.mjs';
 import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261207-upper-forward';
-import { sweepCsv } from './sweep-export.mjs?v=20261214-ap-visibility';
-import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261214-ap-visibility';
+import { sweepCsv } from './sweep-export.mjs?v=20261214-passage';
+import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261214-passage';
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261209-shared-compute';
-import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261214-ap-visibility';
-import { rightMethods, slamVariantName, geometrySlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-ap-visibility&geom=2';
-import { echoProtocol } from './echo-comparison.mjs?v=20261214-ap-visibility&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261214-passage';
+import { rightMethods, slamVariantName, geometrySlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-passage&geom=2';
+import { echoProtocol } from './echo-comparison.mjs?v=20261214-passage&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261214-ap-visibility&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261214-ap-visibility';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261214-passage&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261214-passage';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261214-ap-visibility&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { createRunPreloader } from './run-preloader.mjs?v=20261214-ap-visibility';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261214-passage&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { createRunPreloader } from './run-preloader.mjs?v=20261214-passage';
 
 renderMath();
 const $ = id => document.getElementById(id), form = $('settings');
@@ -231,7 +231,7 @@ function settings() {
   return sceneFormInput();
 }
 function createLocalWorker(name) {
-  const revision = '20261214-ap-visibility';
+  const revision = '20261214-passage';
   return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
@@ -328,6 +328,7 @@ function serverSupportsMethod(input) {
   return serverSupportsLane(input);
 }
 function serverSupportsLane(input) {
+  if(input?.drivePastEnds && !state.server?.drivePastEnds)return false;
   if(input?.pairFitRevision && state.server?.pairFitRevision!==input.pairFitRevision)return false;
   if(input?.apMode && !state.server?.apModes?.includes(input.apMode))return false;
   if(input?.apMode && input.rightMethod==='spline-slam-range' && state.server?.directAP!==true)return false;
@@ -336,6 +337,7 @@ function serverSupportsLane(input) {
   if(input?.slamVariant && state.server?.geometrySlamRevision!==geometrySlamRevision)return false;
   if(input?.directBank || (!input?.slamVariant && (free || input?.route==='free') && state.server?.freeSlamRevision!==freeSlamRevision))return false;
   if(input?.echoFitRevision && state.server?.echoFitRevision!==input.echoFitRevision)return false;
+  if(input?.directMotionRevision && state.server?.directMotionRevision!==input.directMotionRevision)return false;
   if(input?.wideFitRevision && state.server?.wideFitRevision!==input.wideFitRevision)return false;
   if(input?.mapCalibration && state.server?.mapCalibration!==input.mapCalibration)return false;
   if(input?.driveToWallEnd && !state.server?.driveToWallEnd)return false;
@@ -748,9 +750,9 @@ function updateHeatmapViewport() {
 }
 densityMap.onViewBoundsChange=contrastMap.onViewBoundsChange=updateHeatmapViewport;
 function sceneViewKey(input) {
-  return JSON.stringify([input.scene, input.wallSide, input.wallLengthM, input.driveToWallEnd, input.driveFromEntrance, input.fleetMotionRevision, input.routeRevision, input.freeRouteRevision, input.route, input.speedProfile, input.trajectory, input.vehicles, input.seed, input.sigmaM, input.deltaM, input.sigmaDGeometry, input.deltaD]);
+  return JSON.stringify([input.scene, input.wallSide, input.wallLengthM, input.driveToWallEnd, input.driveFromEntrance, input.drivePastEnds, input.fleetMotionRevision, input.routeRevision, input.freeRouteRevision, input.route, input.speedProfile, input.trajectory, input.vehicles, input.seed, input.sigmaM, input.deltaM, input.sigmaDGeometry, input.deltaD]);
 }
-let previewKey='',preview=[],previewBounds,previewFleetBounds,previewDomain;
+let previewKey='',preview=[],previewBounds,previewFleetBounds,previewDomain,previewDrivePastEnds;
 function previewWalls() {
   // Static truth preview uses exactly the accepted geometry used by the worker.
   try {
@@ -758,6 +760,7 @@ function previewWalls() {
     if (key !== previewKey) {
       const geometry=createSceneGeometry(input);
       preview=geometry.walls;previewDomain=geometry.domain;previewBounds=geometry.cameraBounds;
+      previewDrivePastEnds=input.drivePastEnds;
       previewFleetBounds=geometry.fleetCameraBounds?.[input.vehicles-1];previewKey=key;
     }
     return preview;
@@ -853,6 +856,8 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
     bridges: visibleBridges(selected),
     candidates: frame?.methods?.[selected]?.candidates ?? frame?.candidates ?? [], observed: evaluation?.observed, layers, heatField: $('heatField').value, scaleMode: $('scaleMode').value,
     history: scenario?.wire.slice(0, fieldT),aspectMode:$('aspectMode').value };
+  // Leave space around the start and end markers without extending the wall.
+  if(scenario ? scenario.input.drivePastEnds : previewDrivePastEnds)display.xRange=[-18,display.domain[1]+18];
   $('mapPair').dataset.mode=state.method;
   $('baselinePane').hidden=state.method!=='compare';
   const longName=k=>lanes[k].id==='wmp'?'WM-P (Wall Mapping with Pair Tracking)':
@@ -867,7 +872,7 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
     const overlay=slamMapFrame(scenario,methodT(key),methodResult(key),state.methodFrames?.[key],state.frames,key);
     lanes[key].overlay=overlay;
     if(!overlay)continue;
-    const bounds=slamMapBounds(display.cameraBounds,display.domain,overlay,layers.showVehicles,layers.showSlamTruth,layers.showProxy);
+    const bounds=slamMapBounds(display.cameraBounds,display.domain,overlay,layers.showVehicles,layers.showSlamTruth,layers.showProxy,display.xRange);
     poseBounds=poseBounds?bounds.map((value,i)=>i%2?Math.max(value,poseBounds[i]):Math.min(value,poseBounds[i])):bounds;
   }
   $('slamPoseSideField').hidden=slamSides.length!==2;
@@ -1002,7 +1007,7 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
     view.set({...display,frame:paneFrame,truth:scenario?.truth[t-1],wire:scenario?.wire[t-1],
       fillPanel:showSlam,comparePlotWidth:state.method==='compare' ? 488 : undefined,
       history:scenario?.wire.slice(0,t),observed:methodEvaluation(method)?.observed,bridges:visibleBridges(method),
-      curves:result?.supportedCurves??result?.curves,interpolatedCurves:result?.interpolatedCurves,slamOverlay:lanes[method].overlay??null,inferredEllipseFoci:lanes[method].inferred,slamBounds:poseBounds,candidates:result?.candidates??[],mode:'geometry',xRange:[-10,display.domain[1]+10]},framesOnly);
+      curves:result?.supportedCurves??result?.curves,interpolatedCurves:result?.interpolatedCurves,slamOverlay:lanes[method].overlay??null,inferredEllipseFoci:lanes[method].inferred,slamBounds:poseBounds,candidates:result?.candidates??[],mode:'geometry',xRange:display.xRange??[-10,display.domain[1]+10]},framesOnly);
   }
   const previousGrid=densityMap.state?.frame?.grid, fieldGrid=fieldFrame?.grid;
   const fieldMoved=previousGrid && fieldGrid && (previousGrid.nx!==fieldGrid.nx || previousGrid.ny!==fieldGrid.ny ||

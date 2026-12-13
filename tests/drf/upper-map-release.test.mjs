@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {dirname,normalize,join} from 'node:path/posix';
 import {runtimeFiles} from '../../tools/pages-manifest.mjs';
-import {simulatorSettings} from '../../drf/experiment-settings.mjs';
+import {simulatorSettings,experimentSettings} from '../../drf/experiment-settings.mjs';
 import {echoProtocol,estimateFinalMaps} from '../../drf/echo-comparison.mjs';
 import {generateScenario} from '../../drf/scenario.mjs';
 import {createPSPTEvaluator} from '../../drf/pspt-evaluate.mjs';
@@ -50,8 +50,11 @@ test('rugged wall recovery keeps its checkpoint when a shared link explicitly ca
   }
 });
 
+// These two published scores belong to the archived 0–100 m tracks.
+const archivedRoute=raw=>experimentSettings({...simulatorSettings(raw),drivePastEnds:false});
+
 test('rugged wall recovery reconstructs the steep wall in the reported ten-vehicle scene',async()=>{
-  const input=simulatorSettings({scene:'layered',wallSide:'upper',route:'random',vehicles:10,snapshots:100,
+  const input=archivedRoute({scene:'layered',wallSide:'upper',route:'random',vehicles:10,snapshots:100,
     seed:2945710961,sigmaP:0,sigmaD:.4,sigmaM:10.3,deltaM:6,sigmaDGeometry:2.73,deltaD:1,
     roughness:0,lambda0:0,cellStep:.02,resolution:.6,specular:true,grid:150,band:4,perimeter:'exact',
     driveToWallEnd:true,driveFromEntrance:true,fleetMotionRevision:'independent-motion-v3',
@@ -67,7 +70,7 @@ test('rugged wall recovery reconstructs the steep wall in the reported ten-vehic
 });
 
 test('ordinary upper wall retains the December 8 basic and pair fits and the released WM-P fit',async()=>{
-  const input=simulatorSettings({scene:'layered',wallSide:'upper',route:'random',vehicles:10,snapshots:100,
+  const input=archivedRoute({scene:'layered',wallSide:'upper',route:'random',vehicles:10,snapshots:100,
     seed:4131178699,sigmaP:0,sigmaD:.4,sigmaM:7.8,deltaM:7,sigmaDGeometry:2.45,deltaD:6,
     roughness:0,lambda0:0,cellStep:.02,resolution:.6,specular:true,grid:150,band:4,perimeter:'exact',
     computeDevice:'cpu',rightMethod:'pair-ridge'});

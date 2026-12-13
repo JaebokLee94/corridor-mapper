@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {simulatorPageSettings,simulatorSettings,experimentSettings,slamReceiverSettings} from '../../drf/experiment-settings.mjs';
+import {comparisonLane,directMotionRevision,simulatorPageSettings,simulatorSettings,experimentSettings,slamReceiverSettings} from '../../drf/experiment-settings.mjs';
 import {EchoComparison,echoProtocol} from '../../drf/echo-comparison.mjs';
 import {workerMethod} from '../../drf/method-client.mjs';
 import {geometrySlamRevision,freeSlamRevision,isFreeSlam,isGeometrySlam,recordedMethodName,slamVariantName} from '../../drf/right-methods.mjs';
@@ -10,6 +10,7 @@ import {apLayouts,apPlans} from '../../drf/ap-ranges.mjs';
 import {visible} from '../../drf/specular.mjs';
 import {truthCacheKey,createTruthCache} from '../../drf/truth-cache.mjs';
 import {createScenarioPreparer} from '../../drf/prepare-scenario.mjs';
+import {makeDirectMotion} from '../../drf/direct-motion.mjs';
 
 const routes=[{wallSide:'upper',route:'free'},{wallSide:'upper',route:'random'},
   {wallSide:'upper',route:'straight'},{wallSide:'lower'},{wallSide:'both'}];
@@ -205,6 +206,48 @@ test('fixed APs remeasure the same cached scene without changing the survey or e
   }
   assert.equal(cache.stats().generated,1);
   assert.equal(cache.stats().memory,Object.keys(apLayouts).length);
+});
+
+test('Direct motion needs no AP, preserves the survey, and produces identical online prefixes for reordered pairs',()=>{
+  const cfg=simulatorPageSettings({...wide,seed:1,rightMethod:'spline-slam-range',slamVariant:'motion'});
+  const {spans,wallModel}=createSceneGeometry(cfg);
+  const a=makeDirectMotion(cfg),b=makeDirectMotion({...cfg,snapshots:20}),silent=makeDirectMotion(cfg);
+  for(let t=1;t<=20;t++){
+    const {wire}=generateSnapshot(cfg,spans,t,wallModel);
+    const z=receiverWire(wire,cfg.rightMethod,cfg);
+    assert.equal(z.slamAP,undefined);
+    const first=a.step(z);
+    if(t===1)assert.deepEqual(first.estimatedPoses[0],z.slamAnchorStart);
+    const ordered=b.step({...z,configs:z.configs.toReversed().map(c=>({...c,paths:c.paths.toReversed()}))});
+    assert.deepEqual(first.estimatedPoses,ordered.estimatedPoses);
+    assert.deepEqual(first.curves,ordered.curves);
+    assert.deepEqual(silent.step({...z,configs:z.configs.map(c=>({...c,paths:[]}))}).curves,[]);
+    if(t===20)assert(first.curves.length>0);
+  }
+});
+
+test('new Direct motion uses its own checkpoint in either slot and preserves older recordings',async()=>{
+  const raw={...wide,rightMethod:'spline-slam-range',slamVariant:'motion'};
+  for(const vehicles of [3,10]){
+    const cfg=simulatorPageSettings({...raw,vehicles});
+    const archived=experimentSettings({...cfg,directMotionRevision:undefined});
+    assert.equal(echoProtocol(archived).guarded.revision,cfg.wideFitRevision);
+    assert.equal(experimentSettings({...cfg,drivePastEnds:false}).directMotionRevision,undefined);
+    const init=await initPacket(cfg);
+    assert.equal(init.directMotionRevision,directMotionRevision);
+    assert(!('drivePastEnds' in init || 'apMode' in init));
+    assert.deepEqual(init,{...await initPacket(archived),directMotionRevision});
+    const swapped=simulatorPageSettings({...raw,vehicles,leftMethod:raw.rightMethod,leftSlamVariant:'motion',
+      slamVariant:'geometry',apMode:'uniform24'});
+    assert.equal(echoProtocol(experimentSettings(swapped)).echoSpline.revision,directMotionRevision);
+    assert.deepEqual(await initPacket(comparisonLane(swapped,'echoSpline').input),init);
+    const other=await initPacket(swapped);
+    assert.equal(other.apMode,'uniform24');
+    assert(!('directMotionRevision' in other));
+    const old=experimentSettings({...swapped,directMotionRevision:undefined});
+    assert.equal(echoProtocol(old).echoSpline.revision,cfg.wideFitRevision);
+    assert.equal(simulatorPageSettings({...raw,vehicles,rightMethod:'spline-slam'}).directMotionRevision,undefined);
+  }
 });
 
 test('joint speed training does not expose the speed label to the worker or change the survey',async()=>{
