@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {freeSlamRevision} from '../../drf/right-methods.mjs';
+import {geometrySlamRevision} from '../../drf/right-methods.mjs';
 import {experimentSettings} from '../../drf/experiment-settings.mjs';
 import { benchmarkMethods, benchmarkCases, benchmarkPlan, compareWallOutputs, startDeviceBenchmark, expectedGpuStages, benchmarkDisplayRows, summarizeDeviceTrials, sampleBenchmarkFrames } from '../../drf/device-benchmark.mjs';
 
@@ -34,7 +34,7 @@ test('matrix freezes seed/duration, crosses 3/10 and simple/rugged, and rotates 
         assert.equal(input.wallSide,wallSide);
         assert.equal(input.route,route);
         assert.equal(input.trajectory,'slam-layered-'+(route??'forward'));
-        assert.equal(input.slamModel,freeSlamRevision);
+        assert.equal(input.slamModel,geometrySlamRevision);
         if(route)assert.equal(input.speedProfile,'variable');
         assert.equal(input.slamForwardOnly,undefined);
       }
@@ -67,13 +67,13 @@ test('current CNN includes all three device variants and rotates their measured 
 test('benchmark shares physical measurements but passes each SLAM worker only its requested survey',async()=>{
   assert.throws(()=>benchmarkPlan(['gbdt'],1,false),/supported methods/);
   assert.ok(benchmarkMethods.includes('pair-gbdt'));
-  for(const [methods,expected] of [
+  for(const slamVariant of ['geometry','motion'])for(const [methods,expected] of [
     [['spline-slam','spline-slam-range'],'spline-slam-range'],
     [['spline-slam-range','spline-slam'],'spline-slam-range'],
     [['spline-slam'],'spline-slam'],
   ]){
     const f=fixture(),preparations=[];
-    const cases=benchmarkCases({...base,rightMethod:'wmp'});
+    const cases=benchmarkCases({...base,rightMethod:slamVariant==='motion'?'spline-slam':'wmp',slamVariant});
     const record=await startDeviceBenchmark({cases,methods,repeats:1,warmup:false,
       prepare:async input=>{
         preparations.push(input.rightMethod);
@@ -91,9 +91,9 @@ test('benchmark shares physical measurements but passes each SLAM worker only it
     }
     assert.deepEqual(preparations,[expected]);
     assert.equal(record.cases[0].input.trajectory,'slam-layered-random');
-    assert.equal(record.cases[0].input.slamForwardOnly,undefined);
-    assert.equal(record.cases[0].input.slamModel,freeSlamRevision);
-    for(const call of f.calls)assert.equal(call.input.slamModel,freeSlamRevision);
+    assert.equal(record.cases[0].input.slamVariant,slamVariant);
+    for(const call of f.calls)assert.equal(call.input.slamVariant,slamVariant);
+    assert.deepEqual(benchmarkDisplayRows(record).map(row=>row.slamVariant),methods.map(()=>slamVariant));
     assert.ok(!Object.hasOwn(record.cases[0].input,'slamInitialHeading'));
     assert.deepEqual(f.calls.map(call=>[call.input.rightMethod,call.input.computeDevice]),methods.map(id=>[id,'cpu']));
   }
@@ -133,7 +133,10 @@ test('mixed comparisons share curved paths and ordinary-only benchmarks reset a 
     const trajectory=methods.length>1?'slam-layered-random':undefined;
     assert.equal(measurements[0].trajectory,trajectory);
     assert.equal(record.cases[0].input.trajectory,trajectory);
-    for(const {input} of f.calls)assert.equal(input.trajectory,trajectory);
+    for(const {method,input} of f.calls){
+      assert.equal(input.trajectory,trajectory);
+      assert.equal(input.slamVariant,method==='echoSpline'?undefined:'geometry');
+    }
   }
 });
 

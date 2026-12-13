@@ -1,21 +1,20 @@
 import {upperMapRevision} from './upper-map-revision.mjs?v=20261208-upper-map-speed';
-import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-free-range&accuracy=20261212&pose=echo-gru1&wall=free-range1';
+import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-free-range&accuracy=20261212&pose=echo-gru1&wall=static-geometry1';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
 import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision} from './paper-preset.mjs?v=20261213-free-range';
 import {wall100Revision} from './map-calibration.mjs?v=20261213-free-range';
 import {isSpatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
 import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261213-free-range';
 
-import { freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261213-free-range';
+import { geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261213-free-range&geom=1';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
 // Links to the removed upper-wall corridor route open the random route with the same seed.
 export function simulatorPageSettings(raw={}) {
   if ((raw.scene ?? 'layered') === 'layered' && raw.wallSide === 'upper' && !raw.route)
     raw={...raw,route:'random'};
-  // Keep archived simulation APIs reproducible. New page runs always select
-  // the physical receiver, including links to previously trained routes.
-  return simulatorSettings({...raw,slamModel:freeSlamRevision});
+  // A new page run chooses a trained receiver, even when a link predates the selector.
+  return simulatorSettings({...raw,slamVariant:raw.slamVariant??'geometry'});
 }
 
 // Shared links and new UI runs use 100 m. Unversioned recorded inputs retain their original geometry.
@@ -42,6 +41,13 @@ export function simulatorSettings(raw={}) {
     ...(isSplineSlam(canonicalRightMethod(raw.rightMethod))?{slamForwardOnly:true,slamInitialHeading:false,requireInitialV1Heading:false}:{})});
 }
 
+// Use the archived random-route model on free-drive measurements. The returned
+// settings belong only to the receiver, never to scene generation or its cache.
+export function slamReceiverSettings(input){
+  if(input.slamVariant!=='motion' || input.route!=='free' || !isSplineSlam(input.rightMethod))return input;
+  return simulatorSettings({...input,route:'random',trajectory:undefined,slamModel:undefined});
+}
+
 // A SLAM comparison changes the physical trajectory used by both estimators.
 export function experimentSettings(raw={}) {
   const predict=raw.rightMethod==='spline-slam-predict' ||
@@ -51,11 +57,17 @@ export function experimentSettings(raw={}) {
   // Preserve the forward-only protocol of archived drives. Free motion has no exit or heading prior.
   const input=normalizeInput({...raw,rightMethod:method,trajectory:undefined});
   if(input.route!=='free' && raw.mapCalibration===wall100Revision && [3,10].includes(input.vehicles) && (!raw.splineInitializer || raw.splineInitializer==='spatial-tangent-20261204'))input.mapCalibration=wall100Revision;
-  const physical=isSplineSlam(method) && (input.route==='free' || raw.slamModel===freeSlamRevision);
-  const forward=isSplineSlam(method) && input.route!=='free' && (physical || bank || raw.slamForwardOnly===true || raw.trajectory==='slam-general-forward');
+  const physical=isSplineSlam(method) && raw.slamVariant==null && raw.slamModel===freeSlamRevision;
+  const geometry=raw.slamModel===geometrySlamRevision || (input.route==='free' && !physical);
+  const variant=isSplineSlam(method)?(raw.slamVariant??(geometry?'geometry':undefined)):undefined;
+  if(variant!=null){
+    if(!['geometry','motion'].includes(variant))throw new RangeError('Unknown SLAM variant');
+    input.slamVariant=variant;
+  }
+  const forward=isSplineSlam(method) && input.route!=='free' && (variant || physical || bank || raw.slamForwardOnly===true || raw.trajectory==='slam-general-forward');
   if(forward){
     // The simulated route is unchanged. Only the legacy estimator constrains its direction.
-    if(bank && !physical){
+    if(bank && !physical && !variant){
       if(input.scene!=='layered' || input.wallSide!=='upper' || ![3,10].includes(input.vehicles) || input.snapshots>100)
         throw new RangeError((predict?'Direct Predict':'Direct Bank C')+' needs an upper wall, 3 or 10 vehicles and 1–100 snapshots.');
       input.directBank=true;
@@ -105,8 +117,8 @@ export function experimentSettings(raw={}) {
   if(input.route!=='free' && !forward && method==='spline-slam-range' && (upper || raw.slamInitialHeading===true))input.slamInitialHeading=true;
   if(method!=='wmp')input.rightMethod=method;
   if(raw.upperMapRevision===upperMapRevision && input.mapCalibration===wall100Revision && input.scene==='layered' && input.wallSide==='upper' && input.sigmaP===0 && input.sigmaD===.4 && input.specular && (input.lambda0===0 || input.roughness===0) && input.fleetMotionRevision===closeFleetMotionRevision && (input.route==='straight' || input.routeRevision===upperRouteRevision))input.upperMapRevision=upperMapRevision;
-  if(physical){
-    input.slamModel=freeSlamRevision;
+  if(physical || variant==='geometry'){
+    input.slamModel=physical?freeSlamRevision:geometrySlamRevision;
     delete input.slamForwardOnly;
     delete input.slamInitialHeading;
     delete input.requireInitialV1Heading;

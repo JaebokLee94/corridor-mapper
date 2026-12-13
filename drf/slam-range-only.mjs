@@ -1,4 +1,4 @@
-import {EchoOnlySlam,readEchoLinks,initialReflectors} from './slam-echo-only.mjs?v=20261213-free-range';
+import {EchoOnlySlam,readEchoLinks,initialReflectors} from './slam-echo-only.mjs?v=20261213-free-range&geom=1';
 import {rangeShape} from './slam-direct-ranges.mjs';
 import {solve} from './pspt-math.mjs';
 
@@ -214,7 +214,7 @@ export class RangeOnlySlam {
     this.echo.finalT=this.finalT===undefined?undefined:this.finalT-(wire.t-localT);
     const fit=this.incompleteRanges && complete?recoverRangeShape:fitDistances;
     const update=localT===1?undefined:poses=>fit(poses,ranges,this.rangePriorSd);
-    const {knownStartsWorld,...result}=this.echo.step(packet,update);
+    const {knownStartsWorld,...result}=this.echo.step(packet,update,ranges);
     this.t=wire.t; this.anchor=anchor.slice();this.incompleteRanges=!complete;
     return {...result,posePopulation:'all',anchorWorld:anchor.slice(),ambiguous:true,poseEvidence:{...result.poseEvidence,
       directRangeCount:ranges.length,observedVehicles:heard.size,echoOnlyPrior:result.poseEvidence.priorOnly,

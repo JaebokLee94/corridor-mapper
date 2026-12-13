@@ -31,9 +31,15 @@ export function isSplineSlam(id) {
   return id==='spline-slam' || id==='spline-slam-range';
 }
 
+export const geometrySlamRevision='geometry-range-20261213';
+export const isGeometrySlam=input=>isSplineSlam(input.rightMethod) &&
+  (input.slamVariant==='geometry' || (input.slamVariant==null && input.slamModel===geometrySlamRevision));
+export const slamVariantName=(id,variant='geometry')=>
+  `EchoSpline-SLAM (${id==='spline-slam-range'?'Direct':'No Direct'} · ${variant==='motion'?'Motion prior':'Geometry only'})`;
+
+// Only a recorded revision selects the retired physical receiver.
 export const freeSlamRevision='free-range-20261213';
-export const isFreeSlam=input=>isSplineSlam(input.rightMethod) &&
-  (input.slamModel===freeSlamRevision || input.route==='free' || input.trajectory==='slam-layered-free');
+export const isFreeSlam=input=>isSplineSlam(input.rightMethod) && input.slamVariant==null && input.slamModel===freeSlamRevision;
 export const freeSlamName=id=>id==='spline-slam-range'
   ? 'EchoSpline-SLAM (Direct · no training)' : 'EchoSpline-SLAM (No Direct · no training)';
 
@@ -69,6 +75,8 @@ export function isDirectPredictRecord(protocol){
 
 // The same executable ID also appears in saved runs with older position sensors.
 export function recordedMethodName(protocol){
+  if(isSplineSlam(protocol?.id) && (protocol.slamVariant || protocol.revision===geometrySlamRevision))
+    return protocol.name ?? slamVariantName(protocol.id,protocol.slamVariant);
   if(protocol?.revision===freeSlamRevision)return protocol.name;
   if(protocol?.revision==='direct-bank-c-20261209' || isDirectPredictRecord(protocol))return protocol.name;
   if(protocol?.id==='spline-slam-range' && protocol.parameters?.knownInitialHeading)

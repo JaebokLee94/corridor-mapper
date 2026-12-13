@@ -1,9 +1,9 @@
 // No trajectory model or route parameters are passed to either solver.
 // Each packet contains measured echo paths and, for Direct, inter-vehicle
 // ranges. Survey coordinates are consumed once at the first snapshot.
-import {RangeOnlySlam} from './slam-range-only.mjs?v=20261213-free-range';
-import {EchoOnlySlam} from './slam-echo-only.mjs?v=20261213-free-range';
-import {freeSlamRevision,freeSlamName} from './right-methods.mjs?v=20261213-free-range';
+import {RangeOnlySlam} from './slam-range-only.mjs?v=20261213-free-range&geom=1';
+import {EchoOnlySlam} from './slam-echo-only.mjs?v=20261213-free-range&geom=1';
+import {freeSlamRevision,freeSlamName} from './right-methods.mjs?v=20261213-free-range&geom=1';
 
 const fit={priorSd:1.5,rangePriorSd:2,poseSteps:4,mapStride:5,motionMemory:0};
 export function freeProtocol({rightMethod:id,wallSide='upper'}){
@@ -17,7 +17,7 @@ export function freeProtocol({rightMethod:id,wallSide='upper'}){
       poseUpdate:'Local reflected path fit with a quadratic continuity penalty'+(direct?' and measured pair distances':''),
       wallReadout:'Physical EchoSpline on estimated poses',poseSteps:fit.poseSteps,priorSd:fit.priorSd,motionMemory:fit.motionMemory}};
 }
-export function makeFreeSlam({vehicles,rightMethod,sigmaD,snapshots,wallSide='upper'}){
+export function makeFreeSlam({vehicles,rightMethod,sigmaD,snapshots,wallSide='upper'},clearanceProposal){
   const Solver=rightMethod==='spline-slam-range'?RangeOnlySlam:EchoOnlySlam;
-  return new Solver({...fit,vehicles,sigmaD,finalT:snapshots,upperGauge:wallSide!=='both',wallSide});
+  return new Solver({...fit,clearanceProposal,vehicles,sigmaD,finalT:snapshots,upperGauge:wallSide!=='both',wallSide});
 }

@@ -265,41 +265,47 @@ export function readEchoLinks(configs,n){
  */
 export class EchoOnlySlam{
   constructor({vehicles,initializer=spatialInitializer,spacing=2,support,mapStride=8,finalT,sigmaD=.4,
-    stationaryCandidates,posePredictor,priorSd=.5,poseSteps=2,mapMode='spline',motionMemory=.75,upperGauge=false,wallSide}={}){
+    stationaryCandidates,posePredictor,clearanceProposal,priorSd=.5,poseSteps=2,mapMode='spline',motionMemory=.75,upperGauge=false,wallSide}={}){
     if(!Number.isFinite(motionMemory)||motionMemory<0||motionMemory>1)throw new RangeError('Invalid motion memory');
     if(!Number.isInteger(vehicles)||vehicles<2||vehicles>20||!Number.isInteger(mapStride)||mapStride<1||
        !Number.isInteger(poseSteps)||poseSteps<0||poseSteps>4||!(sigmaD>=0&&Number.isFinite(sigmaD))||!(priorSd>0&&Number.isFinite(priorSd)))throw new RangeError('Invalid echo-only SLAM settings');
     this.n=vehicles;this.stride=mapStride;this.finalT=finalT;this.sigma=Math.max(.05,sigmaD);this.spacing=spacing;
     this.localMap=mapMode==='local'?new EchoTangentMap():null;
-    this.motionMemory=motionMemory;
+    this.motionMemory=motionMemory;this.clearanceProposal=clearanceProposal;
     this.priorSd=priorSd;this.poseSteps=poseSteps;this.useDirectRanges=false;this.predict=posePredictor;
     // Selecting the wall side alone preserves EchoSpline's fit and measured support.
     this.options={upper:false,side:wallSide??(upperGauge?'upper':undefined),initializer,spacing,support,stationaryCandidates};
     this.spline=new EchoSpline(this.options);this.curves=[];this.walls=[];this.t=0;this.mapAmbiguous=false;
   }
-  step(wire,constrainPoses){
+  initializeReflectors(poses,links){
+    const planes=initialReflectors(poses,links,this.sigma);
+    const initial=this.localMap?localReflectors(poses,links,this.sigma,planes):planes;
+    this.walls=initial.map(w=>({...w,lo:w.lo-this.spacing,hi:w.hi+this.spacing}));
+    this.curves=initial.map(initialCurve).filter(line=>line.length);
+    this.localMap?.observe(initial,true);
+    this.mapAmbiguous=planes.length>1;
+    return this.curves.length>0;
+  }
+  step(wire,constrainPoses,ranges=[]){
     const {t,configs}=wire;
     if(t!==this.t+1||!Array.isArray(configs))throw new RangeError('Expected consecutive echo-only packets');
     const starts=wire.slamKnownStarts;
     if(t===1&&(!Array.isArray(starts)||starts.length!==this.n||!Array.from(starts).every(finitePoint))||
        t>1&&starts!==undefined)throw new RangeError('All surveyed starts are accepted once at snapshot 1');
     const links=readEchoLinks(configs,this.n);
+    let initialized=false;
     if(t===1){
       this.starts=copy(starts);this.poses=copy(starts);this.velocity=starts.map(()=>[0,0]);
       this.predictor=this.predict?.(copy(starts));
-      const planes=initialReflectors(starts,links,this.sigma);
-      const initial=this.localMap?localReflectors(starts,links,this.sigma,planes):planes;
-      this.walls=initial.map(w=>({...w,lo:w.lo-this.spacing,hi:w.hi+this.spacing}));
-      this.curves=initial.map(initialCurve).filter(line=>line.length);
-      this.localMap?.observe(initial,true);
-      this.mapAmbiguous=planes.length>1;
+      initialized=this.initializeReflectors(starts,links);
     }
     const predicted=this.predictor?.step(links),observed=new Set();
     for(const link of links)if(link.paths.length){observed.add(link.i);observed.add(link.j);}
     const previous=this.poses;
+    const geometry=this.clearanceProposal?.(previous,this.walls,links,ranges,this.sigma,this.priorSd);
     let registration={poses:previous,count:0,rank:0};
     if(t>1&&observed.size){
-      const proposal=previous.map((p,i)=>{
+      const proposal=geometry?.poses??previous.map((p,i)=>{
         if(!observed.has(i))return p;
         if(predicted&&finitePoint(predicted[i]))return predicted[i].slice();
         return p.map((v,k)=>v+this.motionMemory*this.velocity[i][k]);
@@ -313,6 +319,9 @@ export class EchoOnlySlam{
         throw new RangeError('Invalid range-constrained poses');
       this.poses=copy(constrained);
     }
+    // A sparse startup packet may have fewer than three usable pairs. Retry
+    // only on the current estimated formation, without reusing the survey.
+    if(geometry&&t>1&&!this.walls.length)initialized=this.initializeReflectors(this.poses,links);
     this.velocity=this.poses.map((p,i)=>p.map((v,k)=>t>1&&(observed.has(i)||constrainPoses)?v-previous[i][k]:0));
     this.spline.observe({t,configs:links.map(({i,j,paths})=>({i:i+1,j:j+1,pHat_i:this.poses[i],pHat_j:this.poses[j],paths}))});
     const update=observed.size>0&&t>=5&&(t===5||t===this.finalT||(t-5)%this.stride===0);
@@ -330,8 +339,9 @@ export class EchoOnlySlam{
     }
     this.t=t;
     return {estimatedPoses:copy(this.poses),knownStartsWorld:copy(this.starts),anchorWorld:this.starts[0].slice(),
-      curves:this.curves,candidates:[],mapUpdated:t===1?this.curves.length>0:update,ambiguous:this.mapAmbiguous,
+      curves:this.curves,candidates:[],mapUpdated:initialized||update,ambiguous:this.mapAmbiguous,
       poseEvidence:{matchedEchoes:registration.count,conditionalRank:registration.rank,poseDimensions:2*this.n,
-        observedVehicles:observed.size,priorOnly:t>1&&!registration.count}};
+        ...(geometry?{clearanceUpdates:geometry.count}:{}),
+        observedVehicles:observed.size,priorOnly:t>1&&!registration.count&&!geometry?.count}};
   }
 }

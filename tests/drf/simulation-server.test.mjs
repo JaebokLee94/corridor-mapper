@@ -71,6 +71,7 @@ test('local service rejects foreign origins, DNS rebinding, non-JSON and private
   const health=await (await fetch(base + '/api/health')).json();
   assert.equal(health.schema, 'echomap-server/1');
   assert.equal(health.freeSlamRevision, 'free-range-20261213');
+  assert.equal(health.geometrySlamRevision, 'geometry-range-20261213');
   assert.equal(health.slamEchoOnly, true);
   assert.equal(health.slamRangeOnly, true);
   assert.equal(health.slamAlgorithmRevision, 'cooperative-echo-gaps-20261207');
@@ -132,12 +133,14 @@ test('job finishes without any browser/event consumer; late reconnect recovers i
   assert.match(first, new RegExp(`id: ${state.seq}`)); assert.match(first, /event: notice/); abort.abort();
 });
 
-test('physical SLAM survives server normalization, worker setup and replay in both sensor modes',async t=>{
+test('both trained SLAM variants survive server normalization, worker setup and replay in both sensor modes',async t=>{
   const {base}=await ready(t);
-  for(const rightMethod of ['spline-slam','spline-slam-range']){
+  for(const rightMethod of ['spline-slam','spline-slam-range'])for(const slamVariant of ['geometry','motion']){
     const route=rightMethod==='spline-slam'?'random':'free';
     const request=simulatorPageSettings({...input,scene:'layered',wallSide:'upper',route,vehicles:3,specular:true,
-      rightMethod,speedProfile:'variable',slamForwardOnly:true,slamInitialHeading:true});
+      rightMethod,slamVariant,speedProfile:'variable',slamForwardOnly:true,slamInitialHeading:true});
+    // Direct API submissions without the page's variant metadata use the same free-drive default.
+    if(route==='free' && slamVariant==='geometry'){delete request.slamVariant;delete request.slamModel;}
     const response=await post(base,'/api/jobs',{input:request});
     assert.equal(response.status,201);
     const job=await response.json();
@@ -146,8 +149,10 @@ test('physical SLAM survives server normalization, worker setup and replay in bo
     const {scenario,protocol}=messages.find(m=>m.type==='prepared');
     assert.equal(scenario.input.trajectory,'slam-layered-'+route);
     assert.equal(scenario.input.speedProfile,'variable');
-    assert.equal(protocol.guarded.training,'None');
-    assert.equal(protocol.guarded.parameters.forwardOnly,false);
+    assert.equal(scenario.input.slamVariant,slamVariant);
+    assert(protocol.guarded.training && protocol.guarded.training!=='None');
+    assert.match(protocol.guarded.name,slamVariant==='geometry'?/Geometry only/:/Motion prior/);
+    assert.equal(protocol.guarded.parameters.forwardOnly,slamVariant==='motion');
     assert.equal(protocol.guarded.parameters.knownInitialHeading,false);
     assert.equal(protocol.guarded.parameters.useDirectRanges,rightMethod==='spline-slam-range');
     assert.equal(messages.filter(m=>m.type==='frame').length,request.snapshots);

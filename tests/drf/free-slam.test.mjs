@@ -1,42 +1,113 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {simulatorPageSettings,experimentSettings} from '../../drf/experiment-settings.mjs';
+import {simulatorPageSettings,simulatorSettings,experimentSettings,slamReceiverSettings} from '../../drf/experiment-settings.mjs';
 import {EchoComparison,echoProtocol} from '../../drf/echo-comparison.mjs';
 import {workerMethod} from '../../drf/method-client.mjs';
-import {freeSlamRevision,recordedMethodName} from '../../drf/right-methods.mjs';
+import {geometrySlamRevision,freeSlamRevision,isFreeSlam,isGeometrySlam,recordedMethodName,slamVariantName} from '../../drf/right-methods.mjs';
 import {createSceneGeometry,generateSnapshot} from '../../drf/scenario.mjs';
 import {receiverWire} from '../../drf/slam-measurements.mjs';
+import {truthCacheKey} from '../../drf/truth-cache.mjs';
 
 const routes=[{wallSide:'upper',route:'free'},{wallSide:'upper',route:'random'},
   {wallSide:'upper',route:'straight'},{wallSide:'lower'},{wallSide:'both'}];
 const methods=['spline-slam-range','spline-slam'];
 
-test('every fresh page run isolates the physical receiver from route and old model metadata',async()=>{
+async function initPacket(input){
+  let packet;
+  const worker={postMessage(message){packet=message;this.onmessage({data:{type:'initialized'}});},terminate(){}};
+  const client=workerMethod(worker,'guarded',input,[-1,99,-40,40]);
+  await client.ready;
+  client.close();
+  return packet;
+}
+
+test('every fresh page run defaults to the geometry model regardless of route and old model metadata',async()=>{
   for(const scene of routes)for(const rightMethod of methods){
     const input=simulatorPageSettings({...scene,rightMethod,vehicles:10,seed:502,snapshots:100,
-      slamInitialHeading:true,slamForwardOnly:true,directPredict:true,directBank:true});
+      slamModel:freeSlamRevision,slamInitialHeading:true,slamForwardOnly:true,directPredict:true,directBank:true});
     const repeat=experimentSettings(input);
-    assert.equal(repeat.slamModel,freeSlamRevision);
+    assert.equal(repeat.slamVariant,'geometry');
+    assert.equal(repeat.slamModel,geometrySlamRevision);
+    assert(isGeometrySlam(repeat)&&!isFreeSlam(repeat));
     assert.equal(repeat.trajectory,input.trajectory);
     assert(!repeat.slamInitialHeading&&!repeat.slamForwardOnly&&!repeat.directBank);
     const {guarded}=echoProtocol(repeat);
-    assert.equal(guarded.training,'None');
+    assert.equal(guarded.revision,geometrySlamRevision);
+    assert.equal(guarded.slamVariant,'geometry');
     assert.equal(guarded.parameters.motionMemory,0);
+    assert(guarded.training && guarded.training!=='None');
     assert.equal(guarded.parameters.wallSide,scene.wallSide);
-    assert.match(recordedMethodName(guarded),/no training/);
-    let packet;
-    const worker={postMessage(message){packet=message;this.onmessage({data:{type:'initialized'}});},terminate(){}};
-    const client=workerMethod(worker,'guarded',repeat,[-1,99,-40,40]);
-    await client.ready;
+    assert.equal(recordedMethodName(guarded),slamVariantName(rightMethod));
+    const packet=await initPacket(repeat);
+    assert.equal(packet.slamModel,geometrySlamRevision);
     assert.deepEqual(Object.keys(packet).sort(),
-      ['type','side','vehicles','rightMethod','echoKnotM','echoSupportM','snapshots','sigmaR','slamModel','wallSide'].sort());
+      ['type','side','vehicles','rightMethod','snapshots','sigmaR','slamModel','wallSide'].sort());
     const model=new EchoComparison({...packet,sigmaD:packet.sigmaR},undefined,'guarded');
     await model.loadModel();
     assert.deepEqual(model.protocol.guarded,guarded);
     assert(!model.upperTrained&&!model.rightCorrection&&!model.slam.directPredictor);
-    assert(!(model.slam.echo??model.slam).predict);
-    model.close();client.close();
+    model.close();
   }
+});
+
+test('motion uses the archived random model on the same free-drive measurements',async()=>{
+  for(const vehicles of [3,10])for(const rightMethod of methods){
+    const raw={wallSide:'upper',rightMethod,vehicles,seed:502,snapshots:100,sigmaD:.4,sigmaP:0,
+      roughness:0,lambda0:0,specular:true,resolution:.6,splineInitializer:'spatial-tangent-20261204'};
+    const geometry=simulatorPageSettings({...raw,route:'free'});
+    const input=experimentSettings(simulatorPageSettings({...geometry,slamVariant:'motion'}));
+    const archived=simulatorSettings({...raw,route:'random'});
+    assert.equal(input.trajectory,'slam-layered-free');
+    assert(!input.slamForwardOnly && !isGeometrySlam(input) && !isFreeSlam(input));
+    assert.equal(truthCacheKey(input),truthCacheKey(geometry));
+    assert.notEqual(truthCacheKey(input),truthCacheKey(archived));
+    assert.deepEqual(slamReceiverSettings(input),{...archived,slamVariant:'motion'});
+    const {echoSpline,guarded}=echoProtocol(input);
+    assert.deepEqual(echoSpline,echoProtocol(geometry).echoSpline);
+    assert.equal(guarded.revision,echoProtocol(archived).guarded.revision);
+    assert.equal(recordedMethodName(guarded),slamVariantName(rightMethod,'motion'));
+    const init=await initPacket(input);
+    assert.equal(init.layeredSlamMode,'random');
+    assert(init.randomWallReadoutRevision);
+    assert.deepEqual(init,{...await initPacket(archived),slamVariant:'motion'});
+    for(const key of ['seed','route','trajectory','domain','wallModel','poses','truth'])assert(!Object.hasOwn(init,key));
+    const packets=[geometry,input].map(settings=>{
+      const {spans,wallModel}=createSceneGeometry(settings);
+      return [1,39,96].map(t=>receiverWire(generateSnapshot(settings,spans,t,wallModel).wire,rightMethod,settings));
+    });
+    assert.deepEqual(packets[1],packets[0]);
+  }
+});
+
+test('motion keeps the general learned proposal outside the route-specific model sizes',async()=>{
+  for(const rightMethod of methods)for(const [vehicles,snapshots] of [[5,100],[3,101],[10,120]]){
+    const input=simulatorPageSettings({rightMethod,vehicles,snapshots,wallSide:'upper',route:'free',slamVariant:'motion'});
+    const init=await initPacket(input);
+    assert.equal(init.layeredSlamMode,undefined);
+    assert.equal(init.slamForwardOnly,true);
+    const model=new EchoComparison({...init,sigmaD:init.sigmaR},undefined,'guarded');
+    assert.equal(model.protocol.guarded.revision,echoProtocol(input).guarded.revision);
+    assert.equal(model.protocol.guarded.name,slamVariantName(rightMethod,'motion'));
+    assert.equal(typeof model.slam.poseEstimator.step,'function');
+    model.close();
+  }
+});
+
+test('only legacy replays retain the physical model',()=>{
+  const raw={wallSide:'upper',rightMethod:'spline-slam-range',vehicles:3,snapshots:10};
+  for(const route of ['free','random']){
+    const old=experimentSettings({...raw,route,slamModel:freeSlamRevision});
+    assert(isFreeSlam(old) && !isGeometrySlam(old));
+    const {guarded}=echoProtocol(old);
+    assert.equal(guarded.training,'None');
+    assert.match(recordedMethodName(guarded),/no training/);
+    assert(isGeometrySlam(simulatorPageSettings(old)));
+  }
+  assert(!isFreeSlam({...raw,route:'free'}));
+  assert(isGeometrySlam(experimentSettings({...raw,route:'free'})));
+  assert(isGeometrySlam(simulatorSettings({...raw,route:'free'})));
+  assert.throws(()=>simulatorPageSettings({...raw,slamVariant:'untrained'}),/Unknown SLAM variant/);
+  assert(!Object.hasOwn(simulatorPageSettings({...raw,rightMethod:'wmp'}),'slamVariant'));
 });
 
 test('identical receiver packets yield identical estimates even if a different drive was selected',async()=>{

@@ -1,10 +1,10 @@
 import {measureSlamWire,receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
-import { experimentSettings, simulatorPageSettings } from './experiment-settings.mjs?v=20261213-free-range&accuracy=20261212&pose=echo-gru1&wall=free-range1';
+import { experimentSettings, simulatorPageSettings } from './experiment-settings.mjs?v=20261213-free-range&accuracy=20261212&pose=echo-gru1&wall=static-geometry1';
 import { preparePublicScenario } from './public-measure.mjs?v=20261213-free-range';
-import { workerMethod } from './method-client.mjs?v=20261208-upper-map-speed&pose=echo-gru1&wall=free-range1';
+import { workerMethod } from './method-client.mjs?v=20261208-upper-map-speed&pose=echo-gru1&wall=static-geometry1';
 import { createGrid } from './field.mjs?v=20261119-cnn-stride4';
 import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261209-shared-compute';
-import { activeRightMethods, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261213-free-range';
+import { activeRightMethods, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261213-free-range&geom=1';
 import { percentile } from './statistics.mjs';
 
 export const benchmarkMethods = ['echoSpline', ...activeRightMethods];
@@ -151,6 +151,9 @@ export function benchmarkDisplayRows(record) {
       maxCandidatePatchDisplacementBoundM:trial.maxCandidatePatchDisplacementBoundM ?? 0,
       discreteOutputChanges:trial.discreteOutputChanges ?? 0});
   }
+  for (const row of rows) {
+    if (isSplineSlam(row.method)) row.slamVariant=record.cases?.find(c=>c.id===row.caseId)?.input.slamVariant;
+  }
   return rows;
 }
 export function expectedGpuStages(method, variant) {
@@ -161,7 +164,7 @@ export function expectedGpuStages(method, variant) {
 }
 const abortError = () => new DOMException('Benchmark cancelled', 'AbortError');
 function productionMethod(method, input, domain) {
-  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261213-free-range&accuracy=dec8-fit-v2&pose=echo-gru1&wall=free-range1', import.meta.url), { type: 'module' });
+  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261213-free-range&accuracy=dec8-fit-v2&pose=echo-gru1&wall=static-geometry1', import.meta.url), { type: 'module' });
   return workerMethod(worker, method === 'echoSpline' ? 'echoSpline' : 'guarded', input, domain);
 }
 
@@ -213,7 +216,10 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
   async function trial(scene, condition, job, references, retained) {
     const { id: variantId, ...override } = job.variant;
     const { echoBackend, computeDevice, ...base } = condition.input;
-    const input = { ...base, ...override, rightMethod: job.method === 'echoSpline' ? 'wmp' : job.method };
+    const requested = { ...base, ...override, rightMethod: job.method === 'echoSpline' ? 'wmp' : job.method };
+    // Recompute method-specific calibration when both receivers share one range sequence.
+    const input = condition.publicSettings ? simulatorPageSettings(requested) : requested;
+    if (base.trajectory) input.trajectory=base.trajectory;
     const run = { caseId: condition.id, method: job.method, variant: job.variant, round: job.round,
       stage: job.stage, status: 'running', rows: [], visibilityEvents: [], started: new Date().toISOString() };
     record.trials.push(run);
