@@ -6,6 +6,7 @@ import {createSceneGeometry,generateScenario,generateSnapshot,generateTruthSnaps
 import {createScenarioPreparer} from '../../drf/prepare-scenario.mjs';
 import {createTruthCache} from '../../drf/truth-cache.mjs';
 import {receiverWire} from '../../drf/slam-measurements.mjs';
+import {comparisonLane,simulatorPageSettings} from '../../drf/experiment-settings.mjs';
 import {fetchPublicScene} from '../../drf/public-measure.mjs';
 import {remoteScenario} from '../../tools/dgx/client.mjs';
 
@@ -55,6 +56,59 @@ test('No Direct AP surveys and Direct ranges coexist on the same free-drive pack
     assert.equal('slamAP' in receiverWire(both,echo),false);
     assert.equal(both.slamAP.ranges.length,t===1?0:6);
     assert.equal(both.slamDirectRanges.length,3);
+  }
+});
+
+for(const apMode of ['uniform24','timed24'])test(apMode+' works in either pane without exposing AP ranges to Motion prior',()=>{
+  const raw={...base,scene:'layered',wallSide:'upper',route:'free',snapshots:100,apMode};
+  const geometry=createSceneGeometry(simulatorPageSettings({...raw,rightMethod:direct}));
+  for(const [leftMethod,rightMethod] of [[direct,echo],[echo,direct],[direct,direct]]){
+    for(const [leftSlamVariant,slamVariant] of [['geometry','geometry'],['motion','geometry'],['geometry','motion']]){
+      const input=simulatorPageSettings({...raw,leftMethod,rightMethod,leftSlamVariant,slamVariant});
+      const left=comparisonLane(input,'echoSpline').input,right=comparisonLane(input,'guarded').input;
+      const first=leftMethod===direct&&leftSlamVariant==='geometry' || rightMethod===direct&&slamVariant==='geometry';
+      for(const t of [1,2]){
+        const generate=cfg=>generateSnapshot(cfg,geometry.spans,t,geometry.wallModel).wire;
+        const both=generate(input);
+        assert.equal(both.slamAP.ranges.length,t===1&&!first?0:6);
+        for(const [method,variant,lane] of [[leftMethod,leftSlamVariant,left],[rightMethod,slamVariant,right]]){
+          const packet=receiverWire(both,method,lane);
+          assert.deepEqual(packet,receiverWire(generate(lane),method,lane));
+          if(variant==='motion')assert(!('slamAP' in packet));
+          else assert.equal(packet.slamAP.ranges.length,t===1&&method===echo?0:6);
+        }
+      }
+    }
+  }
+});
+
+test('Timed 24 cache and public/DGX replays preserve the preceding position across measurement blocks',async t=>{
+  const raw=simulatorPageSettings({...base,scene:'layered',wallSide:'upper',route:'free',snapshots:100,
+    leftMethod:direct,rightMethod:echo,apMode:'timed24'});
+  const {apMode,...physical}=normalizeInput(raw),geometry=createSceneGeometry(physical);
+  const cache=createTruthCache({persistent:null,packaged:null}),prepare=createScenarioPreparer({cache});
+  const uniform=await prepare({...raw,apMode:'uniform24'}),timed=await prepare(raw);
+  assert.equal(cache.stats().generated,1);
+  assert.deepEqual(uniform.wire[0],timed.wire[0]);
+  assert.notDeepEqual(uniform.wire[1].slamAP,timed.wire[1].slamAP);
+  const transport=node=>async (_,req)=>{
+    const {input,start,end}=JSON.parse(req.body);
+    assert.deepEqual(input,physical);
+    const frames=Array.from({length:end-start+1},(_,i)=>
+      (node?generateSnapshot:generateTruthSnapshot)(input,geometry.spans,start+i,geometry.wallModel));
+    const reply={start,end,frames,...(start===1?{geometry}:{})};
+    return new Response(gzipSync(node?serialize(reply):JSON.stringify(reply)),{headers:{'x-echomap-protocol':'1'}});
+  };
+  const publicScene=await fetchPublicScene(raw,()=>{},transport(false));
+  t.mock.method(globalThis,'fetch',transport(true));
+  const nodeScene=await remoteScenario(raw,'http://127.0.0.1');
+  for(const k of [1,12,24,99]){
+    const reference=generateSnapshot(raw,geometry.spans,k+1,geometry.wallModel).wire;
+    for(const scene of [timed,publicScene,nodeScene]){
+      assert.deepEqual(scene.wire[k].slamAP,reference.slamAP);
+      assert.deepEqual(Object.keys(scene.wire[k].slamAP),['ranges']);
+      assert.deepEqual(scene.wire[k].slamDirectRanges,uniform.wire[k].slamDirectRanges);
+    }
   }
 });
 

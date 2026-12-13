@@ -18,7 +18,7 @@ function configuredEndpoint() {
 export async function remoteScenario(raw, endpoint, progress=()=>{}, physicalOnly=false) {
   const input=normalizeInput(raw), url=new URL('/v1/measure',endpoint);
   const {requireInitialV1Heading,apMode,...physicalInput}=input;
-  const {leftMethod,rightMethod,slamInitialHeading}=measurementInput(input,raw);
+  const {leftMethod,rightMethod,leftSlamVariant,slamVariant,slamInitialHeading}=measurementInput(input,raw);
   const needHeading=requireInitialV1Heading===true || slamInitialHeading;
   if(url.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(url.hostname)) throw new Error('Use a loopback SSH tunnel');
   const started=performance.now(), truth=Array(input.snapshots), wire=Array(input.snapshots);
@@ -56,7 +56,7 @@ export async function remoteScenario(raw, endpoint, progress=()=>{}, physicalOnl
   }
   if(physicalOnly) return {vehicles:input.vehicles,snapshots:input.snapshots,geometry,truth};
   return withSlamMeasurements({input,...geometry,truth,wire,simulatorMs:performance.now()-started,measurementBackend:'dgx-cuda',measurementBytes:bytes},
-    rightMethod,{leftMethod,slamInitialHeading,v1InitialHeadingRad});
+    rightMethod,{leftMethod,leftSlamVariant,slamVariant,slamInitialHeading,v1InitialHeadingRad});
 }
 // Keep Linux/CUDA-produced paths separate from the original CPU bank. Preserve its
 // noise-independent key, capacity checks and eviction limits for seeds 1–10.

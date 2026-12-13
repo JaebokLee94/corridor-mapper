@@ -1,4 +1,4 @@
-import {wallEndProgress} from './paper-preset.mjs?v=20261213-pairfit';
+import {wallEndProgress} from './paper-preset.mjs?v=20261213-direct-ap';
 import {createRng} from './rng.mjs';
 import {twoLayerWallBounds} from './wall.mjs';
 

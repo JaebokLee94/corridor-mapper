@@ -1,5 +1,5 @@
-import { normalizeInput, measurementInput, createSceneGeometry, generateTruthSnapshot, measureTruthSnapshot, generateSnapshot } from './scenario.mjs?v=20261213-pairfit';
-import { getTruthBundle } from './truth-cache.mjs?v=20261213-pairfit';
+import { normalizeInput, measurementInput, createSceneGeometry, generateTruthSnapshot, measureTruthSnapshot, generateSnapshot } from './scenario.mjs?v=20261213-direct-ap';
+import { getTruthBundle } from './truth-cache.mjs?v=20261213-direct-ap';
 
 const eligible = input => input.seed >= 1 && input.seed <= 10 && input.vehicles <= 10;
 /** Read existing raw paths only. A miss must never generate paths, add noise or
@@ -87,7 +87,7 @@ export function createScenarioPreparer({ cache = { getTruthBundle }, yieldTask =
     for (let t = 1; t <= input.snapshots; t++) {
       // Also checks cancellation after an asynchronous disk/network cache read.
       report(t);
-      const measured = measureTruthSnapshot(measuredInput, bundle.truth[t - 1]);
+      const measured = measureTruthSnapshot(measuredInput, bundle.truth[t - 1], truth.at(-1)?.p);
       truth.push(measured.truth); wire.push(measured.wire);
       onMeasured?.(wire, bundle.geometry.domain);
       if (t % 8 === 0) await yieldTask();

@@ -1,8 +1,8 @@
-import {EchoOnlySlam,readEchoLinks,initialReflectors} from './slam-echo-only.mjs?v=20261213-pairfit&geom=2';
+import {EchoOnlySlam,readEchoLinks,initialReflectors} from './slam-echo-only.mjs?v=20261213-direct-ap&geom=2';
 import {rangeShape} from './slam-direct-ranges.mjs';
 import {solve} from './pspt-math.mjs';
 
-function readRanges(readings, n, defaultSd) {
+export function readRanges(readings, n, defaultSd) {
   if (!Array.isArray(readings)) throw new TypeError('Expected direct range measurements');
   const seen = new Set();
   return readings.map(({i,j,dHat,sigmaD=defaultSd}) => {
@@ -33,25 +33,30 @@ function geometrySeed(n, ranges) {
 function rangeLoss(points,prior,ranges,precision){
   let loss=0;
   for(const {i,j,dHat,weight} of ranges)loss+=weight*(Math.hypot(points[i][0]-points[j][0],points[i][1]-points[j][1])-dHat)**2;
-  for(let i=0;i<prior.length;i++)loss+=precision*((points[i][0]-prior[i][0])**2+(points[i][1]-prior[i][1])**2);
+  for(let i=0;i<prior.length;i++)loss+=(precision[i]??precision)*((points[i][0]-prior[i][0])**2+(points[i][1]-prior[i][1])**2);
   return loss;
 }
 
 // Minimize sum w_ij (|p_i-p_j|-d_ij)^2 plus a quadratic penalty around
-// the current echo-based pose proposal. Translation is unconstrained by ranges.
+// the current echo-based pose proposal. Pair ranges alone leave translation free.
 // Poses [V,2] and lengths are in metres. O(V³ + E) per Gauss–Newton iteration.
-function fitDistances(prior, ranges, priorSd, seed=prior) {
+// Optional fixed sites follow the moving vehicles in the range indices. They
+// contribute residuals but add no variables. priorSd is scalar or one value per car.
+export function fitDistances(prior, ranges, priorSd, seed=prior, fixed=[]) {
   if (!ranges.length) return prior;
   let points=seed.map(p=>p.slice());
-  const dim=points.length*2, precision=1/(priorSd*priorSd);
-  const cost=proposal=>rangeLoss(proposal,prior,ranges,precision);
+  const n=points.length,dim=n*2;
+  const precision=prior.map((_,i)=>1/(priorSd[i]??priorSd)**2);
+  const cost=proposal=>rangeLoss(fixed.length?proposal.concat(fixed):proposal,prior,ranges,precision);
   for(let iter=0;iter<6;iter++){
-    const H=Array.from({length:dim},(_,i)=>Array.from({length:dim},(_,j)=>i===j?precision:0));
-    const rhs=points.flatMap(([x,y],i)=>[precision*(prior[i][0]-x),precision*(prior[i][1]-y)]);
+    const H=Array.from({length:dim},(_,i)=>Array.from({length:dim},(_,j)=>i===j?precision[i>>1]:0));
+    const rhs=points.flatMap(([x,y],i)=>[precision[i]*(prior[i][0]-x),precision[i]*(prior[i][1]-y)]);
     for(const {i,j,dHat,weight} of ranges){
-      const dx=points[i][0]-points[j][0],dy=points[i][1]-points[j][1],r=Math.hypot(dx,dy);
+      const other=j<n?points[j]:fixed[j-n];
+      const dx=points[i][0]-other[0],dy=points[i][1]-other[1],r=Math.hypot(dx,dy);
       if(r<1e-9)continue;
-      const jac=[[2*i,dx/r],[2*i+1,dy/r],[2*j,-dx/r],[2*j+1,-dy/r]];
+      const jac=[[2*i,dx/r],[2*i+1,dy/r]];
+      if(j<n)jac.push([2*j,-dx/r],[2*j+1,-dy/r]);
       for(const [k,u] of jac){
         rhs[k]-=weight*(r-dHat)*u;
         for(const [l,v] of jac) H[k][l]+=weight*u*v;

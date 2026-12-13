@@ -1,4 +1,4 @@
-import { truthCacheKey } from './truth-cache.mjs?v=20261213-pairfit';
+import { truthCacheKey } from './truth-cache.mjs?v=20261213-direct-ap';
 
 function identity(input) {
   if (!input || !Number.isInteger(input.seed) || input.seed < 1 || input.seed > 10

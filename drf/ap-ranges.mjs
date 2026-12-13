@@ -7,6 +7,7 @@ export const apPlans={};
 for(const mode of ['uniform','adaptive'])for(const m of [3,6,12])apPlans[mode+2*m]={mode,m};
 // Calibrated on static survey points, 0.4 m range noise. No drive data.
 apPlans.target12={mode:'target',m:6,threshold:.16580882602857708};
+apPlans.timed24={mode:'uniform',m:12,timed:true};
 export const apLayouts={
   fixed1:[[0,-40]],
   fixed2:[[0,-40],[100,-40]],
@@ -24,6 +25,7 @@ export const apLayouts={
 
 export function apLabel(mode){
   const plan=apPlans[mode];
+  if(plan?.timed)return '2 APs · Timed 24';
   if(plan?.mode==='target')return '2 APs · Target 0.41 m';
   if(plan)return '2 APs · '+(plan.mode==='uniform'?'Uniform ':'Adaptive ')+(2*plan.m);
   if(mode==='fixed1')return '1 fixed AP';
@@ -70,13 +72,23 @@ export function allocatePairs(first,second,baselineSq,sigma,{mode,m,threshold}){
 
 // Draw the two pilots from the same slots as the original entry survey.
 // Only acquire requested repeats. Each pair adds one sample per AP.
-// Compressed row [car, negative AP id, mean range in m, count] is sufficient
-// for iid Gaussian residuals. No coordinates or unrequested samples on wire.
-function measureRepeated(anchors,poses,t,seed,sigma,plan){
-  if(t===1)return {ranges:[]};
+// Wire row [car, negative AP id, mean range in m, count]. Timed 24 samples
+// the interpolated sensor pose at ages 0.40 to 0.10 snapshot, except at t=1.
+// Only the range mean reaches the receiver, so the within-burst slope is lost.
+function measureRepeated(anchors,poses,t,seed,sigma,plan,previousPoses){
   const n=poses.length,[[x,y],[u,v]]=anchors;
-  const distances=anchors.map(([a,b])=>poses.map(([px,py])=>Math.hypot(px-a,py-b)));
-  const read=(k,i,j)=>distances[k][i]+sigma*createRng(seed,'ap',i,t,2*j+k).normal();
+  const timed=plan.timed && t>1;
+  if(timed && (!Array.isArray(previousPoses) || poses.some((_,i)=>{
+    const p=previousPoses[i];
+    return !Array.isArray(p)||p.length!==2||!Number.isFinite(p[0])||!Number.isFinite(p[1]);
+  })))throw new RangeError('Timed APs require previous sensor positions');
+  const distances=timed?null:anchors.map(([a,b])=>poses.map(([px,py])=>Math.hypot(px-a,py-b)));
+  const read=(k,i,j)=>{
+    const noise=sigma*createRng(seed,'ap',i,t,2*j+k).normal();
+    if(!timed)return distances[k][i]+noise;
+    const [a,b]=anchors[k],[px,py]=previousPoses[i],[qx,qy]=poses[i],age=.10+.30*(11-j)/11;
+    return Math.hypot(px+(qx-px)*(1-age)-a,py+(qy-py)*(1-age)-b)+noise;
+  };
   const pilot=anchors.map((_,k)=>poses.map((_,i)=>read(k,i,0)));
   const counts=allocatePairs(pilot[0],pilot[1],(u-x)**2+(v-y)**2,sigma,plan);
   const ranges=[];
@@ -89,13 +101,14 @@ function measureRepeated(anchors,poses,t,seed,sigma,plan){
   return {ranges};
 }
 
-// Sensor only. The single-reading surveys use one noisy range per car/site at t > 1. The same noise draw
-// follows each AP slot across layouts. IDs -1 through -K identify sites.
+// Only Direct needs AP ranges during the initial survey, when just V1 is known.
+// The same noise draw follows each AP slot across layouts. IDs -1 through -K identify sites.
 // No AP echoes or transmitted vehicle coordinates. O(N K) time and storage.
-export function measureAP(anchors,poses,t,seed,sigmaD,plan){
-  if(plan)return measureRepeated(anchors,poses,t,seed,sigmaD,plan);
+export function measureAP(anchors,poses,t,seed,sigmaD,plan,includeFirst=false,previousPoses){
+  if(t===1&&!includeFirst)return {ranges:[]};
+  if(plan)return measureRepeated(anchors,poses,t,seed,sigmaD,plan,previousPoses);
   const ranges=[];
-  if(t>1)for(const [k,[a,b]] of anchors.entries()){
+  for(const [k,[a,b]] of anchors.entries()){
     for(const [i,[x,y]] of poses.entries()){
       const noise=createRng(seed,'ap',i,t,k).normal();
       ranges.push([i,-1-k,Math.hypot(x-a,y-b)+sigmaD*noise]);

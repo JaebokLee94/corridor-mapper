@@ -1,17 +1,17 @@
 import {upperMapRevision} from './upper-map-revision.mjs?v=20261208-upper-map-speed';
-import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-pairfit&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-direct-ap&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
-import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261213-pairfit';
-import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261213-pairfit';
+import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261213-direct-ap';
+import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261213-direct-ap';
 import {echoFitRevision,isSpatialInitializer,spatialInitializer} from './echospline-spatial.mjs?v=20261213-consensus';
-import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261213-pairfit';
+import {usesAP} from './slam-measurements.mjs?v=20261213-direct-ap';
+import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261213-direct-ap';
 
-import { supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261213-pairfit&geom=2';
+import { supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261213-direct-ap&geom=2';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
 export const pairFitRevision='pair-consensus-20261213';
 export const customComparison=input=>!!(input.leftMethod && input.leftMethod!=='echoSpline') || input.rightMethod==='echoSpline';
-const canUseAP=(method,variant)=>method==='spline-slam' && (variant??'geometry')==='geometry';
 
 // A slot is a display position. The native implementation still exposes the
 // spline as echoSpline and its alternative estimator as guarded.
@@ -20,7 +20,7 @@ export function comparisonLane(input,slot){
   const {leftMethod='echoSpline',leftSlamVariant,...base}=input;
   const left=slot==='echoSpline',id=left?leftMethod:canonicalRightMethod(input.rightMethod);
   const variant=left?leftSlamVariant:input.slamVariant;
-  if(!canUseAP(id,variant))delete base.apMode;
+  if(!usesAP(id,base.apMode,variant))delete base.apMode;
   if(left){
     // Normalize independently, so the other slot's SLAM model, map calibration
     // and sensor choices never select the model in this slot.
@@ -38,7 +38,7 @@ function comparisonSettings(raw){
   const id=canonicalRightMethod(leftMethod);
   if(id!=='echoSpline' && !Object.hasOwn(rightMethods,id))throw new RangeError('Unknown left-hand comparison method');
   if(base.rightMethod==='echoSpline')delete base.rightMethod;
-  if(canUseAP(id,leftSlamVariant) && !canUseAP(base.rightMethod,base.slamVariant))delete base.apMode;
+  if(usesAP(id,raw.apMode,leftSlamVariant) && !usesAP(base.rightMethod,raw.apMode,base.slamVariant))delete base.apMode;
   const result=experimentSettings(base);
   if(raw.rightMethod==='echoSpline')result.rightMethod='echoSpline';
   if(id!=='echoSpline')result.leftMethod=id;
@@ -114,8 +114,8 @@ export function experimentSettings(raw={}) {
     if(!['geometry','motion','matching'].includes(variant))throw new RangeError('Unknown SLAM variant');
     input.slamVariant=variant;
   }
-  if(input.apMode && (method!=='spline-slam' || variant!=='geometry' || physical))
-    throw new RangeError('APs require EchoSpline-SLAM (No Direct · Geometry only).');
+  if(input.apMode && (!usesAP(method,input.apMode,variant) || physical))
+    throw new RangeError('APs require Geometry only. Direct supports Uniform 24 and Timed 24.');
   const forward=isSplineSlam(method) && input.route!=='free' && (variant || physical || bank || raw.slamForwardOnly===true || raw.trajectory==='slam-general-forward');
   if(forward){
     // The simulated route is unchanged. Only the legacy estimator constrains its direction.

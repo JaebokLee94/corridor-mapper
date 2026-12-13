@@ -10,15 +10,15 @@ import { specularPoints } from './specular.mjs?v=20261002-model8';
 import { diffuseProfile, sampleDiffuse } from './diffuse.mjs?v=20261002-model8';
 import { createRng } from './rng.mjs';
 import { createUpperVariedRoute, UPPER_VARIED_ROUTE } from './upper-varied-route.mjs';
-import {apLayouts} from './ap-ranges.mjs?v=20261213-pairfit';
-import {freePoses} from './free-route.mjs?v=20261213-pairfit';
-import {layeredForwardPose} from './layered-forward-route.mjs?v=20261213-pairfit';
+import {apLayouts} from './ap-ranges.mjs?v=20261213-direct-ap';
+import {freePoses} from './free-route.mjs?v=20261213-direct-ap';
+import {layeredForwardPose} from './layered-forward-route.mjs?v=20261213-direct-ap';
 import {createGeneralForwardRoute, GENERAL_FORWARD_ROUTE} from './general-forward-route.mjs';
-import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261213-pairfit';
+import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261213-direct-ap';
 import { makeWire } from './wire.mjs';
-import { measureSlamWire } from './slam-measurements.mjs?v=20261213-pairfit';
+import { measureSlamWire } from './slam-measurements.mjs?v=20261213-direct-ap';
 
-import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress, freeRouteRevision, fleetMotionRevision, closeFleetMotionRevision, usesCloseFleet } from './paper-preset.mjs?v=20261213-pairfit';
+import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress, freeRouteRevision, fleetMotionRevision, closeFleetMotionRevision, usesCloseFleet } from './paper-preset.mjs?v=20261213-direct-ap';
 
 export const DEFAULT_INPUT = Object.freeze({
   scene: 'layered', wallSide: 'both', vehicles: 10, snapshots: 120, sigmaP: 0, sigmaD: 0.4,
@@ -108,7 +108,8 @@ function needsHeading(raw) {
     (raw.leftMethod==='spline-slam-range' || raw.rightMethod==='spline-slam-range');
 }
 export function measurementInput(input,raw={}) {
-  return {...input,leftMethod:raw.leftMethod,rightMethod:raw.rightMethod,slamInitialHeading:needsHeading(raw)};
+  return {...input,leftMethod:raw.leftMethod,rightMethod:raw.rightMethod,
+    leftSlamVariant:raw.leftSlamVariant,slamVariant:raw.slamVariant,slamInitialHeading:needsHeading(raw)};
 }
 // Archived layered inputs predate the explicit 100 m wall span.
 export const LAYERED_DOMAIN = Object.freeze([0, 80, -20, 50]);
@@ -388,6 +389,7 @@ export function generateTruthSnapshot(raw, spans, t, wallModel = null) {
 
 /** Apply current noise and observation settings to a physical snapshot.
  * Input: raw truth for Vmax vehicles and matching physical settings/seed.
+ * Timed APs also use the preceding sensor positions [V,2] in m after t=1.
  * Output: legacy {truth,wire} for V<=Vmax, with new owned arrays. Only wire's
  * measured positions/covariances/ranges may cross into an online estimator.
  * Pair filtering uses vehicle IDs, not a prefix of the Vmax pair array.
@@ -396,7 +398,7 @@ export function generateTruthSnapshot(raw, spans, t, wallModel = null) {
  * Work O(Vmax^2+points), or O(points log points) when resolution merging sorts;
  * memory O(V+selected points). No field, estimator or evaluation result is reused.
  */
-export function measureTruthSnapshot(raw, snapshot) {
+export function measureTruthSnapshot(raw, snapshot, previousPoses) {
   const input = normalizeInput(raw), t = snapshot?.t, positions = snapshot?.p;
   if (!Number.isInteger(t) || t < 1 || t > input.snapshots) throw new RangeError('Truth snapshot is outside the requested time prefix');
   if (!Array.isArray(positions) || positions.length < input.vehicles || positions.length > 20
@@ -451,11 +453,13 @@ export function measureTruthSnapshot(raw, snapshot) {
   }
   const sensors=measurementInput(input,raw);
   const heading=t===1 && sensors.slamInitialHeading ? snapshot.v1InitialHeadingRad : undefined;
-  return { truth, wire: measureSlamWire(makeWire(measured), p, sensors, sensors.rightMethod, heading) };
+  return { truth, wire: measureSlamWire(makeWire(measured), p, sensors, sensors.rightMethod, heading, previousPoses) };
 }
 /** Uncached composition preserves the existing truth/wire contract. */
 export function generateSnapshot(input, spans, t, wallModel = null) {
-  return measureTruthSnapshot(input, generateTruthSnapshot(input, spans, t, wallModel));
+  const snapshot=generateTruthSnapshot(input,spans,t,wallModel);
+  const previous=input.apMode==='timed24' && t>1 ? truePoses(t-1,snapshot.p.length,wallModel,input.trajectory) : undefined;
+  return measureTruthSnapshot(input,snapshot,previous);
 }
 export async function generateScenario(raw, progress = () => {}) {
   const started = performance.now(), input = normalizeInput(raw), geometry = createSceneGeometry(input);

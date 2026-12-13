@@ -1,7 +1,7 @@
-import {matchesPhysicalSettings} from './paper-preset.mjs?v=20261213-pairfit';
-import {normalizeInput,measurementInput,measureTruthSnapshot} from './scenario.mjs?v=20261213-pairfit';
-import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261213-pairfit';
-import {liveDgxInitialHeading} from './live-dgx-heading.mjs?v=20261213-pairfit';
+import {matchesPhysicalSettings} from './paper-preset.mjs?v=20261213-direct-ap';
+import {normalizeInput,measurementInput,measureTruthSnapshot} from './scenario.mjs?v=20261213-direct-ap';
+import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261213-direct-ap';
+import {liveDgxInitialHeading} from './live-dgx-heading.mjs?v=20261213-direct-ap';
 
 const publicOrigin='https://jaeboklee94.github.io', endpoint='https://echomap-measure.umkuku-auth.workers.dev/v1/physical';
 // Keep cached physical paths and online inference separate. Public clients apply the same seeded noise locally.
@@ -23,7 +23,7 @@ export async function fetchPublicScene(rawInput,progress,fetchBlock=fetch){
      if(frame.t!==start+k)throw Error('H200 snapshot out of order');
      const source = frame.t===1 && measuredInput.slamInitialHeading
        ? {...frame,v1InitialHeadingRad:liveDgxInitialHeading(input,geometry,frame.p?.[0],frame.v1InitialHeadingRad)} : frame;
-     const measured=measureTruthSnapshot(measuredInput,source);truth.push(measured.truth);wire.push(measured.wire);
+     const measured=measureTruthSnapshot(measuredInput,source,truth.at(-1)?.p);truth.push(measured.truth);wire.push(measured.wire);
    }
    progress(end,input.snapshots);
  }

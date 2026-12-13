@@ -1,31 +1,32 @@
-import {apLayouts,apLabel} from './ap-ranges.mjs?v=20261213-pairfit';
+import {apLayouts,apLabel} from './ap-ranges.mjs?v=20261213-direct-ap';
+import {usesAP} from './slam-measurements.mjs?v=20261213-direct-ap';
 import {upperRouteRevision,upperEstimatorRevision} from './upper-route-revision.mjs?v=20261208-echo-lateral';
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
-import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261213-pairfit';
+import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261213-direct-ap';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { comparisonLane, simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261213-pairfit&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261213-pairfit';
-import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261213-pairfit';
+import { comparisonLane, simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261213-direct-ap&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261213-direct-ap';
+import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261213-direct-ap';
 import { wallXRange } from './wall-extent.mjs';
 import { renderMath } from './latex.mjs';
 import { setMathText } from './dom-math.mjs';
 import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261207-upper-forward';
-import { sweepCsv } from './sweep-export.mjs?v=20261213-pairfit';
-import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261213-pairfit';
+import { sweepCsv } from './sweep-export.mjs?v=20261213-direct-ap';
+import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261213-direct-ap';
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261209-shared-compute';
-import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261213-pairfit';
-import { rightMethods, slamVariantName, geometrySlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261213-pairfit&geom=2';
-import { echoProtocol } from './echo-comparison.mjs?v=20261213-pairfit&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261213-direct-ap';
+import { rightMethods, slamVariantName, geometrySlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261213-direct-ap&geom=2';
+import { echoProtocol } from './echo-comparison.mjs?v=20261213-direct-ap&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261213-pairfit&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261213-pairfit';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261213-direct-ap&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261213-direct-ap';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261213-pairfit&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { createRunPreloader } from './run-preloader.mjs?v=20261213-pairfit';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261213-direct-ap&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { createRunPreloader } from './run-preloader.mjs?v=20261213-direct-ap';
 
 renderMath();
 const $ = id => document.getElementById(id), form = $('settings');
@@ -34,8 +35,9 @@ for(const mode of Object.keys(apLayouts)){
   const option=new Option(apLabel(mode),mode);
   option.hidden=apLayouts[mode].length>2; // Keep larger surveys available for archived links only.
   form.elements.apMode.add(option);
-  if(mode==='uniform24')form.elements.apMode.value=mode;
 }
+for(const option of form.elements.apMode.options)
+  if(!option.hidden && option.value!=='off' && !usesAP('spline-slam-range',option.value))option.dataset.noDirect='';
 const state = { mode: 'idle', protocol: null, scenario: null, grid: null, frames: [], evaluations: [], selected: 0, next: 0, generatedSnapshots: 0, measurementTotal: 0,
   busy: false, replay: false, frameTimes: [], lastFrameAt: 0, replayPosition: 0, replayAt: 0,
   generation: 0, workers: [], sweep: null, sweepRuns: [], valid: false, followLive: true, method: 'compare' };
@@ -149,9 +151,6 @@ function fillSettings(input) {
   const saved=state.scenario?.input===input && state.protocol?.echoSpline;
   if(input.scene===PAPER_SETTINGS.scene)input={...input,scene:'layered',wallSide:'upper',route:'random'};
   const initializer=input.splineInitializer??(saved && !input.leftMethod?(saved.parameters?.initializer??'range-rate'):spatialInitializer);
-  // A recorded No Direct run without an AP mode used echoes alone.
-  if(!input.apMode && (input.rightMethod==='spline-slam' && input.slamVariant!=='motion' ||
-      input.leftMethod==='spline-slam' && input.leftSlamVariant!=='motion'))form.elements.apMode.value='off';
   for (const [key, value] of Object.entries({speedProfile:'native',splineInitializer:initializer,echoKnotM:2,echoSupportM:'',echoBackend:'auto',computeDevice:'auto',leftMethod:'echoSpline',rightMethod:'wmp',...input})) {
     const field = form.elements.namedItem(key);
     if(key==='leftMethod' || key==='rightMethod'){
@@ -163,6 +162,10 @@ function fillSettings(input) {
     if (field) field.type === 'checkbox' ? field.checked = value : field.value = String(value);
     else state.unshownSettings[key]=value;
   }
+  // A saved run without an AP mode used no APs. Remember each compatible selection.
+  state.apSelections??={};
+  const receivers=apReceivers();
+  if(receivers)state.apSelections[receivers]=input.apMode??'off';
   // Both archived random routes share the same label but retain their recorded geometry.
   if(input.wallSide==='upper' && !input.route)state.unshownSettings.route='random';
   $('wallConfiguration').value = input.wallSide==='upper' ? (input.route==='straight'?'upper-straight':'upper-free') : input.wallSide;
@@ -171,19 +174,34 @@ function fillSettings(input) {
   $('wallGapNote').hidden = input.wallSide !== 'both';
   if (!state.protocol) renderThresholdProtocol(echoProtocol({...input,rightMethod:canonicalRightMethod(input.rightMethod)}));
 }
-function updateSlamControl() {
+function apReceivers(){
+  const methods=[$('leftMethod').value,$('rightMethod').value];
+  const direct=methods.includes('spline-slam-range'),echo=methods.includes('spline-slam');
+  return direct?(echo?'both':'direct'):(echo?'echo':null);
+}
+function updateSlamControl(event) {
   const menu=$('rightMethod');
   const {route,routeRevision,freeRouteRevision}=state.unshownSettings;
-  const ap=(menu.value==='spline-slam' || $('leftMethod').value==='spline-slam') && route==='free' && (!routeRevision || freeRouteRevision)
+  const receivers=apReceivers(),field=form.elements.apMode;
+  const ap=receivers && route==='free' && (!routeRevision || freeRouteRevision)
     && [3,10].includes(Number(form.elements.vehicles.value)) && Number(form.elements.snapshots.value)===100;
   $('apModeField').hidden=!ap;
-  form.elements.apMode.disabled=!ap;
+  field.disabled=!ap;
+  if(ap){
+    if(event?.target===field)state.apSelections[receivers]=field.value;
+    field.value=state.apSelections[receivers]??'uniform24';
+    for(const option of field.querySelectorAll('[data-no-direct]')){
+      option.hidden=receivers!=='echo';
+      option.disabled=option.hidden && !option.selected;
+    }
+    // Older mixed comparisons can have an AP layout for No Direct alone.
+    $('apModeField').querySelector('span').textContent=receivers==='both' && field.selectedOptions[0]?.hidden?'AP (No Direct only)':'AP';
+  }
   const slam=[menu,$('leftMethod')].map(el=>el.value.split(':')).filter(([id])=>isSplineSlam(id));
   for (const option of $('deviceBenchmarkMethods').options) {
     if(!isSplineSlam(option.value))continue;
     const [,variant]=slam.find(([id])=>id===option.value)??slam[0]??[];
-    const geometry=option.value==='spline-slam'?ap && form.elements.apMode.value!=='off':variant==='matching';
-    option.textContent=slamVariantName(option.value,geometry?'geometry':variant);
+    option.textContent=slamVariantName(option.value,variant==='matching'?'geometry':variant);
   }
 }
 function updateSpeedControl() {
@@ -213,7 +231,7 @@ function settings() {
   return sceneFormInput();
 }
 function createLocalWorker(name) {
-  const revision = '20261213-pairfit';
+  const revision = '20261213-direct-ap';
   return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
@@ -312,6 +330,7 @@ function serverSupportsMethod(input) {
 function serverSupportsLane(input) {
   if(input?.pairFitRevision && state.server?.pairFitRevision!==input.pairFitRevision)return false;
   if(input?.apMode && !state.server?.apModes?.includes(input.apMode))return false;
+  if(input?.apMode && input.rightMethod==='spline-slam-range' && state.server?.directAP!==true)return false;
   const free=input?.rightMethod && isFreeSlam(input);
   if(input?.slamVariant==='matching' && !state.server?.wallMatchingRevision)return false;
   if(input?.slamVariant && state.server?.geometrySlamRevision!==geometrySlamRevision)return false;
@@ -858,11 +877,12 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   if(showSlam){
     const key=slamSides.length===2?$('slamPoseSide').value:slamSides[0];
     const {saved,id,variant,overlay:poseOverlay,inferred:inferredEllipseFoci}=lanes[key];
-    const apMode=id==='spline-slam' && variant==='geometry' &&
-      (scenario?.input?.apMode ?? saved?.parameters?.apMode ?? (form.elements.apMode?.disabled?null:form.elements.apMode?.value));
+    const mode=scenario?.input?.apMode ?? (form.elements.apMode?.disabled?null:form.elements.apMode?.value);
+    const apMode=saved?saved.parameters?.apMode:usesAP(id,mode,variant) && mode;
     const anchors=saved?.parameters?.fixedAPs ?? (apMode && apMode!=='off' && apLayouts[apMode]);
+    const observations=id==='spline-slam-range'?'V1’s start, inter-vehicle distances, echoes':'Echoes';
     $('slamSensorNote').textContent=anchors?.length
-      ? 'Echoes and ranges to fixed '+(anchors.length===1?'AP':'APs')+' at '+anchors.map(([x,y])=>`(${x}, ${y})`.replaceAll('-','−')).join(', ')+' m.'
+      ? observations+' and ranges to fixed '+(anchors.length===1?'AP':'APs')+' at '+anchors.map(([x,y])=>`(${x}, ${y})`.replaceAll('-','−')).join(', ')+' m.'
       : bank
       ? localName+' uses only V1’s initial position and heading, direct distances and reflected ranges. The map uses estimated positions. Run computes a final wall. Step computes a wall through the selected snapshot.'
       : inferredEllipseFoci
@@ -870,13 +890,14 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
       : 'Recorded run with displacement measurements. The current method estimates motion from ranges.';
     if(anchors?.length===2){
       const t=methodT(key),ranges=scenario?.wire[t-1]?.slamAP?.ranges;
-      if(t===1 && ranges?.length===0){
+      if(t===1 && id==='spline-slam' && ranges){
         $('slamSensorNote').append(' Snapshot 1 · No AP readings during the initial survey.');
       }else if(ranges?.[0]?.length===4){
         const totals=Array(scenario.input.vehicles).fill(0);
         for(const [i,,,samples] of ranges)totals[i]+=samples;
         const vehicles=totals.map((n,i)=>`V${i+1}\u00a0(${n})`).join(', ');
-        $('slamSensorNote').append(` Snapshot ${t} · Independent readings from both APs · ${vehicles}.`);
+        const timing=apMode==='timed24' && t>1?'Timed readings from both APs (t − 0.40 to t − 0.10)':'Independent readings from both APs';
+        $('slamSensorNote').append(` Snapshot ${t} · ${timing} · ${vehicles}.`);
       }
     }
     const error=methodEvaluation(key)?.poseRmseM;

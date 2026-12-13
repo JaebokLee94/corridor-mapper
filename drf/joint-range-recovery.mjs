@@ -5,7 +5,7 @@ import {PrefixWallMap} from './slam-prefix-map.mjs';
 import {EchoOnlySlam,readEchoLinks} from './slam-echo-only.mjs?v=20261208-upper-map-speed';
 import {RangeOnlySlam} from './slam-range-only.mjs?v=20261208-upper-map-speed';
 import {DirectPosePredictor} from './direct-pose-model.mjs?v=20261204-echo-only-joint';
-import {receiverWire} from './slam-measurements.mjs?v=20261213-pairfit';
+import {receiverWire} from './slam-measurements.mjs?v=20261213-direct-ap';
 import {SoftRangeBundle} from './soft-range-bundle.mjs';
 import {PairedAssociationMap} from './paired-association-map.mjs';
 

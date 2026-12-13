@@ -1,9 +1,9 @@
 import {configureKnownSpline} from './known-spline.mjs?v=20261213-consensus';
-import {apLayouts} from './ap-ranges.mjs?v=20261213-pairfit';
+import {apLayouts} from './ap-ranges.mjs?v=20261213-direct-ap';
 import layers from './geometry-weights.mjs?v=20261213-geometry';
-import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261213-pairfit&geom=2';
+import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261213-direct-ap&geom=2';
 import {wallMatcher} from './wall-matching.mjs?v=20261213-match';
-import {usesWallMatching,wallMatchingRevision,geometrySlamRevision,slamVariantName} from './right-methods.mjs?v=20261213-pairfit&geom=2';
+import {usesWallMatching,wallMatchingRevision,geometrySlamRevision,slamVariantName} from './right-methods.mjs?v=20261213-direct-ap&geom=2';
 
 function linear(x,index){
   const [w,b]=layers[index];
@@ -95,7 +95,7 @@ function clearanceProposal(side){
 // EchoSpline sees only estimated poses and the received prefix. The same
 // upper-wall fit is shared by both speeds and fleet sizes for each sensor set.
 function upperFit(input){
-  if(input.rightMethod!=='spline-slam'||input.wallSide!=='upper'||![3,10].includes(input.vehicles)
+  if((!input.apMode&&input.rightMethod!=='spline-slam')||input.wallSide!=='upper'||![3,10].includes(input.vehicles)
     ||usesWallMatching(input)||input.apMode&&apLayouts[input.apMode]?.length!==2)return null;
   return {spacing:input.apMode?2:1,support:input.apMode?2:4,bending:2,iterations:10,stride:1,consensusRadius:8};
 }
@@ -113,7 +113,7 @@ export function geometryProtocol(input){
 }
 export function makeGeometrySlam(input){
   const solver=makeFreeSlam(input,clearanceProposal(input.wallSide??'upper'));
-  configureKnownSpline(solver.spline,upperFit(input),input.sigmaD);
+  configureKnownSpline((solver.echo??solver).spline,upperFit(input),input.sigmaD);
   if(usesWallMatching(input)){
     if(input.rightMethod!=='spline-slam'||input.vehicles!==3||input.wallSide!=='upper')throw new RangeError('Unsupported wall matching receiver');
     solver.wallMatcher=wallMatcher(input.sigmaD);

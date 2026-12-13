@@ -87,7 +87,7 @@ test('pilot pair is paid for once and compressed means survive both packet proje
   const seed=194,sigma=.4,anchors=apLayouts.entry2;
   for(const [apMode,plan] of Object.entries(apPlans)){
     const cfg={...input,apMode};
-    const {ranges}=measureAP(anchors,starts,2,seed,sigma,plan);
+    const {ranges}=measureAP(anchors,starts,2,seed,sigma,plan,false,starts);
     assert.equal(ranges.length,6);
     if(plan.mode==='target')assert(ranges.every(r=>r[3]>=1&&r[3]<=12));
     else assert.equal(ranges.reduce((s,r)=>s+r[3],0),6*plan.m);
@@ -109,6 +109,23 @@ test('pilot pair is paid for once and compressed means survive both packet proje
     }
     assert.throws(()=>model.step(frame(2,ranges.slice(1))),/budget/);
     assert.equal(model.step(packet).poseEvidence.apRanges,ranges.reduce((s,r)=>s+r[3],0));
+  }
+});
+
+test('Timed 24 samples the moving vehicle at twelve known times using the Uniform 24 noise slots',()=>{
+  const sites=apLayouts.timed24,plan=apPlans.timed24,seed=12,p=[[7,5]],previous=[[-4,5]];
+  const sample=(t,sigma,prior,mode=plan)=>measureAP(sites,p,t,seed,sigma,mode,true,prior);
+  assert.deepEqual(sample(1,.4),sample(1,.4,undefined,apPlans.uniform24));
+  for(const bad of [undefined,[],[[0,NaN]],[[5]]])assert.throws(()=>sample(2,0,bad),/previous/);
+  const exact=sample(2,0,previous).ranges,noisy=sample(2,.4,previous).ranges,now=sample(2,.4,undefined,apPlans.uniform24).ranges;
+  // The first AP sees a radial path from 1 to 12 m, sampled at mean fraction 0.75.
+  assert(Math.abs(exact[0][2]-9.25)<1e-12);
+  const transverse=Array.from({length:12},(_,j)=>Math.hypot(2.6+.3*j,45)).reduce((a,b)=>a+b,0)/12;
+  assert(Math.abs(exact[1][2]-transverse)<1e-12);
+  for(const [k,[a,b]] of sites.entries()){
+    const jitter=now[k][2]-Math.hypot(7-a,5-b);
+    assert(Math.abs(noisy[k][2]-exact[k][2]-jitter)<1e-12);
+    assert.equal(noisy[k][3],12);
   }
 });
 

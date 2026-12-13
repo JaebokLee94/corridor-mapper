@@ -1,3 +1,4 @@
+import {usesAP} from '../../drf/slam-measurements.mjs';
 import {apLayouts,apLabel} from '../../drf/ap-ranges.mjs';
 import {nearEchoRevision} from '../../drf/near-echo-revision.mjs';
 import {closeFleetMotionRevision,freeRouteRevision} from '../../drf/paper-preset.mjs';
@@ -138,6 +139,11 @@ test('new SLAM runs require the matching solver revision and the selected sensor
   assert.equal(context.supportsServerRun(entrance),false);
   state.server.apModes=['fixed2','entry2'];
   assert.equal(context.supportsServerRun(entrance),true);
+  const direct={...entrance,rightMethod:'spline-slam-range',apMode:'uniform24'};
+  state.server.apModes.push('uniform24');
+  assert.equal(context.supportsServerRun(direct),false);
+  state.server.directAP=true;
+  assert.equal(context.supportsServerRun(direct),true);
   const spaced={...v3,fleetMotionRevision:'spaced-curves-v1'};
   assert.equal(context.supportsServerRun(spaced),false);
   state.server.fleetMotionRevision=spaced.fleetMotionRevision;
@@ -412,7 +418,7 @@ test('left and right selections rerun with the same wall, survive sharing and ke
   try{
     const $=id=>window.document.getElementById(id),form=$('settings'),runs=[];
     Object.assign(window,{$,form,state:{frames:[{t:1}]},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,
-      apLayouts,apLabel,canonicalRightMethod,isSplineSlam,activeRightMethods,rightMethods,slamVariantName,
+      apLayouts,apLabel,usesAP,canonicalRightMethod,isSplineSlam,activeRightMethods,rightMethods,slamVariantName,
       renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){},prepare:()=>runs.push(window.settings())});
     window.eval(section('for(const mode of Object.keys(apLayouts))','const state ='));
     window.eval(section('function fillSettings(','function createLocalWorker('));
@@ -425,7 +431,8 @@ test('left and right selections rerun with the same wall, survive sharing and ke
     window.fillSettings(base);
     const fire=(id,value)=>{$(id).value=value;$(id).dispatchEvent(new window.Event('change',{bubbles:true}));};
     for(const [left,right] of [['gat','pair-ridge'],['pair-ridge','echoSpline'],['wmp','pair-gbdt'],
-      ['pair-extra-trees','pair-extra-trees'],['spline-slam:motion','spline-slam-range'],['spline-slam','spline-slam-range:motion']]){
+      ['pair-extra-trees','pair-extra-trees'],['spline-slam:motion','spline-slam-range'],['spline-slam-range','spline-slam'],
+      ['spline-slam-range','echoSpline'],['spline-slam','spline-slam-range:motion']]){
       const count=runs.length;
       fire('leftMethod',left);fire('rightMethod',right);
       assert.equal(runs.length,count+2);
@@ -433,7 +440,14 @@ test('left and right selections rerun with the same wall, survive sharing and ke
       assert.equal(input.leftMethod,left.split(':')[0]);assert.equal(input.rightMethod,right.split(':')[0]);
       for(const key of ['seed','route','speedProfile','sigmaM','deltaM','sigmaDGeometry','deltaD','vehicles','snapshots'])
         assert.equal(input[key],base[key]);
-      assert.equal($('apModeField').hidden,left!=='spline-slam');
+      const direct=[left,right].includes('spline-slam-range');
+      assert.equal($('apModeField').hidden,!direct && left!=='spline-slam');
+      if(direct){
+        assert.equal(input.apMode,'uniform24');
+        assert.deepEqual([...form.elements.apMode.options].filter(o=>!o.hidden).map(o=>o.value),['off','uniform24','timed24']);
+        for(const [method,side] of [[left,'echoSpline'],[right,'guarded']])
+          assert.equal(comparisonLane(input,side).input.apMode,isSplineSlam(method)?'uniform24':undefined);
+      }
       if(left==='spline-slam'){
         assert.equal(input.apMode,'uniform24');assert.equal(input.leftSlamVariant,'geometry');assert.equal(input.slamVariant,'motion');
         const options=[...$('deviceBenchmarkMethods').options].filter(o=>isSplineSlam(o.value));
@@ -503,7 +517,7 @@ test('fresh SLAM choices default to Strong and two entrance APs, while archived 
   const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),{url:'http://localhost/drf.html',runScripts:'outside-only'});
   try{
     const $=id=>window.document.getElementById(id),form=$('settings'),ap=form.elements.apMode;
-    Object.assign(window,{$,form,apLayouts,apLabel,state:{frames:[]},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,
+    Object.assign(window,{$,form,apLayouts,apLabel,usesAP,state:{frames:[]},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,
       canonicalRightMethod,isSplineSlam,activeRightMethods,rightMethods,slamVariantName,
       renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){}});
     window.eval(section('for(const mode of Object.keys(apLayouts))','const state ='));
@@ -518,6 +532,10 @@ test('fresh SLAM choices default to Strong and two entrance APs, while archived 
     assert.equal($('wallMatchingMethod'),null);
     assert.doesNotMatch($('slamModelHelp').textContent,/Wall matching/);
     for(const opt of ap.options)if(opt.value!=='off')assert.equal(opt.hidden,apLayouts[opt.value].length>2);
+    fire($('rightMethod'),'spline-slam-range');
+    assert.deepEqual([...ap.options].filter(o=>!o.hidden).map(o=>o.value),['off','uniform24','timed24']);
+    assert.equal(window.settings().apMode,'uniform24');
+    fire(ap,'off');
     fire($('rightMethod'),'spline-slam');
     assert.equal(window.settings().apMode,'uniform24');
     assert.deepEqual(apLayouts[ap.value],apLayouts.entry2);
@@ -532,7 +550,20 @@ test('fresh SLAM choices default to Strong and two entrance APs, while archived 
       assert.equal(ap.value,value);
       assert.equal(window.settings().apMode??'off',value);
     }
+    fire($('rightMethod'),'spline-slam-range');
+    assert.equal(ap.value,'off');
+    fire(ap,'uniform24');
+    window.eval(start);
+    assert.equal(window.settings().apMode,'uniform24');
+    assert.equal(window.settings().rightMethod,'spline-slam-range');
+    fire($('rightMethod'),'spline-slam');
+    assert.equal(ap.value,'entry2');
+    assert.equal(ap.selectedOptions[0].hidden,false);
     const raw={...PAPER_SETTINGS,scene:'layered',route:'free',rightMethod:'spline-slam',vehicles:3,seed:735};
+    window.location.hash='v1='+encodeURIComponent(JSON.stringify({...raw,rightMethod:'spline-slam-range'}));
+    window.eval(start);
+    assert.equal(ap.value,'off');
+    assert(!window.settings().apMode);
     for(const previous of [{apMode:'site6'},{slamVariant:'matching'},{}]){
       window.location.hash='v1='+encodeURIComponent(JSON.stringify({...raw,...previous}));
       window.eval(start);
@@ -543,6 +574,15 @@ test('fresh SLAM choices default to Strong and two entrance APs, while archived 
       assert.equal(input.seed,735);
       assert.equal(input.apMode,previous.apMode);
       assert.equal(JSON.parse(decodeURIComponent(window.location.hash.slice(4))).slamVariant,'geometry');
+    }
+    window.fillSettings(normalizeInput({...raw,leftMethod:'spline-slam-range',apMode:'adaptive12'}));
+    assert.equal(comparisonLane(window.settings(),'echoSpline').input.apMode,undefined);
+    assert.equal(comparisonLane(window.settings(),'guarded').input.apMode,'adaptive12');
+    assert.match($('apModeField').textContent,/No Direct only/);
+    for(const mode of ['uniform24','timed24','off']){
+      fire(ap,mode);
+      const input=window.settings();
+      for(const side of ['echoSpline','guarded'])assert.equal(comparisonLane(input,side).input.apMode??'off',mode);
     }
   }finally{window.close();}
 });
@@ -566,7 +606,7 @@ test('AP controls follow the selected receiver, speed and supported scene, inclu
   const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),{url:'http://localhost/drf.html',runScripts:'outside-only'});
   try{
     const $=id=>window.document.getElementById(id),form=$('settings'),ap=form.elements.apMode;
-    Object.assign(window,{$,form,apLayouts,apLabel,state:{frames:[]},PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,
+    Object.assign(window,{$,form,apLayouts,apLabel,usesAP,state:{frames:[]},PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,
       canonicalRightMethod,isSplineSlam,renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){}});
     window.eval(section('for(const mode of Object.keys(apLayouts))','const state ='));
     assert.deepEqual([...ap.options].map(o=>o.value),['off',...Object.keys(apLayouts)]);
@@ -586,7 +626,12 @@ test('AP controls follow the selected receiver, speed and supported scene, inclu
         window.fillSettings(normalizeInput(saved));
         assert.equal(ap.value,mode);
       }
-      for(const [target,value] of [[$('rightMethod'),'spline-slam-range'],[$('rightMethod'),'spline-slam:motion'],
+      change($('rightMethod'),'spline-slam-range');
+      assert(!ap.disabled && !$('apModeField').hidden);
+      assert.equal(window.settings().apMode,'uniform24');
+      assert.equal(window.settings().speedProfile??'native',speedProfile);
+      change($('rightMethod'),'spline-slam');
+      for(const [target,value] of [[$('rightMethod'),'spline-slam-range:motion'],[$('rightMethod'),'spline-slam:motion'],
           [form.elements.vehicles,'5'],[form.elements.snapshots,'99'],[$('wallConfiguration'),'upper-straight']]){
         const original=target.value;
         change(ap,'entry2');
@@ -1418,7 +1463,7 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       methodFrames:{echoSpline:[sample(1,5),sample(2,10,early)],guarded:[sample(1,15)]}};
     const maps={};
     for(const name of ['map','baselineMap','densityMap','contrastMap'])maps[name]={set(value){this.state=value;}};
-    const context=vm.createContext({$,document,form:$('settings'),state,rightMethods,slamVariantName,recordedMethodName,isDirectPredictRecord,activeRightMethods,isSplineSlam,slamMapFrame,slamMapBounds,setMethodLabel,apLayouts,
+    const context=vm.createContext({$,document,form:$('settings'),state,rightMethods,slamVariantName,recordedMethodName,isDirectPredictRecord,activeRightMethods,isSplineSlam,slamMapFrame,slamMapBounds,setMethodLabel,apLayouts,usesAP,
       ...maps,hoverGeneration:0,PAPER_DOMAIN,wallXRange,interpolationResult,fmt:String,performance,
       percentile,renderInterpolationPanel(){},drawComparisonHistory(){},renderDiagnostics(){}});
     vm.runInContext(section('function sceneViewKey(','let previewKey')+section('function renderSelected(','// Sweep diagnostics'),context);
@@ -1509,6 +1554,27 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
           }
         }
       }
+      $('rightMethod').value='spline-slam-range';
+      state.scenario.input.apMode='uniform24';
+      const oldWire=state.scenario.wire;
+      state.scenario.wire=[{t:1,slamAP:{ranges:[[0,-1,10,12],[1,-1,15,12],[0,-2,20,12],[1,-2,21,12]]}}];
+      state.replayPosition=12;
+      context.renderSelected();
+      assert.match($('slamSensorNote').textContent,/V1’s start, inter-vehicle distances.*Snapshot 1 .*V1\s\(24\), V2\s\(24\)/);
+      assert.equal($('slamStartLegendLabel').textContent,'V1 start');
+      state.scenario.input.apMode='timed24';
+      state.scenario.wire.push({t:2,slamAP:state.scenario.wire[0].slamAP});
+      state.replayPosition=24;
+      for(const method of ['spline-slam-range','spline-slam']){
+        $('rightMethod').value=method;
+        context.renderSelected();
+        assert.match($('slamSensorNote').textContent,/Snapshot 2 .*Timed readings.*0.40.*0.10.*V1\s\(24\), V2\s\(24\)/);
+      }
+      state.replayPosition=12;
+      context.renderSelected();
+      assert.match($('slamSensorNote').textContent,/Snapshot 1 .*No AP readings/);
+      delete state.scenario.input.apMode;
+      state.scenario.wire=oldWire;
       $('rightMethod').value='spline-slam';
       for(const f of state.methodFrames.guarded){
         f.result.knownStartsWorld=[[1,2],[6,3]];
@@ -1527,7 +1593,6 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       for(const [x,y] of apLayouts.entry2)
         assert($('slamSensorNote').textContent.includes(`(${x}, ${y})`.replaceAll('-','−')));
       assert.equal($('slamPoseRows').rows[1].cells[0].textContent,'V2');
-      const oldWire=state.scenario.wire;
       state.scenario.wire=[{t:1,slamAP:{ranges:[]}},{t:2,slamAP:{ranges:[
         [2,-1,20,4],[0,-1,15,3],[1,-1,10,2],[0,-2,30,3],[1,-2,35,2],[2,-2,25,4]
       ]}}];
