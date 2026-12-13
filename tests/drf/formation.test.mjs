@@ -141,3 +141,57 @@ test('shared drift filter preserves issued poses across prefix refits',()=>{
   assert.deepEqual(saved,initial);
   assert.deepEqual(run.mapPoses(),rerun.mapPoses());
 });
+
+import {receiver as omitReceiver,step as spectralStep,equations as omitEquations,edgesOf,ellipses,select as maskPairs,surface}
+  from '../../drf/upper-trained/general/formation/omit.mjs';
+
+test('the upper arc has the specified sum of ranges even for oblique foci',()=>{
+  const p=[[21,-2],[27,3]],d=14;
+  const [,,,lo,hi,z]=ellipses(p,[[0,1,d]])[0];
+  for(let k=lo;k<=hi;k++){
+    const length=p.reduce((s,[x,y])=>s+Math.hypot(k-x,z[k]-y),0);
+    assert.ok(Math.abs(length-d)<1e-10);
+  }
+  assert.equal(ellipses(p,[[0,1,4]])[0][5],null);
+  const wall=surface();
+  for(const t of [1,2,3])wall.add(ellipses(p,[[0,1,t===2?100:d]]),t);
+  assert.equal(wall.h[24],z[24]);
+});
+
+test('the feedback mask is independent of incident ranges conditional on poses',()=>{
+  const p=[[22,0],[24,0],[26,0]],a=omitReceiver(3,'omit'),b=omitReceiver(3,'omit');
+  const z=edgesOf(3,[{i:2,j:1,paths:[{dHat:-1},{dHat:25},{dHat:24}]},{i:1,j:3,paths:[{dHat:23}]},
+    {i:3,j:2,paths:[{dHat:20}]}]);
+  assert.deepEqual(z,[[0,1,24],[0,2,23],[1,2,20]]);
+  for(let t=1;t<=6;t++){
+    const alt=[[0,1,35],[1,2,20]];
+    a.update(p,z,t,ellipses(p,z));b.update(p,alt,t,ellipses(p,alt));
+    assert.deepEqual(a.maps[0].h,b.maps[0].h);
+    for(const e of [alt,z])for(let i=0;i<3;i++){
+      const keep=maskPairs(e,i,t,'omit');
+      assert.ok(keep.every(([u,v])=>u!==i&&v!==i));
+      const sample=maskPairs(e,i,t,'random');
+      assert.equal(new Set(sample).size,keep.length);
+      assert.deepEqual(sample,maskPairs(e,i,t,'random'));
+    }
+    if(t<=3)assert.equal(a.stats().used,0);
+  }
+  assert.ok(Number.isFinite(a.maps[0].h[25]));
+  // Repeated static foci need not yield an interior minimum for a
+  // different pair. With a known horizontal section a contact must exist.
+  const h=new Float64Array(101).fill(10);
+  const [A,B,C,x,y,cnt]=omitEquations(p,0,[[0,1,Math.hypot(2,20)]],{h,spread:new Float64Array(101)});
+  assert.equal(cnt,1);
+  assert.ok(C>A&&Math.abs(x)+Math.abs(y)<1e-10);
+  assert.notDeepEqual(a.maps[2].h,b.maps[2].h);
+});
+
+test('directional damping vanishes in a null direction and commutes with rotation',()=>{
+  const l=1/.36;
+  const [x,y]=spectralStep([0,0,4,0,2]);
+  assert.equal(x,0);assert.ok(Math.abs(y-8/(4+l)**2)<1e-12);
+  const rotated=spectralStep([2,2,2,Math.SQRT2,Math.SQRT2]);
+  for(const r of rotated)assert.ok(Math.abs(r-y/Math.SQRT2)<1e-12);
+  assert.ok(Math.abs(spectralStep([0,0,4,0,2],true)[1]-.5*y)<1e-12);
+  assert.deepEqual(spectralStep([0,0,0,0,0]),[0,0]);
+});

@@ -1,3 +1,4 @@
+import {createOmitUpdate} from './update.mjs';
 import {bundleCorrection} from './bundle.mjs';
 import {createPoseMap} from '../random-field/receiver.mjs?v=formation1';
 import * as native from '../random-field/features.mjs';
@@ -22,7 +23,8 @@ function ordered(n,rows,read){
 // The three learned weights are functions of the observed prefix only.
 // Inputs: N x 2 metres, measured pair ranges and preliminary map polylines.
 // Outputs keep the existing support, curve metadata and map refresh cadence.
-export function createFormationUpdate(n,model=pose,direct=true,joint=false){
+export function createFormationUpdate(n,model=pose,direct=true,joint=false,omitModel=null){
+  const refine=omitModel?createOmitUpdate(n,direct,omitModel):null;
   const locate=createFormationFilter(model,{forward:true});
   const features=createFusionFeatures(native);
   const physical=locate.mapPoses?null:createPoseMap();
@@ -63,6 +65,7 @@ export function createFormationUpdate(n,model=pose,direct=true,joint=false){
         if(report[key])output[key]=report[key]===curves?output.curves:applyFusion(report[key],dy);
       }
     }
-    return {...report,...output,estimatedPoses};
+    const result={...report,...output,estimatedPoses};
+    return refine?refine(wire,result,curves,!!before):result;
   };
 }

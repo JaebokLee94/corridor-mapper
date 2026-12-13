@@ -98,7 +98,7 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
   // Project only reflected lengths into a second receiver. Its estimated
   // initial formation comes from the anchor-only Direct run at t=1.
   let crossWall;
-  if (['cross-dominant','field-full','field-formation','field-drift'].includes(randomWallReadout) && direct && jointRangeFit &&
+  if (['cross-dominant','field-full','field-formation','field-drift','field-omit'].includes(randomWallReadout) && direct && jointRangeFit &&
       wallMode === 'random' && vehicles === 10 && finalT === 100 && sigmaD === .4) {
     const {createCrossWall} = await import('./general/cross-wall.mjs');
     crossWall = createCrossWall(await createUpperTrained({
@@ -106,16 +106,22 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
       independentMotionFit:true, temporalRangeFit:true, wallMode, sigmaD, finalT
     }));
   }
-  const drift = randomWallReadout === 'field-drift' &&
+  // Keep the operating point of the archived motion model under the new readout.
+  const omit = randomWallReadout === 'field-omit';
+  const motionReadout = omit
+    ? ((direct ? vehicles === 10 : vehicles === 3) ? 'field-drift' : 'field-directional')
+    : randomWallReadout;
+  const drift = motionReadout === 'field-drift' &&
     (direct ? (vehicles === 10 ? !!crossWall : jointRangeFit) : (vehicles === 3 || !!reportPositions));
-  const directional = randomWallReadout === 'field-directional' &&
+  const directional = motionReadout === 'field-directional' &&
     ((direct && vehicles === 3 && jointRangeFit) || (!direct && vehicles === 10 && reportPositions));
   let formation,fieldArm=randomWallReadout;
   if (drift || directional || (randomWallReadout === 'field-formation' && crossWall)) {
-    const {createFormationUpdate} = await import('./general/formation/receiver.mjs?v=drift1');
+    const {createFormationUpdate} = await import('./general/formation/receiver.mjs?v=omit1');
     const model = drift ? (await import('./general/formation/drift-weights.mjs')).default
       : directional ? (await import('./general/formation/motion-weights.mjs')).default : undefined;
-    formation = createFormationUpdate(vehicles,model,direct,drift);
+    formation = createFormationUpdate(vehicles,model,direct,drift,
+      omit ? (await import('./general/formation/omit-weights.mjs')).default : null);
     fieldArm = direct ? (vehicles === 10 ? 'field-full' : 'field-bounded') : 'field-adaptive';
   }
   const refineWall = fieldArm?.startsWith('field-') && wallMode === 'random' &&

@@ -12,6 +12,12 @@ const crossRevision = 'upper-random-wall-20261212';
 export const randomWallReadoutRevision = 'upper-random-field-20261212';
 export const randomFormationRevision = 'upper-random-formation-20261212';
 export const randomDirectionalRevision = 'upper-random-directional-20261212';
+export const randomOmitRevision = 'upper-random-omit-20261213';
+export function supportsOmitMotion(rightMethod,vehicles) {
+  return (rightMethod === 'spline-slam-range' && vehicles === 3) ||
+    (rightMethod === 'spline-slam' && vehicles === 10) ||
+    (rightMethod === 'spline-slam-range' && vehicles === 10);
+}
 export const randomDriftRevision = 'upper-random-drift-20261212';
 export function supportsDriftMotion(rightMethod,vehicles) {
   return (rightMethod === 'spline-slam' && vehicles === 3) ||
@@ -24,6 +30,10 @@ export function supportsDirectionalMotion(rightMethod, vehicles) {
 }
 export function randomWallReadoutFor(input,revision=input.randomWallReadoutRevision) {
   const direct = input.rightMethod === 'spline-slam-range';
+  if (revision === randomOmitRevision) {
+    if (!direct && input.vehicles === 10 && input.randomPoseReadoutRevision !== randomPoseReadoutRevision) return null;
+    return supportsOmitMotion(input.rightMethod,input.vehicles) ? 'field-omit' : null;
+  }
   if (revision === randomDriftRevision) {
     if (!direct && input.vehicles === 10 && input.randomPoseReadoutRevision !== randomPoseReadoutRevision) return null;
     return supportsDriftMotion(input.rightMethod,input.vehicles) ? 'field-drift' : null;
