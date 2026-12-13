@@ -1,3 +1,4 @@
+import { simulatorPageSettings } from '../../drf/experiment-settings.mjs';
 import { EchoComparison,echoProtocol } from '../../drf/echo-comparison.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -69,6 +70,7 @@ test('local service rejects foreign origins, DNS rebinding, non-JSON and private
   const { base } = await ready(t);
   const health=await (await fetch(base + '/api/health')).json();
   assert.equal(health.schema, 'echomap-server/1');
+  assert.equal(health.freeSlamRevision, 'free-range-20261213');
   assert.equal(health.slamEchoOnly, true);
   assert.equal(health.slamRangeOnly, true);
   assert.equal(health.slamAlgorithmRevision, 'cooperative-echo-gaps-20261207');
@@ -128,6 +130,28 @@ test('job finishes without any browser/event consumer; late reconnect recovers i
   const abort = new AbortController(), stream = await fetch(`${base}${job.eventsUrl}?after=${state.seq - 1}`, { signal: abort.signal });
   const reader = stream.body.getReader(), first = new TextDecoder().decode((await reader.read()).value);
   assert.match(first, new RegExp(`id: ${state.seq}`)); assert.match(first, /event: notice/); abort.abort();
+});
+
+test('physical SLAM survives server normalization, worker setup and replay in both sensor modes',async t=>{
+  const {base}=await ready(t);
+  for(const rightMethod of ['spline-slam','spline-slam-range']){
+    const route=rightMethod==='spline-slam'?'random':'free';
+    const request=simulatorPageSettings({...input,scene:'layered',wallSide:'upper',route,vehicles:3,specular:true,
+      rightMethod,speedProfile:'variable',slamForwardOnly:true,slamInitialHeading:true});
+    const response=await post(base,'/api/jobs',{input:request});
+    assert.equal(response.status,201);
+    const job=await response.json();
+    const state=await waitFor(base,job,value=>value.status==='done');
+    const messages=await readMessages(base,job,state.seq);
+    const {scenario,protocol}=messages.find(m=>m.type==='prepared');
+    assert.equal(scenario.input.trajectory,'slam-layered-'+route);
+    assert.equal(scenario.input.speedProfile,'variable');
+    assert.equal(protocol.guarded.training,'None');
+    assert.equal(protocol.guarded.parameters.forwardOnly,false);
+    assert.equal(protocol.guarded.parameters.knownInitialHeading,false);
+    assert.equal(protocol.guarded.parameters.useDirectRanges,rightMethod==='spline-slam-range');
+    assert.equal(messages.filter(m=>m.type==='frame').length,request.snapshots);
+  }
 });
 
 test('comparison jobs validate camera bounds and archive the requested field on the original lattice', async t => {

@@ -1,6 +1,6 @@
 import {usesUpperRouteModel} from './upper-route-revision.mjs?v=20261207-spaced-fit';
-import {wallConfiguration} from './map-calibration.mjs?v=20261207-spaced-fit';
-import {upperSlamRevision,layeredSlamMode} from './right-methods.mjs?v=20261207-short-gaps';
+import {wallConfiguration} from './map-calibration.mjs?v=20261213-free-range';
+import {isFreeSlam,freeSlamRevision,upperSlamRevision,layeredSlamMode} from './right-methods.mjs?v=20261213-free-range';
 // Each worker owns an ordered stream with one outstanding prefix.
 function stepClient(worker,init,readStep) {
   let pending,failure,closed=false;
@@ -34,6 +34,7 @@ export function workerMethod(worker,side,input,domain) {
   const {vehicles,scene,rightMethod,echoKnotM,echoSupportM,sigmaD,snapshots}=input;
   if (side==='guarded' && (rightMethod==='spline-slam'||rightMethod==='spline-slam-range')) {
     const init={type:'init',side,vehicles,rightMethod,echoKnotM,echoSupportM,snapshots,sigmaR:sigmaD};
+    if(isFreeSlam(input))return stepClient(worker,{...init,slamModel:freeSlamRevision,wallSide:input.wallSide},data=>data.methods);
     const model=upperSlamRevision(input);
     if(model)init.slamModel=model;
     if(input.driveFromEntrance && input.slamForwardOnly)init.exitPriorFrame=100;

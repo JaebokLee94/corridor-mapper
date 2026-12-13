@@ -1,19 +1,21 @@
 import {upperMapRevision} from './upper-map-revision.mjs?v=20261208-upper-map-speed';
-import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-jointcov1';
+import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-free-range&accuracy=20261212&pose=echo-gru1&wall=free-range1';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
-import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision} from './paper-preset.mjs?v=20261209-joint-direct';
-import {wall100Revision} from './map-calibration.mjs?v=20261207-spaced-fit';
+import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision} from './paper-preset.mjs?v=20261213-free-range';
+import {wall100Revision} from './map-calibration.mjs?v=20261213-free-range';
 import {isSpatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261209-joint-direct';
+import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261213-free-range';
 
-import { rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261207-short-gaps';
+import { freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261213-free-range';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
 // Links to the removed upper-wall corridor route open the random route with the same seed.
 export function simulatorPageSettings(raw={}) {
   if ((raw.scene ?? 'layered') === 'layered' && raw.wallSide === 'upper' && !raw.route)
     raw={...raw,route:'random'};
-  return simulatorSettings(raw);
+  // Keep archived simulation APIs reproducible. New page runs always select
+  // the physical receiver, including links to previously trained routes.
+  return simulatorSettings({...raw,slamModel:freeSlamRevision});
 }
 
 // Shared links and new UI runs use 100 m. Unversioned recorded inputs retain their original geometry.
@@ -46,13 +48,14 @@ export function experimentSettings(raw={}) {
     (raw.rightMethod==='spline-slam-range' && raw.directBank===true && raw.directPredict===true);
   const bank=predict || raw.rightMethod==='spline-slam-bank' || (raw.directBank===true && raw.rightMethod==='spline-slam-range');
   const method=bank?'spline-slam-range':canonicalRightMethod(raw.rightMethod);
-  // New runs use forward motion, including links to the retired bidirectional experiment.
+  // Preserve the forward-only protocol of archived drives. Free motion has no exit or heading prior.
   const input=normalizeInput({...raw,rightMethod:method,trajectory:undefined});
-  if(raw.mapCalibration===wall100Revision && [3,10].includes(input.vehicles) && (!raw.splineInitializer || raw.splineInitializer==='spatial-tangent-20261204'))input.mapCalibration=wall100Revision;
-  const forward=isSplineSlam(method) && (bank || raw.slamForwardOnly===true || raw.trajectory==='slam-general-forward');
+  if(input.route!=='free' && raw.mapCalibration===wall100Revision && [3,10].includes(input.vehicles) && (!raw.splineInitializer || raw.splineInitializer==='spatial-tangent-20261204'))input.mapCalibration=wall100Revision;
+  const physical=isSplineSlam(method) && (input.route==='free' || raw.slamModel===freeSlamRevision);
+  const forward=isSplineSlam(method) && input.route!=='free' && (physical || bank || raw.slamForwardOnly===true || raw.trajectory==='slam-general-forward');
   if(forward){
     // The simulated route is unchanged. Only the legacy estimator constrains its direction.
-    if(bank){
+    if(bank && !physical){
       if(input.scene!=='layered' || input.wallSide!=='upper' || ![3,10].includes(input.vehicles) || input.snapshots>100)
         throw new RangeError((predict?'Direct Predict':'Direct Bank C')+' needs an upper wall, 3 or 10 vehicles and 1–100 snapshots.');
       input.directBank=true;
@@ -99,9 +102,16 @@ export function experimentSettings(raw={}) {
     input.slamPoseSteps=steps;
   }
   if(!Object.hasOwn(rightMethods,method))throw new RangeError('Unknown right-hand comparison method');
-  if(!forward && method==='spline-slam-range' && (upper || raw.slamInitialHeading===true))input.slamInitialHeading=true;
+  if(input.route!=='free' && !forward && method==='spline-slam-range' && (upper || raw.slamInitialHeading===true))input.slamInitialHeading=true;
   if(method!=='wmp')input.rightMethod=method;
   if(raw.upperMapRevision===upperMapRevision && input.mapCalibration===wall100Revision && input.scene==='layered' && input.wallSide==='upper' && input.sigmaP===0 && input.sigmaD===.4 && input.specular && (input.lambda0===0 || input.roughness===0) && input.fleetMotionRevision===closeFleetMotionRevision && (input.route==='straight' || input.routeRevision===upperRouteRevision))input.upperMapRevision=upperMapRevision;
+  if(physical){
+    input.slamModel=freeSlamRevision;
+    delete input.slamForwardOnly;
+    delete input.slamInitialHeading;
+    delete input.requireInitialV1Heading;
+    return input;
+  }
   if(usesIndependentPoseRevision(raw.independentPoseRevision) && supportsIndependentPose(input,layeredSlamMode(input)) &&
       (raw.independentPoseRevision!==denseEchoPoseRevision || (method==='spline-slam' && denseEchoRecovery(input.vehicles,layeredSlamMode(input),input.sigmaD))))input.independentPoseRevision=raw.independentPoseRevision;
   if(raw.echoPoseRevision===nearEchoRevision && supportsNearEcho(input,layeredSlamMode(input)))input.echoPoseRevision=nearEchoRevision;

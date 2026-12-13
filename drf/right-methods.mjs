@@ -31,6 +31,12 @@ export function isSplineSlam(id) {
   return id==='spline-slam' || id==='spline-slam-range';
 }
 
+export const freeSlamRevision='free-range-20261213';
+export const isFreeSlam=input=>isSplineSlam(input.rightMethod) &&
+  (input.slamModel===freeSlamRevision || input.route==='free' || input.trajectory==='slam-layered-free');
+export const freeSlamName=id=>id==='spline-slam-range'
+  ? 'EchoSpline-SLAM (Direct · no training)' : 'EchoSpline-SLAM (No Direct · no training)';
+
 // The range-only worker receives a model ID; route generation stays outside the receiver.
 export function upperSlamRevision(input) {
   if (!isSplineSlam(input.rightMethod) || ![3,10].includes(input.vehicles) ||
@@ -63,6 +69,7 @@ export function isDirectPredictRecord(protocol){
 
 // The same executable ID also appears in saved runs with older position sensors.
 export function recordedMethodName(protocol){
+  if(protocol?.revision===freeSlamRevision)return protocol.name;
   if(protocol?.revision==='direct-bank-c-20261209' || isDirectPredictRecord(protocol))return protocol.name;
   if(protocol?.id==='spline-slam-range' && protocol.parameters?.knownInitialHeading)
     return 'EchoSpline-SLAM (Direct Ranges + V1 Initial Heading)';

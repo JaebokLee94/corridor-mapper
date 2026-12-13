@@ -10,13 +10,14 @@ import { specularPoints } from './specular.mjs?v=20261002-model8';
 import { diffuseProfile, sampleDiffuse } from './diffuse.mjs?v=20261002-model8';
 import { createRng } from './rng.mjs';
 import { createUpperVariedRoute, UPPER_VARIED_ROUTE } from './upper-varied-route.mjs';
-import {layeredForwardPose} from './layered-forward-route.mjs?v=20261209-joint-direct';
+import {freePoses} from './free-route.mjs?v=20261213-free-range';
+import {layeredForwardPose} from './layered-forward-route.mjs?v=20261213-free-range';
 import {createGeneralForwardRoute, GENERAL_FORWARD_ROUTE} from './general-forward-route.mjs';
-import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261209-joint-direct';
+import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261213-free-range';
 import { makeWire } from './wire.mjs';
 import { measureSlamWire } from './slam-measurements.mjs?v=20261205-v1-heading';
 
-import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress, fleetMotionRevision, closeFleetMotionRevision, usesCloseFleet } from './paper-preset.mjs?v=20261209-joint-direct';
+import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress, fleetMotionRevision, closeFleetMotionRevision, usesCloseFleet } from './paper-preset.mjs?v=20261213-free-range';
 
 export const DEFAULT_INPUT = Object.freeze({
   scene: 'layered', wallSide: 'both', vehicles: 10, snapshots: 120, sigmaP: 0, sigmaD: 0.4,
@@ -35,7 +36,7 @@ export function normalizeInput(raw = {}) {
     if (!['native','variable'].includes(raw.speedProfile)) throw new RangeError('Unknown upper-wall speed profile');
     if (raw.speedProfile==='variable') p.speedProfile='variable';
   }
-  if (raw.driveToWallEnd===true && ['layered',PAPER_SETTINGS.scene].includes(p.scene)) p.driveToWallEnd=true;
+  if (raw.route!=='free' && raw.driveToWallEnd===true && ['layered',PAPER_SETTINGS.scene].includes(p.scene)) p.driveToWallEnd=true;
   if (p.driveToWallEnd && raw.driveFromEntrance===true) p.driveFromEntrance=true;
   if (p.driveFromEntrance && p.scene==='layered'
     && (raw.fleetMotionRevision===fleetMotionRevision || p.wallSide==='upper' && usesCloseFleet(raw.fleetMotionRevision))
@@ -46,21 +47,29 @@ export function normalizeInput(raw = {}) {
     p.wallLengthM=100;
   }
   // The physical route travels in experiment settings and has its own raw-cache key.
-  if (raw.trajectory != null && !['slam-curved','slam-forward-straight','slam-layered-forward','slam-layered-straight','slam-layered-random',UPPER_VARIED_ROUTE,UPPER_FORWARD_ROUTE,GENERAL_FORWARD_ROUTE].includes(raw.trajectory)) throw new Error('Unknown vehicle trajectory');
+  if (raw.trajectory != null && !['slam-curved','slam-forward-straight','slam-layered-forward','slam-layered-straight','slam-layered-random','slam-layered-free',UPPER_VARIED_ROUTE,UPPER_FORWARD_ROUTE,GENERAL_FORWARD_ROUTE].includes(raw.trajectory)) throw new Error('Unknown vehicle trajectory');
   if (['slam-layered-forward','slam-layered-straight','slam-layered-random'].includes(raw.trajectory) &&
       (p.scene!=='layered' || raw.trajectory==='slam-layered-straight' && (raw.route!=='straight'||p.wallSide!=='upper') || raw.trajectory==='slam-layered-random' && (raw.route!=='random'||p.wallSide!=='upper')))
     throw new RangeError('The selected SLAM trajectory requires a matching corridor configuration.');
+  if (raw.trajectory==='slam-layered-free' && raw.route!=='free')
+    throw new RangeError('Free SLAM requires the free route.');
   if (raw.trajectory != null) p.trajectory = raw.trajectory;
   else if (['spline-slam','spline-slam-range'].includes(raw.rightMethod)) p.trajectory = 'slam-curved';
   if (seededRoutes.has(p.trajectory) && (p.scene!==PAPER_SETTINGS.scene || p.wallSide!=='upper' || ![3,10].includes(p.vehicles) || p.snapshots>100))
     throw new Error('The varied upper-wall route supports paper-upper, 3 or 10 vehicles and up to 100 snapshots');
   // Physical acquisition capability travels to caches and DGX. Older runs keep
   // exactly their previous physical frame schema, even for the same curved route.
-  if (p.trajectory && raw.requireInitialV1Heading===true) p.requireInitialV1Heading=true;
+  if (raw.route!=='free' && p.trajectory && raw.requireInitialV1Heading===true) p.requireInitialV1Heading=true;
   if (raw.route != null && raw.route !== '') {
-    if (!['straight','random'].includes(raw.route) || p.scene !== 'layered' || p.wallSide !== 'upper')
-      throw new Error('Straight and random routes are available for the layered upper wall');
+    if (!['straight','random','free'].includes(raw.route) || p.scene !== 'layered' || p.wallSide !== 'upper')
+      throw new Error('These routes are available for the layered upper wall');
     p.route = raw.route;
+    if(p.route==='free'){
+      p.wallLengthM=100;
+      p.fleetMotionRevision=closeFleetMotionRevision;
+      p.routeRevision=upperRouteRevision;
+      if(p.trajectory)p.trajectory='slam-layered-free';
+    }
   }
   p.band = p.band === 'full' ? 'full' : Number(p.band);
   p.specular = p.specular === true || p.specular === 'true';
@@ -199,7 +208,7 @@ export function createSceneGeometry(input) {
     if(input.fleetMotionRevision)wallModel.fleetMotionRevision=input.fleetMotionRevision;
     if(input.routeRevision || input.fleetMotionRevision){
       if(input.routeRevision)wallModel.routeRevision=input.routeRevision;
-      if(input.route==='random' || independentFleet && straight)wallModel.route=input.route;
+      if(input.route==='random' || input.route==='free' || independentFleet && straight)wallModel.route=input.route;
       if(independentFleet && input.speedProfile==='variable')wallModel.speedProfile='variable';
       minVehicleClearance=Infinity;
       for(let t=1;t<=120;t++)for(const [v,[x,y]] of truePoses(t,20,wallModel,input.trajectory).entries()){
@@ -229,7 +238,7 @@ export function createSceneGeometry(input) {
       wallGeneration: { attempt, attempts: attempt + 1, rejections, bounds, minVehicleClearance,
         ...(paper ? {trajectory:input.driveFromEntrance ? 'entrance to exit, positive x' : fastDrive ? 'straight +x, nominal 1 m per snapshot with late-start compensation' : 'straight +x, 1 m per snapshot',
           minVehicleClearance: bounds.ymin - Math.max(...starts.map(p=>p[1])) - (input.trajectory ? 1.9 : 0)} : {}),
-        ...(input.route==='random'?{trajectory:'random'}:{}),
+        ...(['free','random'].includes(input.route)?{trajectory:input.route}:{}),
         ...(straight ? {trajectory:'straight',minVehicleClearance:independentFleet?minVehicleClearance:VERTICAL_CLEARANCE} : {}),
         ...(input.trajectory ? {trajectory:input.trajectory} : {}),
         wallSide, activeWalls, minWidthRequired: wallSide === 'both' ? MIN_VERTICAL_GAP : null,
@@ -268,6 +277,7 @@ export function nativeInitialV1Heading(wallModel, x, trajectory = 'slam-curved')
   return Math.atan2(dx * (slope + LATERAL_AMPLITUDE * (2 * Math.PI / 30) * Math.cos(2 * Math.PI * x / 30 + 1)), dx);
 }
 export function truePoses(t, vehicles = 3, wallModel = null, trajectory) {
+  if(wallModel?.route==='free')return freePoses(wallModel,t,vehicles);
   if(['slam-layered-forward','slam-layered-straight','slam-layered-random'].includes(trajectory))
     return Array.from({length:vehicles},(_,v)=>layeredForwardPose(wallModel,t,v,trajectory==='slam-layered-random'?'random':trajectory==='slam-layered-straight'));
   if (seededRoutes.has(trajectory)) return physicalRoute(wallModel,trajectory).posesAt(t-1,vehicles);
@@ -329,7 +339,7 @@ export function generateTruthSnapshot(raw, spans, t, wallModel = null) {
   const p = truePoses(t, input.vehicles, wallModel, input.trajectory),
     activeWalls = [...new Set(spans.map(span => span.wall))];
   const truth = { t, p, configs: [] };
-  if (t===1 && input.trajectory && (input.requireInitialV1Heading ||
+  if (input.route!=='free' && t===1 && input.trajectory && (input.requireInitialV1Heading ||
     (raw.rightMethod==='spline-slam-range' && raw.slamInitialHeading===true))) {
     truth.v1InitialHeadingRad=nativeInitialV1Heading(wallModel,p[0][0],input.trajectory);
   }
@@ -419,9 +429,10 @@ export function measureTruthSnapshot(raw, snapshot) {
     measured.configs.push({ i, j, pHat_i: pHat[i - 1], pHat_j: pHat[j - 1],
       Sigma_i: [sigma2, 0, sigma2], Sigma_j: [sigma2, 0, sigma2], paths });
   }
-  const heading = t===1 && raw?.rightMethod==='spline-slam-range' && raw.slamInitialHeading===true
+  const slamInitialHeading = input.route!=='free' && raw?.slamInitialHeading===true;
+  const heading = t===1 && raw?.rightMethod==='spline-slam-range' && slamInitialHeading
     ? snapshot.v1InitialHeadingRad : undefined;
-  return { truth, wire: measureSlamWire(makeWire(measured), p, {...input,slamInitialHeading:raw?.slamInitialHeading},
+  return { truth, wire: measureSlamWire(makeWire(measured), p, {...input,slamInitialHeading},
     raw?.rightMethod, heading) };
 }
 /** Uncached composition preserves the existing truth/wire contract. */

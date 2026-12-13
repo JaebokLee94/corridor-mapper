@@ -1,7 +1,7 @@
 import {hasDenseInitialEcho} from './general/dense-initial-echo.mjs';
 import {slamWallReadout} from '../slam-wall-continuity.mjs';
 import {receiverWire} from '../slam-measurements.mjs';
-import {signalWallArm} from '../near-echo-revision.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-jointcov1';
+import {signalWallArm} from '../near-echo-revision.mjs?v=20261213-free-range&accuracy=20261212&pose=echo-gru1&wall=free-range1';
 
 // Load only the wall ensemble selected for this receiver.
 async function signalWeights(direct,vehicles) {
@@ -36,7 +36,7 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
   if (!Number.isInteger(finalT) || finalT < 1 || finalT > 100) throw new RangeError('Upper-wall training supports 1–100 snapshots.');
   if (!Number.isFinite(sigmaD) || sigmaD < 0) throw new RangeError('Invalid range standard deviation.');
   const module = spaced
-    ? (direct ? await import('./general/spaced-direct/receiver.mjs?v=20261209-joint-direct') : await import('./general/spaced-echo/receiver.mjs?v=20261208-upper-map-speed'))
+    ? (direct ? await import('./general/spaced-direct/receiver.mjs?v=20261213-free-range') : await import('./general/spaced-echo/receiver.mjs?v=20261208-upper-map-speed'))
     : refitted && (wallMode==='upper' || wallMode==='random')
     ? (direct ? await import('./general/upper-v3-direct/receiver.mjs?v=20261208-upper-map-speed') : await import('./general/upper-v3-echo/receiver.mjs?v=20261208-upper-map-speed'))
     : independent && (wallMode==='upper' || wallMode==='random') ? await import('./general/independent/receiver.mjs?v=20261208-upper-map-speed') : wallMode ? await import('./general/layered/receiver.mjs?v=20261208-upper-map-speed') : general
@@ -62,14 +62,14 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
       })
     : null;
   let independentObserver = independentMotionFit && direct
-    ? await (await import('./general/spaced-direct/independent/index.mjs?v=20261209-joint-direct')).createIndependentDirect(vehicles, wallMode)
+    ? await (await import('./general/spaced-direct/independent/index.mjs?v=20261213-free-range')).createIndependentDirect(vehicles, wallMode)
     : null;
   let learnedPose, jointPose;
   if (temporalRangeFit && independentObserver) {
-    const {createDirectRefinement} = await import('./general/temporal-direct/index.mjs?v=20261209-joint-direct');
+    const {createDirectRefinement} = await import('./general/temporal-direct/index.mjs?v=20261213-free-range');
     const survey = independentObserver, pose = createDirectRefinement({vehicles,route:wallMode});
     if (jointRangeFit && pose) {
-      const {JointDirect} = await import('./general/temporal-direct/joint.mjs?v=20261209-joint-direct');
+      const {JointDirect} = await import('./general/temporal-direct/joint.mjs?v=20261213-free-range');
       learnedPose = pose;
       jointPose = new JointDirect(vehicles, wallMode);
     }
@@ -84,7 +84,7 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
   let estimator = await module.createRecovery({buildWall:!temporalRangeFit || direct, vehicles, mode:curveMethod, wallMode, directRefit, randomTenCorrection, lateralCorrection, independentObserver, sigmaD:Math.max(1e-6,sigmaD), finalT});
   let makeIndependentRecovery;
   if (independentMotionFit && !direct) {
-    const {refineIndependentEcho} = await import('./general/independent-echo/receiver.mjs?v=20261209-joint-direct');
+    const {refineIndependentEcho} = await import('./general/independent-echo/receiver.mjs?v=20261213-free-range');
     if (temporalRangeFit && denseEchoRecovery === 'independent-pose-wall') {
       const native = estimator;
       makeIndependentRecovery = () => refineIndependentEcho(native, {vehicles, wallMode, finalT, echoFrame});
@@ -98,7 +98,7 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
   // Archived and mixed-hypothesis readouts do not declare a single source per side.
   const readWall = wallMode ? slamWallReadout(wallMode) : null;
   let temporalWall = temporalRangeFit
-    ? await (await import('./general/temporal-wall/index.mjs?v=20261209-joint-direct')).createTemporalWall({vehicles,wallMode,direct})
+    ? await (await import('./general/temporal-wall/index.mjs?v=20261213-free-range')).createTemporalWall({vehicles,wallMode,direct})
     : null;
   const reportPositions = randomPoseReadout && !direct && vehicles === 10 && wallMode === 'random' && finalT === 100
     ? (await import('./general/random-echo-ten/receiver.mjs')).createRandomEchoReadout(vehicles)

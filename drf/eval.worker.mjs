@@ -1,6 +1,6 @@
 import { createPSPTEvaluator, createWallEvaluationReference } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 import { diffuseProfile } from './diffuse.mjs';
-import { createSweepProfileSource } from './diagnostic-profile.mjs?v=20261209-joint-direct';
+import { createSweepProfileSource } from './diagnostic-profile.mjs?v=20261213-free-range';
 let evaluator, secondEvaluator, scenario, reference;
 let sweepSource, sweepKey;
 self.onmessage = ({ data }) => {

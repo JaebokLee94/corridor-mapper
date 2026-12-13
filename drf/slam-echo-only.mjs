@@ -265,12 +265,16 @@ export function readEchoLinks(configs,n){
  */
 export class EchoOnlySlam{
   constructor({vehicles,initializer=spatialInitializer,spacing=2,support,mapStride=8,finalT,sigmaD=.4,
-    stationaryCandidates,posePredictor,priorSd=.5,poseSteps=2,mapMode='spline'}={}){
+    stationaryCandidates,posePredictor,priorSd=.5,poseSteps=2,mapMode='spline',motionMemory=.75,upperGauge=false,wallSide}={}){
+    if(!Number.isFinite(motionMemory)||motionMemory<0||motionMemory>1)throw new RangeError('Invalid motion memory');
     if(!Number.isInteger(vehicles)||vehicles<2||vehicles>20||!Number.isInteger(mapStride)||mapStride<1||
        !Number.isInteger(poseSteps)||poseSteps<0||poseSteps>4||!(sigmaD>=0&&Number.isFinite(sigmaD))||!(priorSd>0&&Number.isFinite(priorSd)))throw new RangeError('Invalid echo-only SLAM settings');
     this.n=vehicles;this.stride=mapStride;this.finalT=finalT;this.sigma=Math.max(.05,sigmaD);this.spacing=spacing;
     this.localMap=mapMode==='local'?new EchoTangentMap():null;
-    this.priorSd=priorSd;this.poseSteps=poseSteps;this.useDirectRanges=false;this.predict=posePredictor;this.options={upper:false,initializer,spacing,support,stationaryCandidates};
+    this.motionMemory=motionMemory;
+    this.priorSd=priorSd;this.poseSteps=poseSteps;this.useDirectRanges=false;this.predict=posePredictor;
+    // Selecting the wall side alone preserves EchoSpline's fit and measured support.
+    this.options={upper:false,side:wallSide??(upperGauge?'upper':undefined),initializer,spacing,support,stationaryCandidates};
     this.spline=new EchoSpline(this.options);this.curves=[];this.walls=[];this.t=0;this.mapAmbiguous=false;
   }
   step(wire,constrainPoses){
@@ -298,7 +302,7 @@ export class EchoOnlySlam{
       const proposal=previous.map((p,i)=>{
         if(!observed.has(i))return p;
         if(predicted&&finitePoint(predicted[i]))return predicted[i].slice();
-        return p.map((v,k)=>v+.75*this.velocity[i][k]);
+        return p.map((v,k)=>v+this.motionMemory*this.velocity[i][k]);
       });
       registration=register(proposal,links,this.walls,this.sigma,this.priorSd,this.poseSteps);
       this.poses=registration.poses;

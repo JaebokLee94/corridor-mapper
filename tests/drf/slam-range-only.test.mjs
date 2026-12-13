@@ -25,6 +25,24 @@ test('direct-only shape from a 3-4-5 triangle is in an arbitrary gauge about the
   assert.throws(()=>run.step(invalid),/repeated/);
   assert.equal(run.step(packet(3)).poseEvidence.directRangeCount,3);
 });
+test('the upper gauge uses a measured wall normal and sensor order without resolving handedness',()=>{
+  const wire=packet(1),points=[anchor,[11,-2],[8,2]];
+  for(const c of wire.configs){
+    const [x,y]=points[c.i-1];
+    c.paths=[{dHat:dist([x,20-y],points[c.j-1])}];
+  }
+  const solve=w=>new RangeOnlySlam({vehicles:3,sigmaD:0,upperGauge:true}).step(w);
+  const first=solve(wire);
+  assert.equal(first.ambiguous,true);
+  assert.equal(first.poseEvidence.unresolvedOrientation,true);
+  // 5° search refined five times leaves < 0.011 m error on a 4 m arm.
+  for(const [i,p] of points.entries())assert.ok(dist(first.estimatedPoses[i],p)<.011);
+  assert.ok(first.curves.some(line=>line.every(([,y])=>Math.abs(y-10)<.02)));
+  wire.configs.reverse();
+  assert.deepEqual(solve(wire),first);
+  assert.deepEqual(solve(packet(1)),new RangeOnlySlam({vehicles:3,sigmaD:0}).step(packet(1)));
+});
+
 test('one anchor supplies no world orientation, no other vehicle coordinate, and no repeated fix',()=>{
   const run=new RangeOnlySlam({vehicles:3});
   assert.throws(()=>run.step({...packet(1),slamAnchorStart:undefined}),/single surveyed/);

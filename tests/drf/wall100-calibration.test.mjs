@@ -35,6 +35,7 @@ test('v3 upper routes share their fitted pair readout across fleets and preserve
   for(const id of ['pair-gbdt','pair-extra-trees']){
     const v3=calibrationFor({...base,routeRevision:'vehicle-paths-v3'},id);
     assert.ok(v3.upperRouteFit);
+    assert.equal(calibrationFor({...base,route:'free',routeRevision:'vehicle-paths-v3',wallConfiguration:'upper-random'},id),null);
     for(const vehicles of [3,10])for(const route of [undefined,'random','straight']){
       const policy=calibrationFor({...base,vehicles,route,routeRevision:route==='straight'?undefined:'vehicle-paths-v3'},id);
       assert.equal(policy.reach,4);

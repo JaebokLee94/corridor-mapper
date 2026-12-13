@@ -68,6 +68,19 @@ test('range wrapper corrections enter the next prediction and the positions used
   assert.deepEqual(model.step(packet(3,starts,false)).estimatedPoses,forced);
 });
 
+test('motion memory scales the last signed displacement without a forward bias',()=>{
+  const moved=starts.map(([x,y])=>[x-2,y+1]);
+  for(const memory of [undefined,0,.75,1]){
+    const model=new EchoOnlySlam({vehicles:N,poseSteps:0,motionMemory:memory,upperGauge:true});
+    model.step(packet(1,starts));
+    model.step(packet(2,moved),()=>moved);
+    const next=model.step(packet(3,moved)).estimatedPoses;
+    assert.deepEqual(next,moved.map(([x,y])=>[x-2*(memory??.75),y+(memory??.75)]));
+    assert.equal(model.spline.side,'upper');
+  }
+  for(const motionMemory of [-1,NaN,1.1,'0'])assert.throws(()=>new EchoOnlySlam({vehicles:N,motionMemory}),/memory/);
+});
+
 test('duplicate and late surveys, invalid paths and out-of-order packets cannot replace the last causal state',()=>{
   const model=new EchoOnlySlam({vehicles:N}),w=packet(1,starts);
   assert.throws(()=>model.step({...w,slamKnownStarts:starts.slice(1)}),/survey/);

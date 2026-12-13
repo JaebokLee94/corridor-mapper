@@ -1,4 +1,4 @@
-import {wallEndProgress} from './paper-preset.mjs?v=20261209-joint-direct';
+import {wallEndProgress} from './paper-preset.mjs?v=20261213-free-range';
 import {createRng} from './rng.mjs';
 import {twoLayerWallBounds} from './wall.mjs';
 

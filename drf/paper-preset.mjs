@@ -15,6 +15,7 @@ export const usesCloseFleet=revision=>revision===closeFleetMotionRevision || rev
 export const usesSpacedFleet=revision=>revision===fleetMotionRevision || usesCloseFleet(revision);
 // Older physical servers may silently ignore a new scene parameter.
 export const matchesPhysicalSettings = (input,geometry) =>
+  (input.route!=='free' || geometry?.wallModel?.route==='free') &&
   (!input.driveToWallEnd || geometry?.wallModel?.driveToWallEnd===true) &&
   (!input.driveFromEntrance || geometry?.wallModel?.driveFromEntrance===true) &&
   (!input.fleetMotionRevision || geometry?.wallModel?.fleetMotionRevision===input.fleetMotionRevision) &&

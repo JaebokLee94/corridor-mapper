@@ -2,10 +2,10 @@ export {needsMultiscaleRecovery} from './echo-multiplicity.mjs';
 import {upperPairRecipe} from './echo-pair-selection/upper-pair-info.mjs?v=20261208-upper-map-speed&accuracy=dec8-fit-v2';
 import {UpperWallTracker} from './upper-wmp.mjs?v=20261212-measured-patches';
 import {UpperPatchEvidence,upperPatchRows} from './upper-wmp-evidence.mjs?v=20261208-upper-map-speed';
-import {wallConfiguration} from './map-calibration.mjs';
+import {wallConfiguration} from './map-calibration.mjs?v=20261213-free-range';
 import {knownSplineRecipe,configureKnownSpline,compactWall} from './known-spline.mjs?v=20261209-shared-compute&accuracy=dec8-fit-v2';
-import {signalWallArm, supportsDriftMotion, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-jointcov1';
-import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261209-joint-direct';
+import {signalWallArm, supportsDriftMotion, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261213-free-range&accuracy=20261212&pose=echo-gru1&wall=free-range1';
+import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261213-free-range';
 import {upperRouteRevision,upperEstimatorRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261208-echo-lateral';
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
 import {receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
@@ -14,8 +14,9 @@ import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261208-upper-ma
 import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?v=20261204-survey-remap';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261204-derived';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
-import { rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261207-short-gaps';
-import { createUpperTrained } from './upper-trained/index.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-jointcov1';
+import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261213-free-range';
+import { isFreeSlam, rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261213-free-range';
+import { createUpperTrained } from './upper-trained/index.mjs?v=20261213-free-range&accuracy=20261212&pose=echo-gru1&wall=free-range1';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261207-general-wall100';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4&accuracy=20261212';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -29,7 +30,7 @@ import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261205-v1-heading
 import { protocolForFleet, selectGuarded, wmpFrame } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
-import {calibrationFor,createMapCorrection,wall100Revision} from './map-calibration.mjs?v=20261207-spaced-fit';
+import {calibrationFor,createMapCorrection,wall100Revision} from './map-calibration.mjs?v=20261213-free-range';
 
 const paperSettings = new Map([
   [3, {threshold:6, parameters:{K:8, ext:1.1}}],
@@ -70,7 +71,7 @@ function baseProtocol(input={}) {
   const directRanges=input.rightMethod==='spline-slam-range';
   const heading=directRanges && input.slamInitialHeading===true;
   const reportRevision=heading?'v1-initial-course-20261205':directRanges?'survey-remap-20261204':slamAlgorithmRevision;
-  const recovery=isSplineSlam(input.rightMethod)?recoveryMapPolicy({direct:directRanges}):null;
+  const recovery=isSplineSlam(input.rightMethod) && !isFreeSlam(input)?recoveryMapPolicy({direct:directRanges}):null;
   const poseSteps=input.slamPoseSteps??echoFamilyDefaults.slamPoseSteps;
   const mapHead=recovery?.mapHead??'base';
   const bundlePose=poseSteps>0&&(mapHead==='soft'||mapHead==='soft-em');
@@ -98,7 +99,7 @@ function baseProtocol(input={}) {
         :{window:tangent?7:9,rangeGateM:1.5,regularization:.2})},
     wallHypothesis:input.scene==='paper-upper'?'upper':spatial?'both sides below direction confidence 2/3':'select one side by range residual',
     score:spatial?'Gaussian partial one-to-one range likelihood':'robust one-to-one multi-echo range fit',tuning:{id:'single-wall-multiecho',certified:false}},
-    guarded:usesUpperTrainedSlam(input) ? upperSlamProtocol(input) : isSplineSlam(input.rightMethod) ? {...rightMethods[input.rightMethod],id:input.rightMethod,
+    guarded:isFreeSlam(input) ? freeProtocol(input) : usesUpperTrainedSlam(input) ? upperSlamProtocol(input) : isSplineSlam(input.rightMethod) ? {...rightMethods[input.rightMethod],id:input.rightMethod,
       ...(heading?{name:'EchoSpline-SLAM (Direct Ranges + V1 Initial Heading)',description:'V1 supplies its initial position and course. Changes in measured pair distances constrain the startup motion. The wall uses the Direct Ranges map.'}:{}),
       training:'The causal pose refiner was trained offline on 13,312 simulated curved drives on an NVIDIA H200',
       revision:`${reportRevision}-${directRanges?'anchor-direct':'fleet-echo'}-${legacySpatial?'common-tangent-7-linear-lag1':splineRevision}`,
@@ -137,7 +138,7 @@ function baseProtocol(input={}) {
 export function echoProtocol(input={}) {
   const protocol=baseProtocol(input);
   const wallMode=layeredSlamMode(input);
-  if(input.slamForwardOnly && isSplineSlam(input.rightMethod) && !usesUpperTrainedSlam(input)){
+  if(!isFreeSlam(input) && input.slamForwardOnly && isSplineSlam(input.rightMethod) && !usesUpperTrainedSlam(input)){
     const p=protocol.guarded.parameters,direct=input.rightMethod==='spline-slam-range';
     const routeRevision=input.routeRevision??input.slamRouteModel;
     const independent=usesUpperRouteModel(routeRevision) && (wallMode==='upper'||wallMode==='random');
@@ -240,6 +241,7 @@ export function echoProtocol(input={}) {
     }
   }
   for(const [side,id] of [['echoSpline','echoSpline'],['guarded',input.rightMethod??'wmp']]){
+    if(side==='guarded' && isFreeSlam(input))continue;
     const policy=calibrationFor(input,id);
     if(policy){
       const original=protocol[side];
@@ -295,7 +297,7 @@ export function echoProtocol(input={}) {
         trainedFleets:learnt?[3,10]:protocol.guarded.parameters.trainedFleets,knotSpacingM:input.echoKnotM??pairRecipe.spacing,supportDistanceM:input.echoSupportM??pairRecipe.reach,
         retainedPairsAtThree:pairRecipe.arm==='all'?'all surveyed pairs':'scored',withinPairRangeSeparationSigma:pairRecipe.merge,heightReadout:pairRecipe.kind}};
   }
-  if(input.directBank)protocol.guarded={
+  if(!isFreeSlam(input) && input.directBank)protocol.guarded={
     id:'spline-slam-range',name:input.directPredict?'Direct Predict · V1 heading (local)':'Direct Bank C · V1 heading (local)',
     revision:input.directPredict?'direct-predict-facet-dwell-6':'direct-bank-c-20261209',
     curves:true,threshold:null,description:input.directPredict
@@ -331,7 +333,7 @@ export class EchoComparison {
     this.deviceChoice=side==='echoSpline'?this.leftDeviceChoice:computationDevice(input,this.id);
     this.echoBackend=this.deviceChoice.spline?'gpu':'cpu';
     const bounds=input.scene==='paper-upper' || input.scene==='layered' ? domain : undefined;
-    const leftPolicy=calibrationFor(input,'echoSpline'),rightPolicy=calibrationFor(input,this.id);
+    const leftPolicy=calibrationFor(input,'echoSpline'),rightPolicy=isFreeSlam(input)?null:calibrationFor(input,this.id);
     this.rightPolicy=rightPolicy;
     this.leftCorrection=side==='guarded'?null:createMapCorrection(leftPolicy,'echoSpline');
     this.rightCorrection=side==='echoSpline'?null:createMapCorrection(rightPolicy,this.id);
@@ -340,6 +342,12 @@ export class EchoComparison {
     if(this.spline)configureKnownSpline(this.spline,knownSplineRecipe(input,'echoSpline'),input.sigmaD);
     this.compactCnn=knownSplineRecipe(input,this.id);
     if(side==='echoSpline')return;
+    if(isFreeSlam(input)){
+      this.slamInitialHeading=false;
+      this.rightCorrection=null;
+      this.slam=makeFreeSlam(input);
+      return;
+    }
     if(input.directBank)throw new Error('Use Run comparison for local Direct models. The browser-only estimator cannot run this model.');
     const initializer=this.protocol.echoSpline.parameters.initializer;
     const learnedInitializer=initializer===previousSpatialInitializer?'common-tangent':initializer;

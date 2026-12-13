@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {freeSlamRevision} from '../../drf/right-methods.mjs';
 import {experimentSettings} from '../../drf/experiment-settings.mjs';
 import { benchmarkMethods, benchmarkCases, benchmarkPlan, compareWallOutputs, startDeviceBenchmark, expectedGpuStages, benchmarkDisplayRows, summarizeDeviceTrials, sampleBenchmarkFrames } from '../../drf/device-benchmark.mjs';
 
@@ -26,6 +27,19 @@ test('matrix freezes seed/duration, crosses 3/10 and simple/rugged, and rotates 
   const cases = benchmarkCases(base,'matrix');
   assert.deepEqual(cases.map(c=>[c.id,c.input.vehicles,c.input.seed,c.input.snapshots]),[
     ['simple-3',3,538772167,2],['simple-10',10,538772167,2],['rugged-3',3,538772167,2],['rugged-10',10,538772167,2]]);
+  for(const rightMethod of ['spline-slam','spline-slam-range']){
+    for(const [wallSide,route] of [['upper','free'],['upper','random'],['upper','straight'],['lower'],['both']]){
+      const matrix=benchmarkCases({...base,scene:'layered',wallSide,route,speedProfile:'variable',rightMethod},'matrix');
+      for(const {input} of matrix){
+        assert.equal(input.wallSide,wallSide);
+        assert.equal(input.route,route);
+        assert.equal(input.trajectory,'slam-layered-'+(route??'forward'));
+        assert.equal(input.slamModel,freeSlamRevision);
+        if(route)assert.equal(input.speedProfile,'variable');
+        assert.equal(input.slamForwardOnly,undefined);
+      }
+    }
+  }
   const plan = benchmarkPlan(['echoSpline','spline-cnn-fast'],3,true);
   assert.equal(plan.length,20);
   assert.deepEqual(plan.filter(p=>p.method==='spline-cnn-fast'&&p.round===1).map(p=>p.variant.id),['gpu','neural-gpu','cpu']);
@@ -77,7 +91,9 @@ test('benchmark shares physical measurements but passes each SLAM worker only it
     }
     assert.deepEqual(preparations,[expected]);
     assert.equal(record.cases[0].input.trajectory,'slam-layered-random');
-    assert.equal(record.cases[0].input.slamForwardOnly,true);
+    assert.equal(record.cases[0].input.slamForwardOnly,undefined);
+    assert.equal(record.cases[0].input.slamModel,freeSlamRevision);
+    for(const call of f.calls)assert.equal(call.input.slamModel,freeSlamRevision);
     assert.ok(!Object.hasOwn(record.cases[0].input,'slamInitialHeading'));
     assert.deepEqual(f.calls.map(call=>[call.input.rightMethod,call.input.computeDevice]),methods.map(id=>[id,'cpu']));
   }

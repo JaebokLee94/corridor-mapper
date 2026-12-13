@@ -75,6 +75,7 @@ export function adjustCurves(curves,evidence,weights){
 
 export const wall100Revision='entrance-wall100-20261207';
 export function wallConfiguration(input) {
+  if(input.route==='free')return 'upper-free';
   if(input.wallConfiguration)return input.wallConfiguration;
   if(input.scene==='paper-upper')return 'paper-upper';
   if(input.scene!=='layered')return undefined;

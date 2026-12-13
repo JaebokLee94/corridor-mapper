@@ -7,7 +7,7 @@ import { EchoComparison, echoProtocol } from '../../drf/echo-comparison.mjs';
 import { createSceneGeometry,generateSnapshot } from '../../drf/scenario.mjs';
 import { useHistoricalReferenceGrid } from './fixtures/reference-fit-grid.mjs';
 import { gpSubset } from '../../drf/gat-gpr.mjs';
-import { rightMethods, recordedMethodName, activeRightMethods, canonicalRightMethod } from '../../drf/right-methods.mjs';
+import { isSplineSlam, freeSlamName, rightMethods, recordedMethodName, activeRightMethods, canonicalRightMethod } from '../../drf/right-methods.mjs';
 import { fitMethodLabel, setMethodLabel } from '../../drf/method-label.mjs';
 
 test('saved SLAM results distinguish their recorded position sensors',()=>{
@@ -49,7 +49,7 @@ test('the map heading owns the ordered selector; its form still saves/defaults t
   assert.equal(rightMethods['spline-cnn'].name,'이전 EchoSpline-CNN');
   assert.equal(rightMethods['spline-cnn'].deprecated,true);
   assert.equal(experimentSettings({rightMethod:'wmf'}).rightMethod,undefined);
-  for(const option of select.options)assert.equal(option.text,option.value==='spline-cnn-fast'?'EchoSpline-CNN (Rugged Wall Recovery)':rightMethods[option.value].name);
+  for(const option of select.options)assert.equal(option.text,isSplineSlam(option.value)?freeSlamName(option.value):option.value==='spline-cnn-fast'?'EchoSpline-CNN (Rugged Wall Recovery)':rightMethods[option.value].name);
   assert.equal(select.value,'wmp');assert.equal(doc.querySelector('#showInterpolation').checked,true);
   assert.equal(select.querySelector('option[value="gbdt"]'),null);
   select.value='pair-gbdt';assert.equal(new dom.window.FormData(select.form).get('rightMethod'),'pair-gbdt');

@@ -1,19 +1,19 @@
 import {measureSlamWire,receiverWire} from './slam-measurements.mjs?v=20261205-v1-heading';
-import { experimentSettings, simulatorSettings } from './experiment-settings.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-jointcov1';
-import { preparePublicScenario } from './public-measure.mjs?v=20261209-joint-direct';
-import { workerMethod } from './method-client.mjs?v=20261208-upper-map-speed&pose=echo-gru1&wall=random-jointcov1';
+import { experimentSettings, simulatorPageSettings } from './experiment-settings.mjs?v=20261213-free-range&accuracy=20261212&pose=echo-gru1&wall=free-range1';
+import { preparePublicScenario } from './public-measure.mjs?v=20261213-free-range';
+import { workerMethod } from './method-client.mjs?v=20261208-upper-map-speed&pose=echo-gru1&wall=free-range1';
 import { createGrid } from './field.mjs?v=20261119-cnn-stride4';
 import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261209-shared-compute';
-import { activeRightMethods, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261207-short-gaps';
+import { activeRightMethods, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261213-free-range';
 import { percentile } from './statistics.mjs';
 
 export const benchmarkMethods = ['echoSpline', ...activeRightMethods];
 export function benchmarkCases(base, scope = 'current') {
-  if (scope === 'current') return [{ id: 'current', publicSettings:true, input: simulatorSettings(base) }];
+  if (scope === 'current') return [{ id: 'current', publicSettings:true, input: simulatorPageSettings(base) }];
   if (scope !== 'matrix') throw new Error('Unknown benchmark conditions');
   return ['simple', 'rugged'].flatMap(wall => [3, 10].map(vehicles => ({
     id: wall + '-' + vehicles, publicSettings:true,
-    input: simulatorSettings({ ...base, scene: 'paper-upper', wallSide: 'upper', route:undefined, vehicles,
+    input: simulatorPageSettings({ ...base, vehicles,
       sigmaP: 0, sigmaD: .4, roughness: 0, lambda0: 0, resolution: .6, specular: true,
       ...(wall === 'simple' ? { sigmaM: 6, deltaM: 20, sigmaDGeometry: .33, deltaD: 4 }
         : { sigmaM: 11.7, deltaM: 9, sigmaDGeometry: 2.72, deltaD: 1 }) }),
@@ -161,7 +161,7 @@ export function expectedGpuStages(method, variant) {
 }
 const abortError = () => new DOMException('Benchmark cancelled', 'AbortError');
 function productionMethod(method, input, domain) {
-  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261209-joint-direct&accuracy=dec8-fit-v2&pose=echo-gru1&wall=random-jointcov1', import.meta.url), { type: 'module' });
+  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261213-free-range&accuracy=dec8-fit-v2&pose=echo-gru1&wall=free-range1', import.meta.url), { type: 'module' });
   return workerMethod(worker, method === 'echoSpline' ? 'echoSpline' : 'guarded', input, domain);
 }
 
@@ -300,7 +300,7 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
       }
       for (const condition of cases) {
         await waitVisible(); emit({ phase: 'preparing', message: condition.id + ' · preparing one frozen measurement sequence' });
-        const normalize=condition.publicSettings?simulatorSettings:experimentSettings;
+        const normalize=condition.publicSettings?simulatorPageSettings:experimentSettings;
         const measurementInput = normalize({ ...condition.input, rightMethod: measurementMethod });
         const measuredCondition = { ...condition, input: measurementInput };
         let scene = await prepare(measurementInput, (t, total) => { check(); emit({ phase: 'preparing', message: condition.id + ' · measurements ' + t + '/' + total }); });

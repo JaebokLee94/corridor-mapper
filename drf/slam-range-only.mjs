@@ -1,4 +1,4 @@
-import {EchoOnlySlam,readEchoLinks,initialReflectors} from './slam-echo-only.mjs?v=20261208-upper-map-speed';
+import {EchoOnlySlam,readEchoLinks,initialReflectors} from './slam-echo-only.mjs?v=20261213-free-range';
 import {rangeShape} from './slam-direct-ranges.mjs';
 import {solve} from './pspt-math.mjs';
 
@@ -122,6 +122,17 @@ function regularizeOrientation(points,links,sd,predicted,mode){
   return best;
 }
 
+// Map the first measured normal to +y about V1. The first sensor with a
+// nonzero tangent coordinate fixes the arbitrary mirror sign, not a heading.
+function upperWallFrame(points,links,sd){
+  const [wall]=initialReflectors(points,links,Math.max(.05,sd));
+  if(!wall)return points;
+  const [nx,ny]=wall.n,[x0,y0]=points[0];
+  const local=points.map(([x,y])=>[ny*(x-x0)-nx*(y-y0),nx*(x-x0)+ny*(y-y0)]);
+  if(local.find(([x])=>Math.abs(x)>1e-8)?.[0]<0)for(const p of local)p[0]*=-1;
+  return local;
+}
+
 // One surveyed world point fixes translation at t=1. The fitted wall and all
 // inferred vehicle positions share an arbitrary orientation and handedness.
 export class RangeOnlySlam {
@@ -130,6 +141,8 @@ export class RangeOnlySlam {
     this.directPredictor=options.directPredictor;
     this.rangeTracking=options.rangeTracking??false;
     this.gaugePrior=options.gaugePrior;
+    this.upperGauge=options.upperGauge;
+    this.lower=options.wallSide==='lower';
     this.tracks=new Map();
     this.rangePriorSd=options.rangePriorSd??1;
     this.echo=new EchoOnlySlam({...options,posePredictor:options.directPredictor?
@@ -184,6 +197,10 @@ export class RangeOnlySlam {
       const fit=fitDistances(shape,ranges,100);
       let relative=this.proposal?orientShape(fit.map(p=>[p[0]-fit[0][0],p[1]-fit[0][1]]),this.proposal):fit;
       if(this.proposal && this.gaugePrior)relative=regularizeOrientation(relative,links,this.sd,this.proposal,this.gaugePrior);
+      if(this.upperGauge){
+        relative=upperWallFrame(relative,links,this.sd);
+        if(this.lower)relative=relative.map(([x,y])=>[x,-y]);
+      }
       packet.slamKnownStarts=relative.map(p=>[anchor[0]+p[0]-relative[0][0],anchor[1]+p[1]-relative[0][1]]);
     }else if(this.motion && (ranges.length||wire.configs.some(c=>c.paths.length))){
       const predicted=this.motion.step(wire.configs,wire.slamDirectRanges??[]);
