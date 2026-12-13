@@ -1,7 +1,7 @@
 import {hasDenseInitialEcho} from './general/dense-initial-echo.mjs';
 import {slamWallReadout} from '../slam-wall-continuity.mjs';
 import {receiverWire} from '../slam-measurements.mjs';
-import {signalWallArm} from '../near-echo-revision.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-signals1';
+import {signalWallArm} from '../near-echo-revision.mjs?v=20261209-joint-direct&accuracy=20261212&pose=echo-gru1&wall=random-jointcov1';
 
 // Load only the wall ensemble selected for this receiver.
 async function signalWeights(direct,vehicles) {
@@ -116,7 +116,8 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
   }
   // Keep the operating point of the archived motion model under the new readout.
   const signals = randomWallReadout === 'field-signals';
-  const omit = signals || randomWallReadout === 'field-omit';
+  const jointCov = randomWallReadout === 'field-jointcov' && !!reportPositions && sigmaD === .4;
+  const omit = jointCov || signals || randomWallReadout === 'field-omit';
   const motionReadout = omit
     ? ((direct ? vehicles === 10 : vehicles === 3) ? 'field-drift' : 'field-directional')
     : randomWallReadout;
@@ -138,6 +139,14 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
       finalT === 100 && sigmaD === .4 && (fieldArm === 'field-adaptive' || fieldArm === 'field-bounded' || crossWall)
     ? (await import('./general/random-field/receiver.mjs?v=formation1')).createRandomField(vehicles,direct,fieldArm,formation)
     : null;
+  // The frozen joint update consumes the existing echo-only receiver's
+  // reported positions and map. No corrected output enters that receiver.
+  let refineJoint;
+  if (jointCov && refineWall) {
+    const {createCoupled} = await import('./general/formation/jointcov/coupled.mjs');
+    const {prior,net} = (await import('./general/formation/jointcov/weights.mjs')).default;
+    refineJoint = createCoupled(10,false,'hybrid',prior.echo10,net);
+  }
   let lastT = 0, anchor, starts, lastCurves, echoRecovery;
   return {step(input) {
     const t = input.t;
@@ -179,7 +188,8 @@ export async function createUpperTrained({vehicles, direct, forward = false, gen
     const native = jointPose?.step(wire, preliminary, learnedPose.chart) ?? preliminary;
     const map = crossWall ? crossWall(wire, native) : native;
     const reported = reportPositions ? {...map,estimatedPoses:reportPositions(map.estimatedPoses,wire.configs)} : map;
-    const raw = refineWall ? refineWall(wire,reported) : reported;
+    const fitted = refineWall ? refineWall(wire,reported) : reported;
+    const raw = refineJoint ? refineJoint(wire,fitted) : fitted;
     const mapUpdated = raw.curves !== lastCurves && (t > 1 || raw.curves.length > 0);
     lastCurves = raw.curves;
     lastT = t;

@@ -12,6 +12,7 @@ const crossRevision = 'upper-random-wall-20261212';
 export const randomWallReadoutRevision = 'upper-random-field-20261212';
 export const randomFormationRevision = 'upper-random-formation-20261212';
 export const randomDirectionalRevision = 'upper-random-directional-20261212';
+export const randomJointCovRevision = 'upper-random-jointcov-20261213';
 export const randomSignalsRevision = 'upper-random-signals-20261213';
 export function signalWallArm(rightMethod,vehicles) {
   if (rightMethod === 'spline-slam' && vehicles === 3) return 'plus';
@@ -35,6 +36,9 @@ export function supportsDirectionalMotion(rightMethod, vehicles) {
 }
 export function randomWallReadoutFor(input,revision=input.randomWallReadoutRevision) {
   const direct = input.rightMethod === 'spline-slam-range';
+  if (revision === randomJointCovRevision)
+    return input.rightMethod === 'spline-slam' && input.vehicles === 10 &&
+      input.randomPoseReadoutRevision === randomPoseReadoutRevision ? 'field-jointcov' : null;
   if (revision === randomSignalsRevision) {
     if (!direct && input.vehicles === 10 && input.randomPoseReadoutRevision !== randomPoseReadoutRevision) return null;
     return signalWallArm(input.rightMethod,input.vehicles) ? 'field-signals' : null;
