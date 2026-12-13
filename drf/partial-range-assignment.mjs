@@ -1,6 +1,12 @@
-// O(nm) time and memory. Squared and pseudo-Huber costs on sorted 1-D
-// ranges satisfy the Monge inequality, so an optimal partial match is ordered.
-export function partialRanges(measured, predicted, residualCost, skipBudget) {
+// A caller matching many profiles can supply the fixed measured order and
+// scratch space. Only the two current score rows and the traceback are needed.
+export function rangeOrder(measured){
+  return Array.from(measured,(_,i)=>i).sort((a,b)=>measured[a]-measured[b] || a-b);
+}
+// Unordered measured[n] and sorted predicted[k] ranges in metres -> matched index pairs.
+// Squared and pseudo-Huber costs satisfy the Monge inequality, so an optimum
+// is ordered. O(nk) after sorting, O(nk) traceback bytes and O(k) scores.
+export function partialRanges(measured, predicted, residualCost, skipBudget, order, work={}) {
   if(!measured.length || !predicted.length)return [];
   // A singleton can improve on skipping at most once. Preserve the DP's
   // strict-positive saving and earliest-sorted-index choice at exact ties.
@@ -22,12 +28,18 @@ export function partialRanges(measured, predicted, residualCost, skipBudget) {
     }
     return best<0?[]:[[best,0]];
   }
-  const obs=Array.from(measured,(_,i)=>i).sort((a,b)=>measured[a]-measured[b] || a-b);
+  const obs=order??rangeOrder(measured);
   const n=obs.length, k=predicted.length, stride=k+1;
-  const direction=new Uint8Array((n+1)*stride);
-  let prev=new Float64Array(stride);
+  const size=(n+1)*stride;
+  if(!work.direction || work.direction.length<size)work.direction=new Uint8Array(size);
+  if(!work.a || work.a.length<stride){
+    work.a=new Float64Array(stride);
+    work.b=new Float64Array(stride);
+  }
+  const direction=work.direction;
+  let prev=work.a,curr=work.b;
+  prev.fill(0,0,stride);
   for(let r=1;r<=n;r++) {
-    const curr=new Float64Array(stride);
     for(let c=1;c<=k;c++) {
       let best=prev[c], action=1;
       if(curr[c-1]>best) { best=curr[c-1]; action=2; }
@@ -35,7 +47,7 @@ export function partialRanges(measured, predicted, residualCost, skipBudget) {
       if(saving>0 && prev[c-1]+saving>best) { best=prev[c-1]+saving; action=3; }
       curr[c]=best; direction[r*stride+c]=action;
     }
-    prev=curr;
+    const tmp=prev;prev=curr;curr=tmp;
   }
   const result=[];
   for(let r=n,c=k;r>0 && c>0;) {

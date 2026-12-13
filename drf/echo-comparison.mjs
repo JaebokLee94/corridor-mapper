@@ -26,7 +26,7 @@ import { correctFit, residualValue } from './echospline-gbdt.mjs?v=20261204-deri
 import { GatGpr } from './gat-gpr.mjs?v=20261207-general-wall100';
 import { EchoArcCNN } from './echoarc-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineGpu } from './spline-gpu.mjs?v=20261119-cnn-stride4';
-import { EchoSpline } from './echospline.mjs?v=20261208-upper-map-speed&accuracy=20261212';
+import { EchoSpline } from './echospline.mjs?v=20261213-cache&accuracy=20261212';
 import { GapRangeEvidence } from './bridge-evidence.mjs?v=20261112-chain-tips';
 import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261205-v1-heading';
 import { protocolForFleet, selectGuarded, wmpFrame } from './comparison.mjs?v=20261204-surveyed-fleet';

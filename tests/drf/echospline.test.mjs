@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {partialRanges,rangeOrder} from '../../drf/partial-range-assignment.mjs';
 import {EchoSpline} from '../../drf/echospline.mjs';
 import {experimentSettings} from '../../drf/experiment-settings.mjs';
 import {createPSPTEvaluator} from '../../drf/pspt-evaluate.mjs';
@@ -102,6 +103,25 @@ test('closed short tracks retain their end velocities after missing echoes and a
   }
 });
 
+test('spatial tangents match a fresh fit after reversal, window re-entry and skipped estimates',()=>{
+  const online=new EchoSpline({upper:true}),history=[];
+  const path=[0,1,2,3,4,5,6,7,8,9,10,11,12,11,10,9,8,7,6,5,4,3,2,1,0,-1];
+  for(const [i,x] of path.entries()){
+    const wire=flat(x,8);
+    wire.t=i+1;
+    for(const c of wire.configs)c.paths[0].dHat+=.01*Math.sin(i+c.i);
+    if(i===16)wire.configs[0].paths=[];
+    history.push(wire);
+    online.observe(wire);
+    if(![7,12,15,17,20,25].includes(i))continue;
+    const fresh=new EchoSpline({upper:true});
+    for(const frame of history)fresh.observe(frame);
+    const result=online.estimate(true);
+    assert.ok(result.fit);
+    assert.deepEqual(result,fresh.estimate(true));
+  }
+});
+
 test('the spline uses measured poses at every prefix, including a leftward expansion without echoes',()=>{
   const method=new EchoSpline({upper:true});
   const history=[];
@@ -173,4 +193,26 @@ test('a received empty packet coasts once, and a nonempty unrelated measurement 
   assert.deepEqual(run([[20],[21],[],[23]]),[[1,2,4]]);
   assert.deepEqual(run([[20],[21],[],[],[24]]),[[1,2],[5]]);
   assert.deepEqual(run([[20],[21],[40],[23]]),[[1,2],[3],[4]]);
+});
+
+test('scratch reuse preserves optimal partial range matches, skip ties and input indices',()=>{
+  const work={},cost=e=>.5*e*e,skip=2;
+  // Independent exhaustive search permits crossing assignments and unmatched echoes.
+  function best(a,b){
+    if(!a.length || !b.length)return 0;
+    const rest=a.slice(1);
+    return Math.max(best(rest,b),...b.map((v,j)=>skip-cost(v-a[0])+best(rest,b.filter((_,k)=>k!==j))));
+  }
+  for(const [a,b] of [
+    [[6,3,7,2],[1,4,5,6,7]],[[5,9],[1,3]],[[8,3,3],[2,4,8]],[[1],[]],
+    [[3,2],[1,2,3,4,5,6]],[[9,1,2,5,4],[2,5]],[[2,2],[2,2]],[[4,7,9],[2]]
+  ]){
+    const pairs=partialRanges(a,b,cost,skip,rangeOrder(a),work);
+    assert.equal(new Set(pairs.map(([i])=>i)).size,pairs.length);
+    assert.equal(new Set(pairs.map(([,j])=>j)).size,pairs.length);
+    assert.equal(pairs.reduce((sum,[i,j])=>sum+skip-cost(b[j]-a[i]),0),best(a,b));
+  }
+  assert.deepEqual(partialRanges([9,3,3],[2,4,9],cost,skip,rangeOrder([9,3,3]),work),[[1,0],[2,1],[0,2]]);
+  assert.deepEqual(partialRanges([3,9],[1,11],cost,skip,undefined,work),[]);
+  assert.equal(rangeOrder(new Uint8Array(257)).at(-1),256);
 });

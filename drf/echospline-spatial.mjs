@@ -50,11 +50,18 @@ export function forecastRange(track,p){
 }
 export function normalCutoff(a,b,sigmaRange,distance){
   if(!(distance>0))return Infinity;
+  return cutoffFromSpread(weightSpread(a,b),sigmaRange,distance);
+}
+export function weightSpread(a,b){
   let square=0;
   for(let i=Math.min(a.low,b.low);i<Math.max(a.low+a.weights.length,b.low+b.weights.length);i++){
     square+=((a.weights[i-a.low]??0)-(b.weights[i-b.low]??0))**2;
   }
-  const beta=zReference*sigmaRange*Math.sqrt(square)/distance;
+  return Math.sqrt(square);
+}
+export function cutoffFromSpread(spread,sigmaRange,distance){
+  if(!(distance>0))return Infinity;
+  const beta=zReference*sigmaRange*spread/distance;
   return beta>=1?Infinity:Math.sqrt(beta*(2-beta));
 }
 // Estimate range noise using the median absolute deviation of normalized

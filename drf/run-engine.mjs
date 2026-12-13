@@ -4,7 +4,7 @@ import { experimentSettings as normalizeInput } from './experiment-settings.mjs?
 import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261213-free-range';
 import { createGrid } from './field.mjs?v=20261127-field-prefetch';
 import { createDisplayField } from './display-field.mjs?v=20261127-field-prefetch';
-import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261213-free-range&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1';
+import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261213-free-range&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=cache1';
 import { createPSPTEvaluator, createWallEvaluationReference } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 
 /** Yield within the worker so pause/cancel commands run between snapshots.

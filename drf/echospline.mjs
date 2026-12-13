@@ -11,8 +11,8 @@ import { commonTangents } from './common-tangent.mjs?v=20261208-upper-map-speed'
 import { extendTrajectoryDomain } from './trajectory-domain.mjs';
 import { exactMedian } from './order-statistic.mjs';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,forecastRange,localLine,midpoint,movement,
-  normalCutoff,trackNoise,missedCost,matchBudget,confidenceGap} from './echospline-spatial.mjs?v=20261204-derived';
-import {partialRanges} from './partial-range-assignment.mjs?v=20261208-upper-map-speed';
+  weightSpread,cutoffFromSpread,trackNoise,missedCost,matchBudget,confidenceGap} from './echospline-spatial.mjs?v=20261213-cache';
+import {partialRanges,rangeOrder} from './partial-range-assignment.mjs?v=20261213-cache';
 import { minimumAssignment } from './range-assignment.mjs';
 const clip=(x,a,b)=>Math.min(b,Math.max(a,x));
 const zeros=n=>new Float64Array(n);
@@ -108,6 +108,37 @@ function adjacentTangents(track,j,r=linearLength(track,j-1),s=linearLength(track
   return commonTangents(a,r,b,s);
 }
 
+// Tracks are append-only. Only windows reached by new midpoints can change.
+// Keep two scalars per pair instead of O(T²) regression weights on reversing tracks.
+function refreshSpatialTangents(track){
+  const first=track.spatialCount??0;
+  if(first===track.length)return;
+  // Include every arrival since the last fit, even across reversals and skipped fits.
+  let lo=Infinity,hi=-Infinity;
+  for(let i=first;i<track.length;i++){
+    const x=midpoint(track[i].p);
+    lo=Math.min(lo,x);hi=Math.max(hi,x);
+  }
+  const radius=physicalDesign.width/2;
+  let dirty=false,line;
+  for(let j=0;j<track.length;j++){
+    const row=track[j],x=midpoint(row.p),prevDirty=dirty;
+    dirty=lo-x<radius && x-hi<radius;
+    if(!j || !(dirty||prevDirty) || row.p.t!==track[j-1].p.t+1){
+      line=undefined;
+      continue;
+    }
+    const a=line===undefined?localLine(track,j-1):line;
+    line=localLine(track,j);
+    if(!a || !line){row.spatialTangents=null;continue;}
+    const old=row.spatialTangents,r=a.value,s=line.value;
+    const roots=old && old.r===r && old.s===s ? old.roots : adjacentTangents(track,j,r,s);
+    row.spatialTangents={r,s,roots,spread:roots.length?weightSpread(a,line):0,
+      distance:roots.length?movement(track[j-1].p,row.p):0};
+  }
+  track.spatialCount=track.length;
+}
+
 // Keep candidates from both endpoints inside the measured trajectory domain.
 // Adjacent accepted pairs share a frame: keep its contact from the first pair.
 // A new frame can change endpoint smoothing, or expand bounds for older roots.
@@ -117,26 +148,17 @@ function tangentSupports(tracks,signs,limits,sides,sigmaRange) {
     sign*point[1]>=Math.max(sign*p.a[1],sign*p.b[1])-.4;
   for(const track of tracks){
     if(track.length<(spatial?2:5))continue;
-    let previousLine=spatial?localLine(track,0):null;
+    if(spatial)refreshSpatialTangents(track);
     const lastAccepted=signs.map(()=>-1);
     for(let j=1;j<track.length;j++){
       const row=track[j],prev=track[j-1];
       let roots=row.tangents,cutoff=.3;
       if(spatial){
-        const prevLine=previousLine;
-        previousLine=localLine(track,j);
-        if(row.p.t!==prev.p.t+1 || !prevLine || !previousLine)continue;
-        // Positions belong to this pair of frames. Only the two smoothed ranges
-        // can change the tangent roots as the prefix grows. Reapply the current
-        // uncertainty cutoff and domain below, even when the roots are reusable.
-        const old=row.spatialTangents, r=prevLine.value, s=previousLine.value;
-        if(old && old.r===r && old.s===s)roots=old.roots;
-        else {
-          roots=adjacentTangents(track,j,r,s);
-          row.spatialTangents={r,s,roots};
-        }
-        if(!roots.length)continue;
-        cutoff=normalCutoff(prevLine,previousLine,sigmaRange,movement(prev.p,row.p));
+        const pair=row.spatialTangents;
+        if(!pair?.roots.length)continue;
+        roots=pair.roots;
+        // Noise and the observable domain may change even on a closed track.
+        cutoff=cutoffFromSpread(pair.spread,sigmaRange,pair.distance);
       }else if(!roots){
         roots=adjacentTangents(track,j);
         if(track.closed || (track.length>=7 && j+3<track.length))row.tangents=roots;
@@ -195,7 +217,8 @@ function initialise(points,x){
 // Pairs that share an observed position also share its one-way distances for this wall.
 function rayDistances(ray,heights){
   if(ray.heights!==heights){
-    const {xx,y,d}=ray;
+    const {xx,y}=ray;
+    const d=(ray.d??=zeros(xx.length));
     for(let j=0;j<d.length;j++)d[j]=Math.sqrt(xx[j]+(heights[j]-y)**2);
     ray.heights=heights;
   }
@@ -216,6 +239,7 @@ function* fit(observations,points,sign,grid,details,stationaryCandidates){
   const hitGrid=new Int32Array(x.length),hitOffset=zeros(x.length),hitRange=zeros(x.length),order=[];
   const usedHit=new Uint8Array(x.length),usedEcho=new Uint8Array(observations.reduce((m,o)=>Math.max(m,o.rs.length),0));
   const unmatchedLoss=Math.sqrt(37)-1;
+  const predictions=[],work={},residualCost=e=>.5*e*e;
   const pairIds=[],pairE=[],pairI=[],pairK=[];
   const samples=()=>({oi:new Uint32Array(nr),j:new Uint32Array(nr),h:zeros(nr),e:zeros(nr),weight:zeros(nr)});
   const rows=[samples(),samples()];
@@ -267,15 +291,24 @@ function* fit(observations,points,sign,grid,details,stationaryCandidates){
           center=right;d0=d1;
         }
       }
-      order.length=nHits;
-      order.sort((a,b)=>hitRange[a]-hitRange[b]);
+      // Tiny extrema lists dominate. Strict comparison keeps equal ranges in grid order.
+      if(nHits>24){
+        order.length=nHits;
+        order.sort((a,b)=>hitRange[a]-hitRange[b]);
+      }else for(let i=1;i<nHits;i++){
+        let k=i;
+        while(k>0 && hitRange[order[k-1]]>hitRange[i]){order[k]=order[k-1];k--;}
+        order[k]=i;
+      }
       let resolved=0;
-      for(const id of order){
+      for(let i=0;i<nHits;i++){
+        const id=order[i];
         if(!resolved||hitRange[id]-hitRange[order[resolved-1]]>=.6)order[resolved++]=id;
       }
       if(spatial){
-        const predictions=order.slice(0,resolved).map(id=>hitRange[id]);
-        const pairs=partialRanges(rs,predictions,e=>.5*e*e,matchBudget);
+        predictions.length=resolved;
+        for(let i=0;i<resolved;i++)predictions[i]=hitRange[order[i]];
+        const pairs=partialRanges(rs,predictions,residualCost,matchBudget,observations[oi].rangeOrder,work);
         for(const [i,k] of pairs){
           const id=order[k],e=hitRange[id]-rs[i];
           matchedRows.oi[count]=oi;matchedRows.j[count]=hitGrid[id];matchedRows.h[count]=hitOffset[id];
@@ -393,7 +426,10 @@ export class EchoSpline {
     const x=grid.x;
     for(const {rayA,rayB} of this.obs)for(const ray of [rayA,rayB]){
       if(ray.grid===x)continue;
-      ray.grid=x;ray.xx=x.map(v=>(v-ray.x)**2);ray.d=zeros(x.length);ray.heights=null;
+      // WebGPU masks need xx for exact checks but never use the full distance array.
+      const xx=ray.xx=zeros(x.length);
+      for(let i=0;i<x.length;i++)xx[i]=(x[i]-ray.x)**2;
+      ray.grid=x;ray.d=null;ray.heights=null;
     }
   }
   observe(wire){
@@ -424,6 +460,7 @@ export class EchoSpline {
         this.stepDistances.push(Math.abs(midpoint(p)-midpoint(prev)));
       frames.push(p);
       if(rs.length){
+        if(this.spatial && rs.length>1)p.rangeOrder=rangeOrder(rs);
         p.rayA=rayAt(a);p.rayB=rayAt(b);this.obs.push(p);
       }
       if(this.spatial && !rs.length){
