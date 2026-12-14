@@ -3,10 +3,9 @@ const labels=[
   [' (Computational Reduction)',''],
   ['EchoSpline-GBDT','ES-GBDT'],
   ['EchoSpline-CNN (Rugged Wall Recovery)','EchoSpline-CNN'],
-  ['SLAM (Geometry only · 2 APs · 85 m + LOS)','SLAM · 2 APs · LOS'],
-  ['SLAM (Geometry only · 2 APs)','SLAM · 2 APs'],
-  ['SLAM (Geometry only)','SLAM · Geometry'],
-  ['SLAM (Motion prior)','SLAM · Motion'],
+  ['SLAM (Geometry only + 2 APs)','SLAM (2 APs)'],
+  ['SLAM (Geometry only)','SLAM (Geometry)'],
+  ['SLAM (Motion prior)','SLAM (Motion)'],
 ];
 export function fitMethodLabel(node){
   const text=node.dataset.fullMethodLabel;

@@ -18,8 +18,8 @@ export const rightMethods={
   'pair-extra-trees':{name:'EchoSpline-ExtraTrees (Computational Reduction)',curves:true,pairSelector:'extraTrees',description:'ExtraTrees selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
   'spline-slam':{name:'EchoSpline-SLAM (No Direct Ranges)',deprecated:true,curves:true,description:'Receives each vehicle’s surveyed start once. Causal range models estimate forward motion from pair-labelled echoes. EchoSpline fits the wall on the estimated tracks.'},
   'spline-slam-range':{name:'SLAM',curves:true,description:'Receives V1’s surveyed start, echoes and direct inter-vehicle distances. New estimates advance to the right without a heading sensor. Inter-vehicle distances constrain the vehicle formation. A trained prior supplies its world orientation and handedness, which remain ambiguous from ranges alone.'},
-  'drive-slam':{name:'Drive SLAM',curves:true,slamVariant:'drive',description:'Uses V1’s start, measured speed and yaw rate, a first-motion heading, direct distances and echoes without APs.'},
-  'drive-slam-survey':{name:'Drive SLAM + survey',curves:true,slamVariant:'drive-survey',description:'Adds one noisy survey of the other vehicles’ starting positions to Drive SLAM.'},
+  'drive-slam':{name:'SLAM (Drive)',curves:true,slamVariant:'drive',description:'Uses V1’s start, measured speed and yaw rate, a first-motion heading, direct distances and echoes without APs.'},
+  'drive-slam-survey':{name:'SLAM (Drive + survey)',curves:true,slamVariant:'drive-survey',description:'Adds one noisy survey of the other vehicles’ starting positions to SLAM (Drive).'},
   // Retain EchoArc for shared URLs and saved runs; it is hidden from the menu.
   arc:{name:'EchoArc-CNN',curves:true,description:'Upper-arc ellipse votes and a frozen CNN. Peak probability threshold 0.70.'}
 };
@@ -55,7 +55,7 @@ export const isGeometrySlam=input=>isRangeSlam(input.rightMethod) &&
 export const slamVariantName=(id,variant='geometry',ap='')=>
   usesDrive(id) ? rightMethods[id].name :
   id==='spline-slam-range'
-    ? (variant==='motion'?'SLAM (Motion prior)':`SLAM (Geometry only${ap?' · '+ap:''})`)
+    ? (variant==='motion'?'SLAM (Motion prior)':`SLAM (Geometry only${ap?' + '+ap:''})`)
     :
     `EchoSpline-SLAM (No Direct · ${variant==='motion'?'Motion prior':variant==='matching'?'Wall matching':'Geometry only'})`;
 
@@ -97,8 +97,9 @@ export function isDirectPredictRecord(protocol){
 
 // The same executable ID also appears in saved runs with older position sensors.
 export function recordedMethodName(protocol){
+  if(usesDrive(protocol?.id))return rightMethods[protocol.id].name;
   if(isSplineSlam(protocol?.id) && (protocol.slamVariant || protocol.revision===geometrySlamRevision))
-    return protocol.name ?? slamVariantName(protocol.id,protocol.slamVariant);
+    return protocol.name?.replace('SLAM (Geometry only · ', 'SLAM (Geometry only + ') ?? slamVariantName(protocol.id,protocol.slamVariant);
   if(protocol?.revision===freeSlamRevision)return protocol.name;
   if(protocol?.revision==='direct-bank-c-20261209' || isDirectPredictRecord(protocol))return protocol.name;
   if(protocol?.id==='spline-slam-range' && protocol.parameters?.knownInitialHeading)

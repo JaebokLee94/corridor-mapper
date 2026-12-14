@@ -1,5 +1,5 @@
 import {usesAP} from '../../drf/slam-measurements.mjs';
-import {apLayouts,apLabel,apPlans,liveAPMode} from '../../drf/ap-ranges.mjs';
+import {apLayouts,apLabel,apPlans} from '../../drf/ap-ranges.mjs';
 import {nearEchoRevision} from '../../drf/near-echo-revision.mjs';
 import {closeFleetMotionRevision,freeRouteRevision} from '../../drf/paper-preset.mjs';
 import {nearDirectRevision} from '../../drf/near-direct-revision.mjs';
@@ -48,7 +48,7 @@ test('shared URLs preserve the exact seed and snapshot count across reloads; onl
     const location={hash,hostname},filled=[],notices=[];let calls=0;
     const context=vm.createContext({location,$:()=>({}),DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,matchMedia:()=>({matches:false}),
       crypto:{getRandomValues:array=>{calls++;array[0]=1234567;return array;}},
-      fillSettings:input=>filled.push({...input}),notice:text=>notices.push(text),
+      fillSettings:input=>{filled.push({...input});return input;},notice:text=>notices.push(text),
       history:{replaceState:(_,__,url)=>{location.hash=url;}}});
     vm.runInContext(section('const pageDefaults =','(globalThis.__drfOffline ?'),context);
     const value=filled.at(-1),restored=JSON.parse(decodeURIComponent(location.hash.slice(4)));
@@ -75,7 +75,7 @@ test('bare visits accept the entire uint32 seed range while explicit seeds and r
     const location={hash:''},filled=[];let calls=0;
     const context={location,$:()=>({}),DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,matchMedia:()=>({matches:false}),
       crypto:{getRandomValues:array=>{calls++;array[0]=draw;return array;}},
-      fillSettings:input=>filled.push({...input}),notice:message=>assert.fail(message),
+      fillSettings:input=>{filled.push({...input});return input;},notice:message=>assert.fail(message),
       history:{replaceState:(_,__,url)=>{location.hash=url;}},
       prepare:()=>assert.fail('Arrival must not start a run'),runSweep:()=>assert.fail('Arrival must not start a sweep'),
       createWorker:()=>assert.fail('Arrival must not create a worker')};
@@ -89,7 +89,7 @@ test('bare visits accept the entire uint32 seed range while explicit seeds and r
     const input={...DEFAULT_INPUT,seed},filled=[];
     vm.runInNewContext(startup,{location:{hash:`#v1=${encodeURIComponent(JSON.stringify(input))}`},$:()=>({}),DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,
       matchMedia:()=>({matches:false}),crypto:{getRandomValues:()=>assert.fail('Explicit seeds must not be replaced')},
-      fillSettings:value=>filled.push({...value}),notice:message=>assert.fail(message),history:{replaceState(){}}});
+      fillSettings:value=>{filled.push({...value});return value;},notice:message=>assert.fail(message),history:{replaceState(){}}});
     assert.equal(filled.at(-1).seed,seed);
   }
 });
@@ -220,7 +220,7 @@ test('retired SLAM, wall-GBDT and pair selector links migrate once while current
     const filled=[],notices=[];
     const boot=()=>vm.runInNewContext(startup,{location,DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,
       crypto:{getRandomValues:()=>assert.fail('A saved seed must be preserved')},notice:text=>notices.push(text),
-      fillSettings:input=>filled.push(input),history:{replaceState:(_,__,hash)=>{location.hash=hash;}}});
+      fillSettings:input=>{filled.push(input);return input;},history:{replaceState:(_,__,hash)=>{location.hash=hash;}}});
     boot();boot();
     const {rightMethod,...scene}=raw;
     const pair=id==='pair-ridge'||id==='pair-gbdt';
@@ -242,7 +242,7 @@ test('switching wall configurations preserves the current measurement and estima
     const $=id=>window.document.getElementById(id),form=$('settings');
     Object.assign(window,{$,form,state:{frames:[]},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,
       echoProtocol,canonicalRightMethod,isSplineSlam,usesUpperTrainedSlam,renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){}});
-    Object.assign(window,{apLabel,liveAPMode,slamVariantName});
+    Object.assign(window,{apLabel,slamVariantName});
     window.eval(section('function fillSettings(','function createLocalWorker('));
     window.eval(section("$('wallConfiguration').onchange", "form.addEventListener('change', () => warmSelectedInput"));
     const input=normalizeInput({...DEFAULT_INPUT,wallSide:'upper',seed:234067508,snapshots:113,
@@ -299,7 +299,7 @@ test('archived random links keep their paths until a route, seed or new map is c
     Object.assign(window,{$,form,state:{frames:[],workers:[]},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,
       echoProtocol,canonicalRightMethod,isSplineSlam,renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){},
       controls(){},currentHeatmapBounds:()=>null,createWorker:()=>({postMessage:msg=>starts.push(msg.input)}),fail:err=>{throw err;}});
-    Object.assign(window,{apLabel,liveAPMode,slamVariantName});
+    Object.assign(window,{apLabel,slamVariantName});
     window.eval(section('function fillSettings(','function createLocalWorker(')+section('function replaceSeed()', 'function fail(')
       +section('function sceneViewKey(','let previewKey')+section("$('wallConfiguration').onchange", "form.addEventListener('change', () => warmSelectedInput")
       +section("$('newSeed').onclick","$('shareButton').onclick"));
@@ -351,7 +351,7 @@ test('both SLAM modes keep free motion on startup, method changes and link repla
     const $=id=>window.document.getElementById(id),form=$('settings');
     Object.assign(window,{$,form,state:{frames:[]},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,
       echoProtocol,canonicalRightMethod,isSplineSlam,usesUpperTrainedSlam,renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){}});
-    Object.assign(window,{apLabel,liveAPMode,slamVariantName});
+    Object.assign(window,{apLabel,slamVariantName});
     window.eval(section('function fillSettings(','function createLocalWorker('));
     window.eval(section("$('wallConfiguration').onchange", "form.addEventListener('change', () => warmSelectedInput"));
     const start=section('const pageDefaults =','(globalThis.__drfOffline ?');
@@ -417,7 +417,7 @@ test('SLAM model changes rerun completed measurements with the same seed and upd
     Object.assign(window,{$,form,state:{frames:[{t:1}]},PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,
       canonicalRightMethod,isSplineSlam,activeRightMethods,rightMethods,slamVariantName,
       renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){},prepare:()=>runs.push(window.settings())});
-    Object.assign(window,{apLabel,liveAPMode,slamVariantName});
+    Object.assign(window,{apLabel,slamVariantName});
     window.eval(section('function fillSettings(','function createLocalWorker('));
     window.eval(section("$('wallConfiguration').onchange", "form.addEventListener('change', () => warmSelectedInput"));
     window.eval(section("for (const id of activeRightMethods) $('deviceBenchmarkMethods')","function renderDeviceBenchmark("));
@@ -425,7 +425,7 @@ test('SLAM model changes rerun completed measurements with the same seed and upd
     const fire=(id,value)=>{$(id).value=value;$(id).dispatchEvent(new window.Event('change',{bubbles:true}));};
     fire('rightMethod','spline-slam-range:motion');
     const options=[...$('deviceBenchmarkMethods').options].filter(o=>isSplineSlam(o.value));
-    assert.deepEqual(options.map(o=>o.text),['SLAM (Motion prior)','Drive SLAM','Drive SLAM + survey']);
+    assert.deepEqual(options.map(o=>o.text),['SLAM (Motion prior)','SLAM (Drive)','SLAM (Drive + survey)']);
     fire('rightMethod','wmp');
     assert.equal(window.settings().slamVariant,undefined);
     assert.deepEqual(options.map(o=>o.text),options.map(o=>slamVariantName(o.value)));
@@ -454,9 +454,9 @@ test('left and right selections rerun with the same wall, survive sharing and ke
   try{
     const $=id=>window.document.getElementById(id),form=$('settings'),runs=[];
     Object.assign(window,{$,form,state:{frames:[{t:1}]},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,
-      apLayouts,apLabel,liveAPMode,usesAP,canonicalRightMethod,isSplineSlam,activeRightMethods,rightMethods,slamVariantName,
+      apLayouts,apLabel,usesAP,canonicalRightMethod,isSplineSlam,activeRightMethods,rightMethods,slamVariantName,
       renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){},prepare:()=>runs.push(window.settings())});
-    Object.assign(window,{apLabel,liveAPMode,slamVariantName});
+    Object.assign(window,{apLabel,slamVariantName});
     window.eval(section('function fillSettings(','function createLocalWorker('));
     window.eval(section("$('wallConfiguration').onchange", "form.addEventListener('change', () => warmSelectedInput"));
     window.eval(section("$('shareButton').onclick","$('closeShare').onclick"));
@@ -480,17 +480,15 @@ test('left and right selections rerun with the same wall, survive sharing and ke
       for(const key of ['seed','route','speedProfile','sigmaM','deltaM','sigmaDGeometry','deltaD','vehicles','snapshots'])
         assert.equal(input[key],base[key]);
       const direct=[left,right].includes('spline-slam-range');
-      assert.equal($('apModeField').hidden,!direct);
+      assert.equal(input.apMode,direct?'single':undefined);
       if(direct){
-        assert.equal(input.apMode,'single');
-        assert.deepEqual([...form.elements.apMode.options].filter(o=>!o.hidden).map(o=>o.value),['off','single','shadow']);
         for(const [method,side] of [[left,'echoSpline'],[right,'guarded']])
           assert.equal(comparisonLane(input,side).input.apMode,method==='spline-slam-range'?'single':undefined);
       }
       if(left==='spline-slam-range' && right.endsWith(':motion')){
         assert.equal(input.apMode,'single');assert.equal(input.leftSlamVariant,'geometry');assert.equal(input.slamVariant,'motion');
         const options=[...$('deviceBenchmarkMethods').options].filter(o=>isSplineSlam(o.value));
-        assert.deepEqual(options.map(o=>o.text),[slamVariantName('spline-slam-range','motion'),'Drive SLAM','Drive SLAM + survey']);
+        assert.deepEqual(options.map(o=>o.text),[slamVariantName('spline-slam-range','motion'),'SLAM (Drive)','SLAM (Drive + survey)']);
       }
       await $('shareButton').onclick();
       const saved=JSON.parse(decodeURIComponent(new URL($('shareLink').value).hash.slice(4)));
@@ -566,15 +564,15 @@ test('comparison CSV labels both sides and keeps the left SLAM pose and trajecto
   }
 });
 
-test('fresh SLAM choices default to Strong and two entrance APs, while retired links retain compatible AP choices',async()=>{
+test('eligible Geometry comparisons and old links use both fixed APs without a visibility limit',async()=>{
   const {JSDOM}=await import('jsdom');
   const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),{url:'http://localhost/drf.html',runScripts:'outside-only'});
   try{
-    const $=id=>window.document.getElementById(id),form=$('settings'),ap=form.elements.apMode;
-    Object.assign(window,{$,form,apLayouts,apLabel,liveAPMode,usesAP,state:{frames:[]},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,
+    const $=id=>window.document.getElementById(id),form=$('settings');
+    Object.assign(window,{$,form,apLayouts,apLabel,usesAP,state:{frames:[]},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,
       canonicalRightMethod,isSplineSlam,activeRightMethods,rightMethods,slamVariantName,
       renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){}});
-    Object.assign(window,{apLabel,liveAPMode,slamVariantName});
+    Object.assign(window,{apLabel,slamVariantName});
     window.eval(section('function fillSettings(','function createLocalWorker('));
     window.eval(section("$('wallConfiguration').onchange", "form.addEventListener('change', () => warmSelectedInput"));
     const start=section('const pageDefaults =','(globalThis.__drfOffline ?');
@@ -582,142 +580,80 @@ test('fresh SLAM choices default to Strong and two entrance APs, while retired l
     window.eval(start);
     assert.equal(form.elements.speedProfile.value,'variable');
     assert.equal($('rightMethod').value,'wmp');
-    assert(!window.settings().apMode && ap.disabled);
+    assert(!window.settings().apMode);
+    assert.equal(form.elements.apMode,undefined);
+    assert.equal($('apModeField'),null);
+    assert.doesNotMatch($('aboutDialog').textContent,/85 m \+ LOS/);
     assert.equal($('wallMatchingMethod'),null);
     assert.doesNotMatch($('slamModelHelp').textContent,/Wall matching/);
     const label=()=>$('rightMethod').querySelector('[value="spline-slam-range"]').text;
-    assert.equal(label(),'SLAM (Geometry only · 2 APs)');
+    assert.equal(label(),'SLAM (Geometry only + 2 APs)');
     for(const menu of [$('leftMethod'),$('rightMethod')]){
       assert.deepEqual([...menu.options].filter(o=>o.value.startsWith('spline-slam')).map(o=>o.text),
-        ['SLAM (Geometry only · 2 APs)','SLAM (Motion prior)']);
+        ['SLAM (Geometry only + 2 APs)','SLAM (Motion prior)']);
     }
     fire($('rightMethod'),'spline-slam-range');
-    assert.deepEqual([...ap.options].map(o=>o.value),['off','single','shadow']);
     assert.equal(window.settings().apMode,'single');
-    assert.equal(ap.selectedOptions[0].text,'2 APs');
-    assert.deepEqual(apLayouts[ap.value],[[-15,10],[-15,-30]]);
-    for(const value of ['off','shadow','single']){
-      fire(ap,value);
-      assert.equal(label(),value==='off'?'SLAM (Geometry only)':'SLAM (Geometry only · '+apLabel(value)+')');
-      assert.equal($('left-directRangeMethod').text,label());
-      assert.equal(echoProtocol(window.settings()).guarded.name,label());
-      fire(form.elements.vehicles,'5');
-      assert(ap.disabled && !window.settings().apMode);
-      fire(form.elements.vehicles,'10');
-      fire($('rightMethod'),'spline-slam-range:motion');
-      assert(ap.disabled && !window.settings().apMode);
-      fire($('rightMethod'),'spline-slam-range');
-      assert.equal(ap.value,value);
-      assert.equal(window.settings().apMode??'off',value);
-    }
-    assert.equal(ap.value,'single');
-    window.eval(start);
-    assert.equal(window.settings().apMode,'single');
-    assert.equal(window.settings().rightMethod,'spline-slam-range');
-    fire($('rightMethod'),'spline-slam-range');
-    assert.equal(ap.value,'single');
-    assert.equal(ap.selectedOptions[0].hidden,false);
-    const raw={...PAPER_SETTINGS,scene:'layered',route:'free',rightMethod:'spline-slam',vehicles:3,seed:735};
-    window.location.hash='v1='+encodeURIComponent(JSON.stringify({...raw,rightMethod:'spline-slam-range'}));
-    window.eval(start);
-    assert.equal(ap.value,'off');
-    assert(!window.settings().apMode);
-    for(const previous of [{apMode:'site6'},{slamVariant:'matching'},{}]){
-      window.location.hash='v1='+encodeURIComponent(JSON.stringify({...raw,...previous}));
+    assert.deepEqual(apLayouts.single,[[-15,10],[-15,-30]]);
+    assert.equal(echoProtocol(window.settings()).guarded.name,label());
+    const raw={...PAPER_SETTINGS,scene:'layered',route:'free',rightMethod:'spline-slam-range',vehicles:3,seed:735};
+    for(const old of [undefined,'off','single','shadow','shadow24','timed24','adaptive12','mobile','fixed2']){
+      window.location.hash='v1='+encodeURIComponent(JSON.stringify({...raw,apMode:old,leftMethod:'spline-slam-range'}));
       window.eval(start);
-      assert.equal(form.elements.speedProfile.value,'native');
+      const input=window.settings(),saved=JSON.parse(decodeURIComponent(window.location.hash.slice(4)));
+      assert.equal(saved.apMode,'single');
+      assert.equal(input.seed,735);
+      assert.equal($('left-directRangeMethod').text,label());
+      for(const side of ['echoSpline','guarded']){
+        assert.equal(comparisonLane(input,side).input.apMode,'single');
+        const method=echoProtocol(input)[side];
+        assert.equal(method.name,'SLAM (Geometry only + 2 APs)');
+        assert.equal(method.parameters.meanReadingsPerVehicle,2);
+        assert.equal(method.parameters.requiresLineOfSight,undefined);
+        assert.equal(method.parameters.maxAPRangeM,undefined);
+      }
+    }
+    for(const previous of [{apMode:'site6'},{slamVariant:'matching'},{},{apMode:'mobile',speedProfile:'variable'}]){
+      window.location.hash='v1='+encodeURIComponent(JSON.stringify({...raw,rightMethod:'spline-slam',...previous}));
+      window.eval(start);
+      assert.equal(form.elements.speedProfile.value,previous.speedProfile??'native');
       assert.equal($('rightMethod').value,'spline-slam-range');
       const input=window.settings();
       assert.equal(input.slamVariant,'geometry');
       assert.equal(input.seed,735);
-      assert.equal(input.apMode,undefined);
+      assert.equal(input.apMode,'single');
       assert.equal(JSON.parse(decodeURIComponent(window.location.hash.slice(4))).slamVariant,'geometry');
-    }
-    for(const [old,expected] of [['uniform24','single'],['timed24','single'],['adaptive12','single'],['shadow24','shadow']]){
-      window.location.hash='v1='+encodeURIComponent(JSON.stringify({...raw,leftMethod:'spline-slam-range',apMode:old}));
-      window.eval(start);
-      assert.equal(ap.value,expected);
-      assert.equal(JSON.parse(decodeURIComponent(window.location.hash.slice(4))).apMode,expected);
-      for(const side of ['echoSpline','guarded'])assert.equal(comparisonLane(window.settings(),side).input.apMode,expected);
-    }
-    window.location.hash='v1='+encodeURIComponent(JSON.stringify({...raw,leftMethod:'spline-slam',apMode:'fixed2'}));
-    window.eval(start);
-    assert.equal($('leftMethod').value,'spline-slam-range');
-    assert.equal($('rightMethod').value,'spline-slam-range');
-    assert.equal(ap.value,'off');
-    assert.equal(window.settings().apMode,undefined);
-    for(const mode of ['single','shadow','off']){
-      fire(ap,mode);
-      const input=window.settings();
-      for(const side of ['echoSpline','guarded'])assert.equal(comparisonLane(input,side).input.apMode??'off',mode);
-      if(mode==='shadow'){
-        assert.equal(ap.selectedOptions[0].text,'2 APs · 85 m + LOS');
-        for(const {parameters:p} of Object.values(echoProtocol(input))){
-          assert.equal(p.requiresLineOfSight,true);
-          assert.equal(p.maxAPRangeM,85);
-          assert.equal(p.maxReadingsPerVehicle,2);
-          assert.equal(p.readingsPerVisibleAP,1);
-          assert.equal(p.meanReadingsPerVehicle,undefined);
-        }
-      }
     }
   }finally{window.close();}
 });
 
-test('a retired vehicle AP link keeps the survey settings and turns APs off',()=>{
-  const raw={...PAPER_SETTINGS,scene:'layered',wallSide:'upper',route:'free',rightMethod:'spline-slam',
-    vehicles:3,seed:451,speedProfile:'variable',apMode:'mobile'};
-  const location={hostname:'localhost',hash:'#v1='+encodeURIComponent(JSON.stringify(raw))},notices=[];
-  vm.runInNewContext(section('const pageDefaults =','(globalThis.__drfOffline ?'),{
-    location,DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,liveAPMode,fillSettings(){},
-    notice:text=>notices.push(text),history:{replaceState:(_,__,hash)=>{location.hash=hash;}}});
-  const saved=JSON.parse(decodeURIComponent(location.hash.slice(4)));
-  assert.equal(saved.seed,451);
-  assert.equal(saved.speedProfile,'variable');
-  assert(!('apMode' in saved));
-  assert.match(notices[0],/APs are off/);
-});
-
-test('AP controls follow the selected receiver, speed and supported scene, including shared links',async()=>{
+test('fixed APs follow the selected receiver and supported scene across speed and route changes',async()=>{
   const {JSDOM}=await import('jsdom');
   const {window}=new JSDOM(readFileSync(new URL('../../drf.html',import.meta.url),'utf8'),{url:'http://localhost/drf.html',runScripts:'outside-only'});
   try{
-    const $=id=>window.document.getElementById(id),form=$('settings'),ap=form.elements.apMode;
-    Object.assign(window,{$,form,apLayouts,apLabel,liveAPMode,usesAP,state:{frames:[]},PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,
+    const $=id=>window.document.getElementById(id),form=$('settings');
+    Object.assign(window,{$,form,apLayouts,apLabel,usesAP,state:{frames:[]},PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,
       canonicalRightMethod,isSplineSlam,renderThresholdProtocol(){},notice(){},cancel(){},renderSweep(){}});
-    const modes=['single','shadow'];
-    assert.deepEqual([...ap.options].map(o=>o.value),['off',...modes]);
-    assert.equal(ap.querySelector('[value="single"]').textContent,apLabel('single'));
-    Object.assign(window,{apLabel,liveAPMode,slamVariantName});
+    Object.assign(window,{apLabel,slamVariantName});
     window.eval(section('function fillSettings(','function createLocalWorker('));
     window.eval(section("$('wallConfiguration').onchange", "form.addEventListener('change', () => warmSelectedInput"));
     const change=(el,value)=>{el.value=value;el.dispatchEvent(new window.Event('change',{bubbles:true}));};
     for(const route of ['free','straight'])for(const vehicles of [3,10])for(const speedProfile of ['native','variable']){
       window.fillSettings(normalizeInput({...PAPER_SETTINGS,scene:'layered',wallSide:'upper',route,rightMethod:'spline-slam-range',vehicles,speedProfile}));
-      assert(!ap.disabled && !$('apModeField').hidden);
-      assert(!('apMode' in window.settings()));
-      for(const mode of modes){
-        change(ap,mode);
-        const saved=JSON.parse(decodeURIComponent(window.location.hash.slice(4)));
-        assert.equal(saved.apMode,mode);
-        assert.equal(saved.route,route);
-        assert.equal(saved.trajectory,route==='straight'?'slam-layered-straight':'slam-layered-free');
-        assert.equal(saved.speedProfile??'native',speedProfile);
-        window.fillSettings(normalizeInput(saved));
-        assert.equal(ap.value,mode);
-      }
-      change(ap,'single');
+      assert.equal(window.settings().apMode,'single');
+      assert.equal($('directRangeMethod').text,'SLAM (Geometry only + 2 APs)');
       change($('wallConfiguration'),route==='straight'?'upper-free':'upper-straight');
       assert.equal(window.settings().apMode,'single');
       assert.equal(window.settings().speedProfile??'native',speedProfile);
       for(const [target,value] of [[$('rightMethod'),'spline-slam-range:motion'],
           [form.elements.vehicles,'5'],[form.elements.snapshots,'99'],[$('wallConfiguration'),'lower']]){
         const original=target.value;
-        change(ap,'single');
         change(target,value);
-        assert($('apModeField').hidden && ap.disabled);
+        assert.equal(JSON.parse(decodeURIComponent(window.location.hash.slice(4))).apMode,undefined);
         assert(!('apMode' in window.settings()));
         change(target,original);
+        assert.equal(window.settings().apMode,'single');
+        assert.equal(JSON.parse(decodeURIComponent(window.location.hash.slice(4))).apMode,'single');
       }
     }
   }finally{window.close();}
@@ -729,7 +665,7 @@ test('switching comparison methods preserves the random route without route comm
   try{
     const $=id=>window.document.getElementById(id),form=$('settings');
     Object.assign(window,{$,form,state:{frames:[]},PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,canonicalRightMethod,isSplineSlam,usesUpperTrainedSlam,renderThresholdProtocol(){}});
-    Object.assign(window,{apLabel,liveAPMode,slamVariantName});
+    Object.assign(window,{apLabel,slamVariantName});
     window.eval(section('function fillSettings(','function createLocalWorker('));
     window.eval(section("$('rightMethod').addEventListener('change'", "$('computeDevice').addEventListener"));
     window.fillSettings(normalizeInput({...PAPER_SETTINGS,rightMethod:'spline-slam-range',seed:15}));
@@ -754,7 +690,7 @@ test('shared SLAM links preserve the route without a forward motion or heading p
     const $=id=>window.document.getElementById(id),form=$('settings'),state={frames:[]};
     Object.assign(window,{$,form,state,PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,
       canonicalRightMethod,isSplineSlam,isFreeSlam,usesUpperTrainedSlam,layeredSlamMode,notice(){},cancel(){},renderSweep(){},renderThresholdProtocol(){}});
-    Object.assign(window,{apLabel,liveAPMode,slamVariantName});
+    Object.assign(window,{apLabel,slamVariantName});
     window.eval(section('function fillSettings(','function createLocalWorker('));
     window.eval(section("$('wallConfiguration').onchange","form.addEventListener('change', () => warmSelectedInput"));
     window.eval(section("$('shareButton').onclick","$('closeShare').onclick"));
@@ -827,7 +763,7 @@ test('old CNN URLs migrate once to the current model and extended drive, preserv
     Object.assign(window,{$,form:$('settings'),state:{protocol:null},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,canonicalRightMethod,isSplineSlam,usesUpperTrainedSlam,echoProtocol,
       renderThresholdProtocol:value=>protocols.push(value),notice:message=>notices.push(message)});
     window.crypto.getRandomValues=()=>assert.fail('A shared seed must not be replaced');
-    Object.assign(window,{apLabel,liveAPMode,slamVariantName});
+    Object.assign(window,{apLabel,slamVariantName});
     window.eval(section('function fillSettings(','function createLocalWorker(')+section('const pageDefaults =','(globalThis.__drfOffline ?'));
     const restored=JSON.parse(decodeURIComponent(window.location.hash.slice(4)));
     assert.deepEqual(restored,{...previous,scene:'layered',route:'random',routeRevision:'vehicle-paths-v3',fleetMotionRevision:closeFleetMotionRevision,wallLengthM:100,rightMethod:'spline-cnn-fast',driveToWallEnd:true,driveFromEntrance:true,drivePastEnds:true});
@@ -857,7 +793,7 @@ test('method selectors expose only active methods and filling saved settings pre
     const before=JSON.stringify({input,protocol}),state={protocol,scenario:{input}};
     Object.assign(window,{$,form:$('settings'),state,PAPER_SETTINGS,spatialInitializer,canonicalRightMethod,isSplineSlam,usesUpperTrainedSlam,activeRightMethods,rightMethods,slamVariantName,recordedMethodName,
       renderThresholdProtocol:()=>assert.fail('Filling controls must not overwrite historical protocol metadata')});
-    Object.assign(window,{apLabel,liveAPMode,slamVariantName});
+    Object.assign(window,{apLabel,slamVariantName});
     window.eval(section('function fillSettings(','function settings()'));
     window.fillSettings(input);
     assert.equal($('rightMethod').value,'spline-cnn-fast');assert.equal($('settings').elements.seed.value,'42');
@@ -893,7 +829,7 @@ test('retired local Direct links reopen silently on the browser Direct estimator
     const $=id=>window.document.getElementById(id),notices=[];
     Object.assign(window,{$,form:$('settings'),state:{protocol:null},DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,
       canonicalRightMethod,isSplineSlam,echoProtocol,renderThresholdProtocol(){},notice(message){notices.push(message);}});
-    Object.assign(window,{apLabel,liveAPMode,slamVariantName});
+    Object.assign(window,{apLabel,slamVariantName});
     window.eval(section('function fillSettings(','function createLocalWorker('));
     const scene={...PAPER_SETTINGS,scene:'layered',vehicles:3,route:'random',splineInitializer:spatialInitializer};
     const current=normalizeInput({...scene,rightMethod:'spline-slam-range'});
@@ -1560,25 +1496,22 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       ...maps,hoverGeneration:0,PAPER_DOMAIN,wallXRange,interpolationResult,fmt:String,performance,
       percentile,renderInterpolationPanel(){},drawComparisonHistory(){},renderDiagnostics(){}});
     vm.runInContext(section('function sceneViewKey(','// Sweep diagnostics'),context);
-    await t.test('Direct AP names stay fixed from preview through disabled controls and recorded results',()=>{
-      const id='spline-slam-range',left=$('leftMethod'),right=$('rightMethod'),ap=$('settings').elements.apMode;
+    await t.test('Direct AP names stay fixed from preview through preparation and recorded results',()=>{
+      const id='spline-slam-range',left=$('leftMethod'),right=$('rightMethod');
       const input=normalizeInput({...PAPER_SETTINGS,scene:'layered',route:'free',vehicles:10,speedProfile:'variable',seed:1400001,
         leftMethod:id,leftSlamVariant:'geometry',rightMethod:id,slamVariant:'motion',apMode:'single'});
       const protocol=echoProtocol(input),option=$('directRangeMethod').cloneNode(true);
       option.id='left-directRangeMethod';left.add(option);left.value=id;right.value=id+':motion';
-      const plan=new dom.window.Option(apLabel(input.apMode),input.apMode);
-      ap.add(plan);ap.value=input.apMode;ap.disabled=false;
       context.sceneFormInput=()=>input;context.createSceneGeometry=()=>state.scenario;
-      const preview=context.state={...state,scenario:null,methodFrames:null,frames:[],selected:0};
+      const preview=context.state={...state,unshownSettings:{apMode:'single'},scenario:null,methodFrames:null,frames:[],selected:0};
       for(const phase of ['preview','preparing','running']){
-        ap.disabled=phase!=='preview';
         if(phase==='preparing')preview.pendingInput=input;
         if(phase==='running')Object.assign(preview,{...state,scenario:{...state.scenario,input},protocol});
         context.renderSelected();
         assert.equal($('methodGuarded').title,protocol.echoSpline.name,phase);
         assert.equal($('methodBaseline').title,protocol.guarded.name,phase);
         assert.equal(option.text,protocol.echoSpline.name,phase);
-        assert.equal(left.title,'SLAM (Geometry only · 2 APs)');
+        assert.equal(left.title,'SLAM (Geometry only + 2 APs)');
         assert.deepEqual(maps.map.state.fixedAPs,protocol.echoSpline.parameters.fixedAPs,phase);
         assert.equal(maps.baselineMap.state.fixedAPs,undefined,phase);
         assert.equal($('slamAPLegend').hidden,false,phase);
@@ -1587,13 +1520,13 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
         assert.ok(maps.map.state.xRange[0]<-15 && maps.map.state.cameraBounds[2]<-30);
         assert.doesNotMatch(right.title,/APs/);
       }
-      context.state=state;option.remove();plan.remove();right.value='wmp';
+      context.state=state;option.remove();right.value='wmp';
     });
     for(const route of ['free','random','straight',undefined]){
       state.scenario.input.route=route;
       context.renderSelected();
       assert.equal($('echoOnlyMethod'),null);
-      assert.equal($('directRangeMethod').textContent,'SLAM (Geometry only · 2 APs)');
+      assert.equal($('directRangeMethod').textContent,'SLAM (Geometry only + 2 APs)');
     }
     delete state.scenario.input.route;
     const fleetBounds=[0,80,2,19];
@@ -2304,7 +2237,7 @@ test('initial interpolation settings honor reproducible share links', async()=>{
   const {JSDOM}=await import('jsdom');
   const html=readFileSync(new URL('../../drf.html',import.meta.url),'utf8');
   const {window}=new JSDOM(html);
-  const restore=section('if (location.search) {','fillSettings(initialInput);');
+  const restore=section('if (location.search) {','initialInput=fillSettings(initialInput);');
   const controls=window.document.querySelector('.interpolation-controls');
   const markup=controls.innerHTML;
   for(const [query,expected,on] of [['','checked',true],['extended','extended',true],['off','checked',false],
@@ -2331,7 +2264,7 @@ test('shared links retain the effective family settings and restore a saved rang
     Object.assign(window,{$,form:$('settings'),state,PAPER_SETTINGS,spatialInitializer,normalizeInput,echoProtocol,canonicalRightMethod,isSplineSlam,usesUpperTrainedSlam,
       renderThresholdProtocol:()=>{},notice:m=>assert.fail(m)});
     $('shareDialog').showModal=()=>{};
-    Object.assign(window,{apLabel,liveAPMode,slamVariantName});
+    Object.assign(window,{apLabel,slamVariantName});
     window.eval(section('function fillSettings(','function createLocalWorker('));
     window.eval(section("$('shareButton').onclick","$('closeShare').onclick"));
     for(const historic of [false,true]){

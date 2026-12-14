@@ -1,4 +1,4 @@
-import {apLayouts,apLabel,apPlans,liveAPMode} from './ap-ranges.mjs?v=20261214-drive';
+import {apLayouts,apLabel,apPlans} from './ap-ranges.mjs?v=20261214-drive';
 import {usesAP} from './slam-measurements.mjs?v=20261214-drive';
 import {upperRouteRevision,upperEstimatorRevision} from './upper-route-revision.mjs?v=20261208-echo-lateral';
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
@@ -15,8 +15,8 @@ import { sweepCsv } from './sweep-export.mjs?v=20261214-drive';
 import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261214-drive';
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261209-shared-compute';
-import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261214-drive';
-import { rightMethods, slamVariantName, geometrySlamRevision, driveSlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-drive&vehicle=1&geom=2';
+import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261214-drive&labels=1';
+import { rightMethods, slamVariantName, geometrySlamRevision, driveSlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-drive&vehicle=1&geom=2&labels=1';
 import { echoProtocol } from './echo-comparison.mjs?v=20261214-drive&vehicle=1&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
@@ -158,21 +158,18 @@ function fillSettings(input) {
     if (field) field.type === 'checkbox' ? field.checked = value : field.value = String(value);
     else state.unshownSettings[key]=value;
   }
-  // A saved Geometry run without an AP mode used no APs.
-  if([$('leftMethod').value,$('rightMethod').value].includes('spline-slam-range')){
-    const mode=liveAPMode(input.apMode);
-    state.apSelection=mode==='single'||mode==='shadow'?mode:'off';
-  }
   // Both archived random routes share the same label but retain their recorded geometry.
   if(input.wallSide==='upper' && !input.route)state.unshownSettings.route='random';
   $('wallConfiguration').value = input.wallSide==='upper' ? (input.route==='straight'?'upper-straight':'upper-free') : input.wallSide;
   updateSpeedControl();
   updateSlamControl();
   $('wallGapNote').hidden = input.wallSide !== 'both';
+  if(!saved && state.unshownSettings.apMode && !input.apMode)input={...input,apMode:'single'};
   if (!state.protocol) renderThresholdProtocol(echoProtocol({...input,rightMethod:canonicalRightMethod(input.rightMethod)}));
+  return input;
 }
 function updateSlamControl(event) {
-  const menus=[$('rightMethod'),$('leftMethod')],field=form.elements.apMode;
+  const menus=[$('rightMethod'),$('leftMethod')];
   const {route,routeRevision,freeRouteRevision}=state.unshownSettings;
   // A shared link or a saved run can leave the fleet size outside the policy's domain.
   const adaptive=form.elements.wallSide.value==='upper' && Number(form.elements.vehicles.value)===10;
@@ -189,13 +186,9 @@ function updateSlamControl(event) {
   const eligible=(route==='straight' || route==='free' && (!routeRevision || freeRouteRevision))
     && [3,10].includes(Number(form.elements.vehicles.value)) && Number(form.elements.snapshots.value)===100;
   const enabled=eligible && menus.some(menu=>menu.value==='spline-slam-range');
-  $('apModeField').hidden=!enabled;
-  field.disabled=!enabled;
-  if(event?.target===field && enabled)state.apSelection=field.value;
-  const mode=state.apSelection??'single';
-  if(enabled)field.value=mode;
-  // Show what selecting Geometry would run, even before either map uses SLAM.
-  const ap=eligible && mode!=='off'?apLabel(mode):'';
+  if(enabled)state.unshownSettings.apMode='single';
+  else delete state.unshownSettings.apMode;
+  const ap=eligible?apLabel('single'):'';
   const name=slamVariantName('spline-slam-range','geometry',ap);
   for(const menu of menus){
     const option=menu.querySelector('[value="spline-slam-range"]');
@@ -296,7 +289,7 @@ function controls() {
   const focusedAction = runActions.find(button => button === document.activeElement);
   for (const button of runActions) button.hidden = button === completedReplay ? !completed : button === $('runButton') ? active : !active;
   if (focusedAction?.hidden) runActions.find(button => !button.hidden && !button.disabled)?.focus();
-  for (const el of form.elements) el.disabled = active || sweeping || (el.name==='apMode' && $('apModeField').hidden)
+  for (const el of form.elements) el.disabled = active || sweeping
     || (el.name==='speedProfile' && $('speedProfileField').hidden);
   for (const el of $('sweepSettings').elements) el.disabled = active || sweeping;
   $('sweepButton').disabled = active || sweeping || !!state.connecting; $('sweepCancel').disabled = !state.sweep;
@@ -789,7 +782,7 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   const localName=predict?'Direct Predict':'Direct Bank C';
   // The form is disabled while the worker prepares the same selected scene.
   const runInput=scenario?.input??state.pendingInput;
-  const mode=runInput?runInput.apMode:form.elements.apMode?.disabled?null:form.elements.apMode?.value;
+  const mode=runInput?runInput.apMode:state.unshownSettings?.apMode;
   const lane=(key,field,fallback)=>{
     const [menuId,choice='geometry']=(form.elements.namedItem(field)?.value??fallback).split(':');
     const saved=state.protocol?.[key],id=legacy?(key===first?'wmp':'wmf'):saved?.id??(saved?fallback:menuId);
@@ -993,8 +986,8 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   document.querySelectorAll('#methodMetrics [data-method-col]').forEach((th,i)=>{
     const item=i?right:left;
     const short=item.id==='gat-range-fit'?'GAT+GPR Fit':isSplineSlam(item.id)?
-      (item.id==='drive-slam'?'Drive SLAM':item.id==='drive-slam-survey'?'Drive + survey':
-       item.variant==='motion'?'SLAM · Motion':item.apMode?'SLAM · 2 APs':'SLAM · Geometry'):
+      (item.id==='drive-slam' || item.id==='drive-slam-survey'?item.name:
+       item.variant==='motion'?'SLAM (Motion)':item.apMode?'SLAM (2 APs)':'SLAM (Geometry)'):
       names[i].replace(/\s*\([^)]*\)/g,'').replace(/^EchoSpline-/,'');
     setMethodLabel(th,left.name===right.name?(i?'Right':'Left'):short);
     th.title=names[i];th.setAttribute('aria-label',names[i]);th.dataset.methodCol=i?'second':'first';
@@ -1241,7 +1234,7 @@ $('wallConfiguration').onchange = event => {
   $('wallGapNote').hidden = selected !== 'both';
 };
 form.elements.seed.addEventListener('change',useSelectedRoute);
-for(const field of [form.elements.vehicles,form.elements.snapshots,form.elements.apMode])
+for(const field of [form.elements.vehicles,form.elements.snapshots])
   for(const event of ['input','change'])field.addEventListener(event,updateSlamControl);
 $('rightMethod').addEventListener('change', changeMethod);
 $('leftMethod').addEventListener('change', changeMethod);
@@ -1553,18 +1546,16 @@ try {
   }
   if([raw.leftMethod,raw.rightMethod].includes('spline-slam')){
     for(const key of ['leftMethod','rightMethod'])if(raw[key]==='spline-slam')raw[key]='spline-slam-range';
-    const unsupported=raw.apMode && !['single','shadow','off'].includes(liveAPMode(raw.apMode));
-    if(unsupported)delete raw.apMode;
-    notice('This link now uses SLAM with inter-vehicle ranges.'+(unsupported?' The recorded AP layout is unavailable. APs are off.':''));
+    notice('This link now uses SLAM with inter-vehicle ranges.');
   }
   if(raw.slamVariant==='matching')raw.slamVariant='geometry';
   if(raw.leftSlamVariant==='matching')raw.leftSlamVariant='geometry';
-  if(raw.apMode==='mobile'){
+  // Links start a new comparison. Archived results keep the sensors they recorded.
+  if(raw.apMode && raw.apMode!=='single'){
     delete raw.apMode;
-    notice('This link uses a retired AP mode. APs are off. Select a fixed layout to enable them.');
+    notice('Geometry only now uses two fixed APs in supported scenes.');
   }
   initialInput=normalizeInput({...raw,splineInitializer:raw.splineInitializer??'common-tangent',scene:raw.scene === PAPER_SETTINGS.scene ? raw.scene : 'layered'});
-  if(raw.apMode && raw.apMode!==initialInput.apMode && initialInput.apMode)notice('This link now uses one reading per vehicle and AP at each snapshot.');
   if(raw.rightMethod==='spline-cnn' || raw.leftMethod==='spline-cnn')notice('이전 EchoSpline-CNN 설정을 현재 EchoSpline-CNN으로 전환했습니다.');
   if(raw.rightMethod==='gbdt' || raw.leftMethod==='gbdt')notice('EchoSpline-GBDT 벽 높이 모델이 종료되어 비교 기법을 WM-P로 설정했습니다.');
   // Sample the full seed space on a fresh visit. A shared URL or reload replays its seed.
@@ -1584,7 +1575,7 @@ if (location.search) {
   if (sharedInterpolation === 'off' || Array.from(selector.options).some(option => option.value === sharedInterpolation))
     $('showInterpolation').checked = sharedInterpolation !== 'off';
 }
-fillSettings(initialInput);
+initialInput=fillSettings(initialInput);
 history.replaceState(null, '', `#v1=${encodeURIComponent(JSON.stringify(initialInput))}`);
 (globalThis.__drfOffline ? Promise.resolve(globalThis.__drfOffline.metadata) : Promise.all([fetch(new URL('./provenance.json?v=20261127-field-prefetch', import.meta.url)).then(r => r.json()), fetch(new URL('./reference/octave/fixtures.json', import.meta.url)).then(r => r.json())]))
   .then(([p, f]) => { provenance = p; reference = f.statistics; $('provenanceCommit').textContent = `${p.baseCommit.slice(0, 8)}`;

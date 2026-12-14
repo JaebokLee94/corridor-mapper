@@ -11,6 +11,9 @@ import { isSplineSlam, slamVariantName, rightMethods, recordedMethodName, active
 import { fitMethodLabel, setMethodLabel } from '../../drf/method-label.mjs';
 
 test('saved SLAM results distinguish their recorded position sensors',()=>{
+  assert.equal(recordedMethodName({id:'spline-slam-range',slamVariant:'geometry',name:'SLAM (Geometry only · 2 APs)'}),'SLAM (Geometry only + 2 APs)');
+  assert.equal(recordedMethodName({id:'drive-slam',slamVariant:'drive',name:'Drive SLAM'}),'SLAM (Drive)');
+  assert.equal(recordedMethodName({id:'drive-slam-survey',slamVariant:'drive-survey',name:'Drive SLAM + survey'}),'SLAM (Drive + survey)');
   const name=parameters=>recordedMethodName({id:'spline-slam',parameters});
   assert.match(name({knownStartVehicles:'all',poseInputs:'starts-and-echoes'}),/No Direct Ranges/);
   assert.match(name({knownStartVehicles:'all'}),/Recorded Odometry/);
@@ -19,7 +22,7 @@ test('saved SLAM results distinguish their recorded position sensors',()=>{
   assert.equal(recordedMethodName({id:'spline-slam-range',parameters:{poseInputs:'anchor-echoes-and-direct-ranges'}}),rightMethods['spline-slam-range'].name);
 });
 
-for(const [full,short] of [['SLAM (Geometry only · 2 APs)','SLAM · 2 APs'],['EchoSpline-GBDT','ES-GBDT'],['EchoSpline-CNN (Rugged Wall Recovery)','EchoSpline-CNN']])
+for(const [full,short] of [['SLAM (Geometry only + 2 APs)','SLAM (2 APs)'],['EchoSpline-GBDT','ES-GBDT'],['EchoSpline-CNN (Rugged Wall Recovery)','EchoSpline-CNN']])
 test(`a wrapped ${full} label keeps its accessible name and expands again when it fits`,()=>{
   const doc=new JSDOM('<table><tr><th></th></tr></table>').window.document;
   const heading=doc.querySelector('th');
@@ -54,7 +57,7 @@ test('the map heading owns the ordered selector; its form still saves/defaults t
   assert.match(help.textContent,/trained on vehicle movement patterns/);
   assert.doesNotMatch(doc.body.textContent,/no training|No Direct|1 reading each/i);
   assert.equal(select.querySelector('[value="spline-slam"]'),null);
-  assert.equal(select.querySelector('[value="spline-slam-range"]').text,'SLAM (Geometry only · 2 APs)');
+  assert.equal(select.querySelector('[value="spline-slam-range"]').text,'SLAM (Geometry only + 2 APs)');
   assert.deepEqual(Object.keys(rightMethods),['gat','gat-range-fit','wmp','spline-cnn','spline-cnn-fast','pair-ridge','pair-gbdt','vehicle-adaptive','pair-extra-trees','spline-slam','spline-slam-range','drive-slam','drive-slam-survey','arc']);
   assert.deepEqual(Array.from(select.options).filter(o=>!o.hidden).map(o=>o.value),['echoSpline','gat','gat-range-fit','wmp','spline-cnn-fast','vehicle-adaptive','pair-extra-trees','spline-slam-range','spline-slam-range:motion','drive-slam','drive-slam-survey']);
   assert.deepEqual(activeRightMethods,Object.keys(rightMethods).filter(id=>!['spline-cnn','pair-ridge','pair-gbdt','spline-slam'].includes(id)));
