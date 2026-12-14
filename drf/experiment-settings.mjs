@@ -8,7 +8,7 @@ import {liveAPMode} from './ap-ranges.mjs?v=20261214-drive';
 import {usesAP} from './slam-measurements.mjs?v=20261214-drive';
 import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261214-drive';
 
-import { supportsVehicleSelection,supportsWallMatching,wallMatchingRevision,geometrySlamRevision, driveSlamRevision, isDriveSlam, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261214-drive&vehicle=1&geom=2';
+import { supportsVehicleSelection,supportsWallMatching,wallMatchingRevision,isGeometryRevision,geometrySlamRevision, driveSlamRevision, isDriveSlam, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261214-drive&vehicle=1&geom=2&spans=1';
 import { computationDevice } from './compute-device.mjs?v=20261214-drive&vehicle=1';
 
 export const echoRegistrationRevision='echo-hypotheses-20261214';
@@ -138,7 +138,7 @@ export function experimentSettings(raw={}) {
   if(input.route!=='free' && raw.mapCalibration===wall100Revision && [3,10].includes(input.vehicles) && (!raw.splineInitializer || raw.splineInitializer==='spatial-tangent-20261204'))input.mapCalibration=wall100Revision;
   const drive=isDriveSlam({rightMethod:method});
   const physical=!drive && isSplineSlam(method) && raw.slamVariant==null && raw.slamModel===freeSlamRevision;
-  const geometry=raw.slamModel===geometrySlamRevision || (input.route==='free' && !physical);
+  const geometry=isGeometryRevision(raw.slamModel) || (input.route==='free' && !physical);
   const variant=isSplineSlam(method)?(rightMethods[method].slamVariant??raw.slamVariant??(raw.slamModel===wallMatchingRevision?'matching':geometry?'geometry':undefined)):undefined;
   if(variant!=null){
     if(variant==='matching'&&!supportsWallMatching({...input,rightMethod:method}))throw new RangeError('Wall matching requires a recorded echo-only run with three vehicles on the free upper-wall route');

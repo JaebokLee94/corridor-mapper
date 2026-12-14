@@ -4,7 +4,7 @@ import {upperRouteRevision,upperEstimatorRevision} from './upper-route-revision.
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
 import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261214-drive';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { comparisonLane, simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261214-drive&vehicle=1&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { comparisonLane, simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261214-drive&vehicle=1&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=reflectors1&spline=consensus1&spans=1';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261214-drive';
 import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261214-drive';
 import { wallXRange } from './wall-extent.mjs';
@@ -16,16 +16,16 @@ import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261214-dr
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261214-drive&labels=1';
-import { rightMethods, slamVariantName, geometrySlamRevision, driveSlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-drive&vehicle=1&geom=2&labels=1';
-import { echoProtocol } from './echo-comparison.mjs?v=20261214-drive&vehicle=1&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { rightMethods, slamVariantName, geometrySlamRevision, driveSlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-drive&vehicle=1&geom=2&labels=1&spans=1';
+import { echoProtocol } from './echo-comparison.mjs?v=20261214-drive&vehicle=1&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&spans=1';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261214-drive&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261214-drive&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&spans=1';
 import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261214-drive&rmse=2&fieldFit=1';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261214-drive&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261214-drive&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&spans=1';
 import { createRunPreloader } from './run-preloader.mjs?v=20261214-drive';
 
 renderMath();
@@ -229,7 +229,7 @@ function settings() {
 }
 function createLocalWorker(name) {
   const revision = '20261214-drive';
-  return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}&vehicle=1&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1`, import.meta.url), { type: 'module' });
+  return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}&spans=1&vehicle=1&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
   // Download/decode one selected raw bank record, never generate measurements or

@@ -75,8 +75,8 @@ test('local service rejects foreign origins, DNS rebinding, non-JSON and private
   assert.equal(health.echoRegistrationRevision, 'echo-hypotheses-20261214');
   assert.deepEqual(health.echoRegistrationRevisions, [health.echoRegistrationRevision, 'echo-window-20261214', 'echo-register-20261214']);
   assert.equal(health.freeSlamRevision, 'free-range-20261213');
-  assert.equal(health.geometrySlamRevision, 'geometry-pairs-20261213');
-  assert.equal(health.driveSlamRevision, 'drive-sensors-20261214');
+  assert.equal(health.geometrySlamRevision, 'geometry-pairs-spans-20261214');
+  assert.equal(health.driveSlamRevision, 'drive-sensors-spans-20261214');
   assert.equal(health.slamEchoOnly, false);
   assert(!health.rightMethods.includes('spline-slam'));
   assert.deepEqual(health.apModes,['single','shadow']);

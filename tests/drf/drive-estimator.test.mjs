@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Worker} from 'node:worker_threads';
-import {EchoComparison} from '../../drf/echo-comparison.mjs';
+import {EchoComparison,estimateFinalMaps} from '../../drf/echo-comparison.mjs';
+import {prepareScenario} from '../../drf/prepare-scenario.mjs';
 import {simulatorPageSettings} from '../../drf/experiment-settings.mjs';
 import {workerMethod} from '../../drf/method-client.mjs';
 import {createRunEngine} from '../../drf/run-engine.mjs';
@@ -9,6 +10,33 @@ import {driveSlamRevision} from '../../drf/right-methods.mjs';
 
 const drive='drive-slam',survey='drive-slam-survey';
 const base={vehicles:3,wallSide:'upper',sigmaD:.4,lambda0:0,roughness:0};
+
+test('Geometry + two APs and Drive retain the interior bend on the shared free drive',async t=>{
+  const input=simulatorPageSettings({...base,scene:'layered',seed:1931691064,route:'free',speedProfile:'variable',
+    snapshots:100,sigmaP:0,resolution:.6,grid:150,cellStep:.02,specular:true,sigmaDGeometry:2.46,
+    sigmaM:2,deltaM:12,deltaD:15,splineInitializer:'spatial-tangent-20261204',slamModel:'drive-sensors-20261214',
+    leftMethod:'spline-slam-range',leftSlamVariant:'geometry',apMode:'single',rightMethod:drive});
+  const {domain,wire}=await prepareScenario(input);
+  const model=new EchoComparison(input,domain);
+  t.after(()=>model.close());
+  await model.loadModel();
+  let live;
+  for(const packet of wire){
+    live=await model.step(packet);
+    if(packet.t<35)continue;
+    for(const wall of Object.values(live)){
+      assert.ok(wall.curves.some(line=>line[0][0]<29 && line.at(-1)[0]>36),`gap at t=${packet.t}`);
+    }
+  }
+  const final=await estimateFinalMaps(input,domain,wire);
+  for(const side of ['echoSpline','guarded']){
+    const wall=live[side];
+    assert.ok(wall.interpolatedCurves.some(line=>line[0][0]<32.5 && line.at(-1)[0]>32.5));
+    assert.ok(wall.supportedCurves.every(line=>line.at(-1)[0]<32.5 || line[0][0]>32.5));
+    for(const key of ['curves','supportedCurves','interpolatedCurves','estimatedPoses'])
+      assert.deepEqual(final[side][key],wall[key]);
+  }
+});
 
 test('both drive workers receive only declared sensors and match reversed local lanes on every prefix',async t=>{
   const input=simulatorPageSettings({...base,seed:731865,route:'free',speedProfile:'variable',snapshots:20,

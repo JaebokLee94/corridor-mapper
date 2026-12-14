@@ -1,8 +1,8 @@
 import {adaptiveClient} from './echo-vehicle-selection/schedule.mjs';
 import {usesUpperRouteModel} from './upper-route-revision.mjs?v=20261207-spaced-fit';
 import {wallConfiguration} from './map-calibration.mjs?v=20261214-drive';
-import {comparisonLane,slamReceiverSettings} from './experiment-settings.mjs?v=20261214-drive&vehicle=1&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import {rightMethods,isSplineSlam,usesWallMatching,wallMatchingRevision,isGeometrySlam,geometrySlamRevision,isDriveSlam,driveSlamRevision,isFreeSlam,freeSlamRevision,upperSlamRevision,layeredSlamMode} from './right-methods.mjs?v=20261214-drive&vehicle=1&geom=2';
+import {comparisonLane,slamReceiverSettings} from './experiment-settings.mjs?v=20261214-drive&vehicle=1&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1&spans=1';
+import {rightMethods,isSplineSlam,usesWallMatching,wallMatchingRevision,isGeometrySlam,geometrySlamRevision,isDriveSlam,driveSlamRevision,isFreeSlam,freeSlamRevision,upperSlamRevision,layeredSlamMode} from './right-methods.mjs?v=20261214-drive&vehicle=1&geom=2&spans=1';
 // Each worker owns an ordered stream with one outstanding prefix.
 function stepClient(worker,init,readStep) {
   let pending,failure,closed=false;

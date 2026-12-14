@@ -1,10 +1,10 @@
 import {receiverWire,usesAP} from './slam-measurements.mjs?v=20261214-drive';
-import { checkLiveSlam, experimentSettings, simulatorPageSettings } from './experiment-settings.mjs?v=20261214-drive&vehicle=1&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { checkLiveSlam, experimentSettings, simulatorPageSettings } from './experiment-settings.mjs?v=20261214-drive&vehicle=1&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1&spans=1';
 import { preparePublicScenario } from './public-measure.mjs?v=20261214-drive';
-import { workerMethod } from './method-client.mjs?v=20261214-drive&vehicle=1&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { workerMethod } from './method-client.mjs?v=20261214-drive&vehicle=1&pose=echo-gru1&wall=reflectors1&spline=consensus1&spans=1';
 import { createGrid } from './field.mjs?v=20261119-cnn-stride4';
 import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261209-shared-compute';
-import { activeRightMethods, rightMethods, isGatMethod, isSplineSlam, slamVariantName, supportsVehicleSelection } from './right-methods.mjs?v=20261214-drive&vehicle=1&geom=2';
+import { activeRightMethods, rightMethods, isGatMethod, isSplineSlam, slamVariantName, supportsVehicleSelection } from './right-methods.mjs?v=20261214-drive&vehicle=1&geom=2&spans=1';
 import { apLabel } from './ap-ranges.mjs?v=20261214-drive';
 import { percentile } from './statistics.mjs';
 
@@ -172,7 +172,7 @@ export function expectedGpuStages(method, variant) {
 }
 const abortError = () => new DOMException('Benchmark cancelled', 'AbortError');
 function productionMethod(method, input, domain) {
-  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261214-drive&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1', import.meta.url), { type: 'module' });
+  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261214-drive&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&spans=1', import.meta.url), { type: 'module' });
   return workerMethod(worker, method === 'echoSpline' ? 'echoSpline' : 'guarded', input, domain);
 }
 

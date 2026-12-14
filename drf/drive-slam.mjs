@@ -1,8 +1,9 @@
 import {driveNoise} from './drive-sensors.mjs';
+import {estimateSlamWall} from './slam-wall-continuity.mjs?v=20261214-spans';
 import {heightVotes} from './drive-height.mjs';
-import {driveSlamRevision,slamVariantName} from './right-methods.mjs?v=20261214-drive&geom=2';
-import {readRanges,fitDistances} from './slam-range-only.mjs?v=20261214-drive&geom=2';
-import {readEchoLinks,associations,curveReflectors,reflectedPath} from './slam-echo-only.mjs?v=20261214-drive&geom=2';
+import {driveSlamRevision,slamVariantName} from './right-methods.mjs?v=20261214-drive&geom=2&spans=1';
+import {readRanges,fitDistances} from './slam-range-only.mjs?v=20261214-drive&geom=2&spans=1';
+import {readEchoLinks,associations,curveReflectors,reflectedPath} from './slam-echo-only.mjs?v=20261214-drive&geom=2&spans=1';
 import {directObjective,rangeShape} from './slam-direct-ranges.mjs';
 import {solve} from './pspt-math.mjs';
 import {EchoSpline} from './echospline.mjs?v=20261214-drive';
@@ -163,7 +164,7 @@ function register(frames,shape,last){
 export function makeDriveSlam({vehicles:n,sigmaD,wallSide='upper',snapshots,rightMethod}){
   const surveyed=rightMethod==='drive-slam-survey',frames=[],angles=Array(n);
   let rigid=true;
-  let moves=Array.from({length:n},()=>[0,0]),anchor,filter,shape,offsets,curves=[],walls=[];
+  let moves=Array.from({length:n},()=>[0,0]),anchor,filter,shape,offsets,wall={curves:[]},walls=[];
   return {step(packet){
     const {t,slamDrive:controls,slamAnchorStart,slamDriveStarts}=packet;
     if(t!==frames.length+1)throw new RangeError('Nonconsecutive drive measurements');
@@ -225,13 +226,13 @@ export function makeDriveSlam({vehicles:n,sigmaD,wallSide='upper',snapshots,righ
         const p=f.poses;
         spline.observe({t:k+1,configs:f.links.map(({i,j,paths})=>({i:i+1,j:j+1,pHat_i:p[i],pHat_j:p[j],paths}))});
       }
-      curves=spline.estimate().curves;
-      if(surveyed&&t%stride===0)walls=curveReflectors(curves,frame.poses,1);
+      wall=estimateSlamWall(spline,sigmaD).wall;
+      if(surveyed&&t%stride===0)walls=curveReflectors(wall.supportedCurves??wall.curves,frame.poses,1);
     }
     if(!surveyed && rigid && t>10)mean=moves.map(()=>[0,0]);
     const ambiguous=!!mean||(!surveyed&&t===1);
     const report=mean?moves.map((u,i)=>plus(anchor,plus(u,mean[i]))):frame.poses;
-    return {t,candidates:[],mapUpdated,curves,anchorWorld:anchor.slice(),posePopulation:'all',ambiguous,
+    return {t,candidates:[],mapUpdated,...wall,anchorWorld:anchor.slice(),posePopulation:'all',ambiguous,
       estimatedPoses:copy(report),poseEvidence:{directRangeCount:directRanges.length,
         observedVehicles:n,unresolvedOrientation:ambiguous,priorOnly:!directRanges.length}};
   }};

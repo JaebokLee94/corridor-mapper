@@ -1,6 +1,7 @@
 // Echo-only bistatic SLAM. All coordinates and lengths use metres.
 // Only the first survey and ordered receiver packets enter the pose estimator.
 import {EchoTangentMap,completeTangentMap} from './echo-tangent-map.mjs';
+import {estimateSlamWall} from './slam-wall-continuity.mjs?v=20261214-spans';
 import {EchoSpline} from './echospline.mjs?v=20261208-upper-map-speed';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
 import {solve} from './pspt-math.mjs';
@@ -275,16 +276,16 @@ export class EchoOnlySlam{
     this.priorSd=priorSd;this.poseSteps=poseSteps;this.useDirectRanges=false;this.predict=posePredictor;
     // Selecting the wall side alone preserves EchoSpline's fit and measured support.
     this.options={upper:false,side:wallSide??(upperGauge?'upper':undefined),initializer,spacing,support,stationaryCandidates};
-    this.spline=new EchoSpline(this.options);this.curves=[];this.walls=[];this.t=0;this.mapAmbiguous=false;
+    this.spline=new EchoSpline(this.options);this.report={curves:[]};this.walls=[];this.t=0;this.mapAmbiguous=false;
   }
   initializeReflectors(poses,links){
     const planes=initialReflectors(poses,links,this.sigma);
     const initial=this.localMap?localReflectors(poses,links,this.sigma,planes):planes;
     this.walls=initial.map(w=>({...w,lo:w.lo-this.spacing,hi:w.hi+this.spacing}));
-    this.curves=initial.map(initialCurve).filter(line=>line.length);
+    this.report={curves:initial.map(initialCurve).filter(line=>line.length)};
     this.localMap?.observe(initial,true);
     this.mapAmbiguous=planes.length>1;
-    return this.curves.length>0;
+    return this.report.curves.length>0;
   }
   step(wire,constrainPoses,ranges=[],mapObservation){
     const {t,configs}=wire;
@@ -329,15 +330,15 @@ export class EchoOnlySlam{
     mapObservation?.(observation);
     const update=observed.size>0&&t>=5&&(t===5||t===this.finalT||(t-5)%this.stride===0);
     if(update){
-      const map=this.spline.estimate();
-      let curves=map.curves;
+      const {wall,ambiguous}=estimateSlamWall(this.spline,this.sigma);
       if(this.localMap){
         this.localMap.observe(localReflectors(this.poses,links,this.sigma));
-        curves=completeTangentMap(this.localMap.curves(this.sigma),curves,this.poses);
+        wall.curves=completeTangentMap(this.localMap.curves(this.sigma),wall.curves,this.poses);
       }
-      if(curves.some(curve=>curve.length>1)){
-        this.curves=curves;this.mapAmbiguous=!!map.ambiguous;
-        this.walls=curveReflectors(this.curves,this.poses,this.spacing);
+      if(wall.curves.some(curve=>curve.length>1)){
+        this.report=wall;this.mapAmbiguous=!!ambiguous;
+        // Inferred spans are for reporting only, never a new pose constraint.
+        this.walls=curveReflectors(wall.supportedCurves??wall.curves,this.poses,this.spacing);
       }
     }
     // The physical spline remains an independent registration input. The
@@ -345,7 +346,7 @@ export class EchoOnlySlam{
     const matched=this.wallMatcher?.curves();
     this.t=t;
     return {estimatedPoses:copy(this.poses),knownStartsWorld:copy(this.starts),anchorWorld:this.starts[0].slice(),
-      curves:matched?.length?matched:this.curves,candidates:[],mapUpdated:!!matched?.length||initialized||update,ambiguous:this.mapAmbiguous,
+      ...(matched?.length?{curves:matched}:this.report),candidates:[],mapUpdated:!!matched?.length||initialized||update,ambiguous:this.mapAmbiguous,
       poseEvidence:{matchedEchoes:registration.count,conditionalRank:registration.rank,poseDimensions:2*this.n,
         ...(geometry?{clearanceUpdates:geometry.count}:{}),
         observedVehicles:observed.size,priorOnly:t>1&&!registration.count&&!geometry?.count}};

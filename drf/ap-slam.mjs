@@ -1,7 +1,8 @@
-import {makeGeometrySlam} from './geometry-slam.mjs?v=20261214-drive&geom=2';
+import {makeGeometrySlam} from './geometry-slam.mjs?v=20261214-drive&geom=2&spans=1';
+import {estimateSlamWall} from './slam-wall-continuity.mjs?v=20261214-spans';
 
-import {fitDistances,readRanges} from './slam-range-only.mjs?v=20261214-drive&geom=2';
-import {associations,readEchoLinks} from './slam-echo-only.mjs?v=20261214-drive&geom=2';
+import {fitDistances,readRanges} from './slam-range-only.mjs?v=20261214-drive&geom=2&spans=1';
+import {associations,readEchoLinks} from './slam-echo-only.mjs?v=20261214-drive&geom=2&spans=1';
 import {solve} from './pspt-math.mjs';
 import archivedWeights from './direct-ap-weights.mjs';
 import singleWeights from './direct-ap-single-weights.mjs?v=20261214-drive';
@@ -255,7 +256,7 @@ export function makeApSlam(input){
   const sparseMap=plan?.limited&&(!direct||solver.n<=3);
   const gap=Array(solver.n).fill(0);
   const report=sparseMap?makeGeometrySlam({...input,rightMethod:'spline-slam'}).spline:null;
-  let velocity,lastMeans,filtered=false,curves,dirty=false;
+  let velocity,lastMeans,filtered=false,wall,dirty=false;
   // Retain the full working map for tracking. A second prefix uses only
   // pairs within a three-snapshot grace period of two-site support.
   function collect({t,configs}){
@@ -304,11 +305,15 @@ export function makeApSlam(input){
     };
     const result=solver.step(packet,t===1?undefined:update,links,report?collect:null);
     if(filtered&&dirty&&result.mapUpdated){
-      const next=report.estimate().curves;
-      if(next.some(c=>c.length>1))curves=next;
+      const next=estimateSlamWall(report,input.sigmaD).wall;
+      if(next.curves.some(c=>c.length>1))wall=next;
       dirty=false;
     }
-    if(curves)result.curves=curves;
+    if(wall){
+      delete result.supportedCurves;
+      delete result.interpolatedCurves;
+      Object.assign(result,wall);
+    }
     if(plan?.timed)lastMeans=means??result.estimatedPoses.map(([x,y])=>
       anchors.map(([a,b])=>Math.hypot(x-a,y-b)));
     velocity=result.estimatedPoses.map((p,i)=>t===1?[0,0]:

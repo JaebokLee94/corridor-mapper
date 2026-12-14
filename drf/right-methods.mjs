@@ -42,8 +42,9 @@ export function isSplineSlam(id) {
   return isRangeSlam(id) || usesDrive(id);
 }
 
-export const geometrySlamRevision='geometry-pairs-20261213';
-export const driveSlamRevision='drive-sensors-20261214';
+export const geometrySlamRevision='geometry-pairs-spans-20261214';
+export const driveSlamRevision='drive-sensors-spans-20261214';
+export const isGeometryRevision=id=>id===geometrySlamRevision || id==='geometry-pairs-20261213';
 export const isDriveSlam=input=>usesDrive(input.rightMethod);
 export const wallMatchingRevision='wall-matching-20261213';
 export const supportsWallMatching=input=>input.rightMethod==='spline-slam' && Number(input.vehicles)===3 &&
@@ -51,7 +52,7 @@ export const supportsWallMatching=input=>input.rightMethod==='spline-slam' && Nu
 export const usesWallMatching=input=>input.slamVariant==='matching' ||
   (input.slamVariant==null && input.slamModel===wallMatchingRevision);
 export const isGeometrySlam=input=>isRangeSlam(input.rightMethod) &&
-  (usesWallMatching(input) || input.slamVariant==='geometry' || (input.slamVariant==null && input.slamModel===geometrySlamRevision));
+  (usesWallMatching(input) || input.slamVariant==='geometry' || (input.slamVariant==null && isGeometryRevision(input.slamModel)));
 export const slamVariantName=(id,variant='geometry',ap='')=>
   usesDrive(id) ? rightMethods[id].name :
   id==='spline-slam-range'
@@ -98,7 +99,7 @@ export function isDirectPredictRecord(protocol){
 // The same executable ID also appears in saved runs with older position sensors.
 export function recordedMethodName(protocol){
   if(usesDrive(protocol?.id))return rightMethods[protocol.id].name;
-  if(isSplineSlam(protocol?.id) && (protocol.slamVariant || protocol.revision===geometrySlamRevision))
+  if(isSplineSlam(protocol?.id) && (protocol.slamVariant || isGeometryRevision(protocol.revision)))
     return protocol.name?.replace('SLAM (Geometry only · ', 'SLAM (Geometry only + ') ?? slamVariantName(protocol.id,protocol.slamVariant);
   if(protocol?.revision===freeSlamRevision)return protocol.name;
   if(protocol?.revision==='direct-bank-c-20261209' || isDirectPredictRecord(protocol))return protocol.name;

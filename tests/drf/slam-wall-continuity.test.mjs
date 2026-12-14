@@ -1,8 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {connectShortWallGaps, slamWallReadout} from '../../drf/slam-wall-continuity.mjs';
+import {connectShortWallGaps, estimateSlamWall, slamWallReadout} from '../../drf/slam-wall-continuity.mjs';
 
 const run = (x, end, y=0, slope=0) => Array.from({length:end-x+1}, (_, i) => [x+i,y+slope*i]);
+
+test('a fitted bend needs consistent range support to cross a gap beyond the geometric limit',()=>{
+  const curves=[run(0,8),run(14,22)],x=Float64Array.from({length:23},(_,i)=>i);
+  const heights=x.map(v=>v>8&&v<14 ? (v-8)*(14-v)/20 : 0);
+  const hit=(x,observationIndex,e=.1)=>({x,observationIndex,e});
+  const read=(matches,y=heights)=>estimateSlamWall({side:'upper',consensusRadius:8,
+    estimate:()=>({curves,fit:{x,heights:y,matches,support:2}})},.4).wall;
+  const hits=[hit(12,1),hit(10,2)],wall=read(hits);
+  assert.equal(wall.supportedCurves,curves);
+  assert.deepEqual(wall.curves,[Array.from(x,i=>[i,heights[i]])]);
+  assert.deepEqual(wall.interpolatedCurves,[wall.curves[0].slice(8,15)]);
+  for(const matches of [[],[hit(10,1),hit(12,1)],[hit(10,1),hit(12,2,.9)],
+    [hit(8.2,1),hit(13.8,2)],[hit(6,1),hit(15,2)]])
+    assert.equal(read(matches).curves,curves);
+  for(const z of [NaN,3])assert.equal(read(hits,heights.with(11,z)).curves,curves);
+});
 
 test('linear SLAM gaps preserve supported and held coordinates and never alter poses', () => {
   const slopes = .2, segments = [[0,6],[10,17],[20,24]].map(([a,b]) => run(a,b,a*slopes,slopes));

@@ -10,8 +10,8 @@ import {signalWallArm, supportsDriftMotion, randomWallReadoutFor, randomPoseRead
 import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261214-drive';
 import {upperRouteRevision,upperEstimatorRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261208-echo-lateral';
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
-import {driveProtocol,makeDriveSlam} from './drive-slam.mjs';
-import {makeApSlam} from './ap-slam.mjs?v=20261214-drive';
+import {driveProtocol,makeDriveSlam} from './drive-slam.mjs?v=20261214-drive&spans=1';
+import {makeApSlam} from './ap-slam.mjs?v=20261214-drive&spans=1';
 import {apLayouts,apLabel,apPlans} from './ap-ranges.mjs?v=20261214-drive';
 import {receiverWire,usesAP} from './slam-measurements.mjs?v=20261214-drive';
 import {ReportRefinement} from './range-recovery/report-refinement.mjs?v=20261205-v1-heading';
@@ -19,10 +19,10 @@ import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261208-upper-ma
 import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?v=20261204-survey-remap';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261213-consensus';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
-import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261214-drive&geom=2';
-import {geometryProtocol,makeGeometrySlam} from './geometry-slam.mjs?v=20261214-drive&geom=2';
-import {comparisonLane,customComparison,pairFitRevision,directMotionRevision,echoRegistrationRevision,echoRegistrationRevisions,slamReceiverSettings} from './experiment-settings.mjs?v=20261214-drive&vehicle=1&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { isDriveSlam, isGeometrySlam, slamVariantName, isFreeSlam, rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-drive&vehicle=1&geom=2';
+import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261214-drive&geom=2&spans=1';
+import {geometryProtocol,makeGeometrySlam} from './geometry-slam.mjs?v=20261214-drive&geom=2&spans=1';
+import {comparisonLane,customComparison,pairFitRevision,directMotionRevision,echoRegistrationRevision,echoRegistrationRevisions,slamReceiverSettings} from './experiment-settings.mjs?v=20261214-drive&vehicle=1&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1&spans=1';
+import { isDriveSlam, isGeometrySlam, slamVariantName, isFreeSlam, rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-drive&vehicle=1&geom=2&spans=1';
 import { createUpperTrained } from './upper-trained/index.mjs?v=20261214-drive&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261207-general-wall100';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4&accuracy=20261212';
@@ -474,6 +474,9 @@ export function echoProtocol(input={}) {
       });
     }
   }
+  const params=protocol.guarded.parameters;
+  if(input.wallSide==='upper' && (isDriveSlam(input) || params?.wallFit?.consensusRadius))
+    params.wallReadout+=' Interior spans follow the fitted spline between compatible tangents. Spans over 5 m require overlapping range support from distinct observations. Interpolated spans do not constrain poses.';
   return protocol;
 }
 function usesUpperWmp(input) {
