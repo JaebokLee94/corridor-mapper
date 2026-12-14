@@ -17,6 +17,13 @@ test('wall and distance cuts retain exact Uniform 24 noise slots, including eith
   assert.throws(()=>measureAP(apLayouts.shadow24,poses,2,780,.4,apPlans.shadow24),/wall spans/);
 });
 
+test('each entrance AP keeps its one reading exactly 85 m to the right and drops farther links',()=>{
+  const p=[[70,10],[70,-30],[70.001,10],[70.001,-30]];
+  const {ranges}=measureAP(apLayouts.single,p,2,780,.4,apPlans.single);
+  const limited=measureAP(apLayouts.shadow,p,2,780,.4,apPlans.shadow,false,undefined,[]);
+  assert.deepEqual(limited.ranges,[ranges[0],ranges[5]]);
+});
+
 test('only visible means cross the receiver boundary, including complete outages and recovery',()=>{
   const direct='spline-slam-range',echo='spline-slam';
   const cfg={seed:780,sigmaD:.4,apMode:'shadow24',leftMethod:echo};

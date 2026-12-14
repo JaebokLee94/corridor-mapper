@@ -36,7 +36,6 @@ export function slamMapBounds(cameraBounds,domain,overlay,showEstimates,showRefe
     }
   }
   if(showEstimates){
-    (overlay.knownStarts??[overlay.anchor]).forEach(includePoint);
     overlay.estimated.forEach(includePoint);
     overlay.tracks?.forEach(track=>track.forEach(includePoint));
   }

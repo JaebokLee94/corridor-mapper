@@ -11,7 +11,7 @@ function read(path) {
   return inputs.get(key);
 }
 read('build-drf-offline.mjs');
-const workerConstructor = "new Worker(new URL('./sweep.worker.mjs?v=20261214-hyp&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1', import.meta.url), { type: 'module' })";
+const workerConstructor = "new Worker(new URL('./sweep.worker.mjs?v=20261214-ap15&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1', import.meta.url), { type: 'module' })";
 // Store each motion checkpoint once across the app and classic Blob workers.
 const checkpoints=['wide-motion','direct-motion','echo-register','echo-window','echo-hypotheses',
   'upper-trained/general/formation/omit','upper-trained/general/formation/signals-plus'];

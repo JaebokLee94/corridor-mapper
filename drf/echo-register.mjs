@@ -1,7 +1,7 @@
 import {cell,dense} from './wide-motion.mjs?v=20261214-direct';
-import w from './echo-register-weights.mjs?v=20261214-hyp';
+import w from './echo-register-weights.mjs?v=20261214-ap15';
 
-import model from './echo-window-weights.mjs?v=20261214-hyp';
+import model from './echo-window-weights.mjs?v=20261214-ap15';
 import progress from './direct-motion-weights.mjs?v=20261214-direct';
 
 const clip=(v,a,b)=>Math.max(a,Math.min(b,v));

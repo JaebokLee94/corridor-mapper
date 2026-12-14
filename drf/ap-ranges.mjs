@@ -2,11 +2,12 @@ import {createRng} from './rng.mjs';
 import {visible} from './specular.mjs?v=20261002-model8';
 
 // Surveyed fixed sites [K][2] in metres. Layouts stay constant throughout a run.
+const vertical=[[-15,10],[-15,-30]];
 const entrance=[[-5,5],[0,-40]];
 // m = fleet mean number of sample pairs per vehicle and snapshot, pilots included.
 export const apPlans={
-  single:{mode:'uniform',m:1},
-  shadow:{mode:'uniform',m:1,limited:true,maxRangeM:85}
+  single:{mode:'uniform',m:1,positiveX:true},
+  shadow:{mode:'uniform',m:1,positiveX:true,limited:true,maxRangeM:85}
 };
 // Older plans are retained to replay recorded measurements with their original counts.
 for(const mode of ['uniform','adaptive'])for(const m of [3,6,12])apPlans[mode+2*m]={mode,m};
@@ -19,7 +20,7 @@ export const apLayouts={
   fixed2:[[0,-40],[100,-40]],
   compact2:[[0,-20],[0,0]],
   entry2:entrance,
-  ...Object.fromEntries(Object.keys(apPlans).map(key=>[key,entrance])),
+  ...Object.fromEntries(Object.entries(apPlans).map(([key,plan])=>[key,plan.positiveX?vertical:entrance])),
   entry4:[[-10,5],[-5,-40],[0,-40],[0,5]],
   entry6:[[-10,-40],[-10,0],[-10,5],[-5,-40],[-5,5],[0,-40]],
   entry12:[[-10,-40],[-10,0],[-10,5],[-5,-40],[-5,-35],[-5,0],[-5,5],[0,-40],[0,-35],[0,-30],[0,0],[0,5]],

@@ -1,4 +1,4 @@
-import {EchoOnlySlam,readEchoLinks,initialReflectors} from './slam-echo-only.mjs?v=20261214-hyp&geom=2';
+import {EchoOnlySlam,readEchoLinks,initialReflectors} from './slam-echo-only.mjs?v=20261214-ap15&geom=2';
 import {rangeShape} from './slam-direct-ranges.mjs';
 import {solve} from './pspt-math.mjs';
 
@@ -42,7 +42,7 @@ function rangeLoss(points,prior,ranges,precision){
 // Poses [V,2] and lengths are in metres. O(V³ + E) per Gauss–Newton iteration.
 // Optional fixed sites follow the moving vehicles in the range indices. They
 // contribute residuals but add no variables. priorSd is scalar or one value per car.
-export function fitDistances(prior, ranges, priorSd, seed=prior, fixed=[]) {
+export function fitDistances(prior, ranges, priorSd, seed=prior, fixed=[], minX=-Infinity) {
   if (!ranges.length) return prior;
   let points=seed.map(p=>p.slice());
   const n=points.length,dim=n*2;
@@ -67,7 +67,8 @@ export function fitDistances(prior, ranges, priorSd, seed=prior, fixed=[]) {
     const current=cost(points);
     let accepted=false;
     for(const scale of [1,.5,.25,.125]){
-      const trial=points.map((p,i)=>[p[0]+scale*delta[2*i],p[1]+scale*delta[2*i+1]]);
+      // Project onto the surveyed half-plane before evaluating the trial loss.
+      const trial=points.map((p,i)=>[Math.max(minX,p[0]+scale*delta[2*i]),p[1]+scale*delta[2*i+1]]);
       if(cost(trial)<current){points=trial;accepted=true;break;}
     }
     if(!accepted)break;

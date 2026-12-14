@@ -2,7 +2,7 @@ import { recordedMethodName } from './right-methods.mjs?v=20261207-short-gaps';
 import {confirmedExtensions} from './checked-centre.mjs?v=20261112-chain-tips';
 import { centreSpline } from './centre-spline.mjs';
 import { wallXRange, clipWallPath } from './wall-extent.mjs';
-import { centreMetricNames, interpolationResult, interpolationPair } from './interpolation-panel.mjs?v=20261214-hyp';
+import { centreMetricNames, interpolationResult, interpolationPair } from './interpolation-panel.mjs?v=20261214-ap15';
 import { boundsOf } from "../surf/map.mjs";
 import { drawTex, measureTex, prepareCanvasMath } from "./latex.mjs";
 
@@ -400,7 +400,7 @@ export class DrfMap {
       for (const [text,[x,y],color] of entries) {
         const tw=ctx.measureText(text).width;
         const side=tw/2+16,candidates=[[x,y-15],[x,y+27],[x-side,y+6],[x+side,y+6],[x-side,y-18],[x-side,y+30],[x+side,y-18],[x+side,y+30]];
-        for (let offset=39;offset<=box.h;offset+=24) candidates.push([x,y-offset],[x,y+offset+12],[x-side,y-offset],[x-side,y+offset+12]);
+        for (let offset=39;offset<=box.h;offset+=24) candidates.push([x,y-offset],[x,y+offset+12],[x-side,y-offset],[x-side,y+offset+12],[x+side,y-offset],[x+side,y+offset+12]);
         const position=candidates.find(([lx,ly])=> {
           const left=lx-tw/2-6,right=lx+tw/2+6,top=ly-18,bottom=ly+6;
           return left>=box.x+2 && right<=box.x+box.w-2 && top>=box.y+2 && bottom<=box.y+box.h-2
@@ -418,7 +418,8 @@ export class DrfMap {
       }
     };
     const slam=geometry && this.state.slamOverlay;
-    if (layers.showVehicles && !slam) {
+    const aps=geometry ? this.state.fixedAPs : null;
+    if (layers.showVehicles && !slam && !aps?.length) {
       const tracks=new Map();
       for (const snapshot of history) {
         if (snapshot.t > (this.state.frame?.t ?? 0)) continue;
@@ -461,24 +462,13 @@ export class DrfMap {
       const knots=new Set(this.centreGeometry.links.flatMap(link=>[link.points[0],link.points.at(-1)]));
       for(const p of knots)if(insideWallRange(p))marker(p,{r:2.8,fill:'#009e73',ring:1,ringColor:background});
     }
-    if (slam) {
-      const estimates=layers.showVehicles?slam.estimated:[];
-      const actual=layers.showSlamTruth?slam.reference:[];
+    if (slam || aps?.length) {
+      const estimates=slam && layers.showVehicles?slam.estimated:[];
+      const actual=slam && layers.showSlamTruth?slam.reference:[];
       const color=token('slam-estimate','#98510a'),entries=[],points=[];
-      if(layers.showSlamTruth)for(const line of slam.referenceTracks)path(line,trackColor,2.5,[],.8);
-      if(layers.showVehicles)for(const line of slam.tracks)path(line,color,2,[6,4],.95);
+      if(slam && layers.showSlamTruth)for(const line of slam.referenceTracks)path(line,trackColor,2.5,[],.8);
+      if(slam && layers.showVehicles)for(const line of slam.tracks)path(line,color,2,[6,4],.95);
       for(let i=0;i<Math.min(actual.length,estimates.length);i++)path([actual[i],estimates[i]],muted,1,[3,3],.8);
-      const startLabels=[];
-      const starts=slam.knownStarts??(slam.anchor?[slam.anchor]:[]);
-      if(layers.showVehicles)for(const [i,p] of starts.entries()){
-        const [x,y]=screen(p);
-        ctx.beginPath();ctx.moveTo(x,y-10);ctx.lineTo(x+10,y);ctx.lineTo(x,y+10);ctx.lineTo(x-10,y);ctx.closePath();
-        ctx.strokeStyle=background;ctx.lineWidth=4;ctx.stroke();ctx.strokeStyle=ink;ctx.lineWidth=2;ctx.stroke();
-        const label=['V'+(i+1)+' start',[x,y],ink];
-        const current=estimates[i] && screen(estimates[i]);
-        if(!slam.knownStarts || !current || Math.hypot(x-current[0],y-current[1])>16)startLabels.push(label);
-        points.push(label);
-      }
       for(const [i,p] of actual.entries()){
         const at=marker(p,{r:6,fill:background,stroke:trackColor,lineWidth:2});
         const row=['V'+(i+1),at,trackColor];points.push(row);
@@ -491,7 +481,15 @@ export class DrfMap {
         ctx.strokeStyle=background;ctx.lineWidth=4;ctx.stroke();ctx.strokeStyle=color;ctx.lineWidth=2.5;ctx.stroke();
         const row=['V'+(i+1),[x,y],color];points.push(row);entries.push(row);
       }
-      vehicleLabels(entries.concat(startLabels),points);
+      const apLabels=[];
+      for(const [i,p] of (aps??[]).entries()){
+        const [x,y]=screen(p);
+        if(x<box.x || x>box.x+box.w || y<box.y || y>box.y+box.h)continue;
+        ctx.beginPath();ctx.moveTo(x,y-7);ctx.lineTo(x+7,y);ctx.lineTo(x,y+7);ctx.lineTo(x-7,y);ctx.closePath();
+        ctx.strokeStyle=background;ctx.lineWidth=4;ctx.stroke();ctx.strokeStyle=ink;ctx.lineWidth=2;ctx.stroke();
+        const label=['AP'+(i+1),[x,y],ink];apLabels.push(label);points.push(label);
+      }
+      vehicleLabels(apLabels.concat(entries),points);
     }
     ctx.restore();
     ctx.font=uiFont(14);ctx.fillStyle=muted;ctx.strokeStyle=line;ctx.lineWidth=1;

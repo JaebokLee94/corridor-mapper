@@ -84,9 +84,9 @@ test('minimax allocation agrees with exhaustive 3-car covariance search and limi
 });
 
 test('pilot pair is paid for once and compressed means survive both packet projections',()=>{
-  const seed=194,sigma=.4,anchors=apLayouts.entry2;
+  const seed=194,sigma=.4;
   for(const [apMode,plan] of Object.entries(apPlans)){
-    const cfg={...input,apMode};
+    const cfg={...input,apMode},anchors=apLayouts[apMode];
     const {ranges}=measureAP(anchors,starts,2,seed,sigma,plan,false,starts,[]);
     assert.equal(ranges.length,6);
     if(plan.mode==='target')assert(ranges.every(r=>r[3]>=1&&r[3]<=12));

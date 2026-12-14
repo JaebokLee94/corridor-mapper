@@ -381,7 +381,7 @@ test('both SLAM modes keep free motion on startup, method changes and link repla
         assert.equal(input.trajectory,'slam-layered-'+(value.startsWith('upper-')?value.slice(6):'forward'));
         assert.equal(input.slamModel,geometrySlamRevision);
         assert.equal(input.slamForwardOnly,undefined);
-        assert.equal(receiver.revision,geometrySlamRevision+(input.apMode?'-direct-ap-1-single':''));
+        assert.equal(receiver.revision,geometrySlamRevision+(input.apMode?'-direct-ap-1-single-ap15-gap40':''));
         assert.ok(receiver.training && receiver.training!=='None');
         assert.equal(receiver.name,slamVariantName(method,'geometry',input.apMode?'2 APs':''));
         assert.equal(receiver.parameters.wallSide,input.wallSide);
@@ -586,7 +586,7 @@ test('fresh SLAM choices default to Strong and two entrance APs, while retired l
     assert.deepEqual([...ap.options].map(o=>o.value),['off','single','shadow']);
     assert.equal(window.settings().apMode,'single');
     assert.equal(ap.selectedOptions[0].text,'2 APs');
-    assert.deepEqual(apLayouts[ap.value],apLayouts.entry2);
+    assert.deepEqual(apLayouts[ap.value],[[-15,10],[-15,-30]]);
     for(const value of ['off','shadow','single']){
       fire(ap,value);
       assert.equal(label(),value==='off'?'SLAM (Geometry only)':'SLAM (Geometry only · '+apLabel(value)+')');
@@ -1566,6 +1566,12 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
         assert.equal($('methodBaseline').title,protocol.guarded.name,phase);
         assert.equal(option.text,protocol.echoSpline.name,phase);
         assert.equal(left.title,'SLAM (Geometry only · 2 APs)');
+        assert.deepEqual(maps.map.state.fixedAPs,protocol.echoSpline.parameters.fixedAPs,phase);
+        assert.equal(maps.baselineMap.state.fixedAPs,undefined,phase);
+        assert.equal($('slamAPLegend').hidden,false,phase);
+        assert.match($('mapCanvas').getAttribute('aria-label'),/AP1 at \(-15, 10\).*AP2 at \(-15, -30\)/);
+        assert.deepEqual(maps.map.state.cameraBounds,maps.baselineMap.state.cameraBounds,phase);
+        assert.ok(maps.map.state.xRange[0]<-15 && maps.map.state.cameraBounds[2]<-30);
         assert.doesNotMatch(right.title,/APs/);
       }
       context.state=state;option.remove();plan.remove();right.value='wmp';
@@ -1658,7 +1664,8 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
             assert.deepEqual(shown.slamOverlay.estimated,[[t,2],[t+8,7]]);
             assert.deepEqual(shown.slamOverlay.reference,[[t,2],[t+5,3]]);
             assert.equal($('slamVehicleDetails').hidden,false);
-            assert.equal($('slamStartLegendLabel').textContent,'V1 start');
+            assert.doesNotMatch($('slamTableCaption').textContent,/V1 start/);
+            assert.equal($('slamAnchorLegend'),null);
             assert.equal($('slamStartColumn').hidden,true);
             assert.match($('slamPoseLabel').textContent,new RegExp('Snapshot '+t+' .*RMSE .*5.00 m'));
             assert.equal($('slamPoseRows').rows[1].cells[0].textContent,'V2');
@@ -1674,7 +1681,8 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       state.replayPosition=12;
       context.renderSelected();
       assert.match($('slamSensorNote').textContent,/V1’s start, inter-vehicle distances.*Snapshot 1 .*V1\s\(24\), V2\s\(24\)/);
-      assert.equal($('slamStartLegendLabel').textContent,'V1 start');
+      assert.equal($('slamAPLegend').hidden,false);
+      assert.deepEqual(maps.map.state.fixedAPs,apLayouts.entry2);
       state.scenario.input.apMode='timed24';
       state.scenario.wire.push({t:2,slamAP:state.scenario.wire[0].slamAP});
       state.replayPosition=24;
@@ -1702,13 +1710,18 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
         f.evaluation.poseRmseM=Math.sqrt(25/2);
       }
       context.renderSelected();
-      assert.equal($('slamStartLegendLabel').textContent,'Known vehicle starts');
+      assert.equal($('slamAPLegend').hidden,true);
       assert.match($('slamPoseLabel').textContent,/RMSE \(V1–V2\) 3.54 m/);
       assert.equal($('slamStartColumn').hidden,false);
       assert.equal($('slamPoseRows').rows[1].cells[4].textContent,'(6.00, 3.00)');
       state.protocol.guarded.parameters.apMode='fixed2';
       context.renderSelected();
       assert.match($('slamSensorNote').textContent,/fixed APs at \(0, −40\), \(100, −40\) m/);
+      // An older saved 'single' run must retain its own survey after relocation.
+      Object.assign(state.protocol.guarded.parameters,{apMode:'single',fixedAPs:apLayouts.entry2});
+      context.renderSelected();
+      assert.deepEqual(maps.map.state.fixedAPs,apLayouts.entry2);
+      delete state.protocol.guarded.parameters.fixedAPs;
       state.protocol.guarded.parameters.apMode='entry2';
       context.renderSelected();
       for(const [x,y] of apLayouts.entry2)

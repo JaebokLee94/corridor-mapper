@@ -1,15 +1,15 @@
 import {upperMapRevision} from './upper-map-revision.mjs?v=20261208-upper-map-speed';
-import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261214-hyp&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261214-ap15&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
-import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261214-hyp';
-import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261214-hyp';
+import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261214-ap15';
+import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261214-ap15';
 import {echoFitRevision,isSpatialInitializer,spatialInitializer} from './echospline-spatial.mjs?v=20261213-consensus';
-import {liveAPMode} from './ap-ranges.mjs?v=20261214-hyp';
-import {usesAP} from './slam-measurements.mjs?v=20261214-hyp';
-import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261214-hyp';
+import {liveAPMode} from './ap-ranges.mjs?v=20261214-ap15';
+import {usesAP} from './slam-measurements.mjs?v=20261214-ap15';
+import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261214-ap15';
 
-import { supportsVehicleSelection,supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261214-hyp&vehicle=1&geom=2';
-import { computationDevice } from './compute-device.mjs?v=20261214-hyp&vehicle=1';
+import { supportsVehicleSelection,supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261214-ap15&vehicle=1&geom=2';
+import { computationDevice } from './compute-device.mjs?v=20261214-ap15&vehicle=1';
 
 export const echoRegistrationRevision='echo-hypotheses-20261214';
 export const echoRegistrationRevisions=Object.freeze([echoRegistrationRevision,'echo-window-20261214','echo-register-20261214']);

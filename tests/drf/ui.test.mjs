@@ -399,7 +399,7 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
     dots.length=0;labels.length=0;strokes.length=0;
     slamMap.set(slamState);slamMap.paint(slamCanvas,1);
     assert.equal(dots.length,2,'hollow dots represent reference vehicles, not measured or estimated poses');
-    assert.ok(labels.includes('V1 start') && labels.includes('V1') && labels.filter(x=>x==='V2').length===2);
+    assert.ok(!labels.includes('V1 start') && labels.includes('V1') && labels.filter(x=>x==='V2').length===2);
     assert.ok(strokes.some(s=>s.dash.length===2 && s.dash[0]===3 && s.segments.length===1));
     const trail=strokes.find(s=>s.dash[0]===6 && s.segments.length===2);
     assert.ok(trail && strokes.some(s=>s.dash.length===0 && JSON.stringify(s.segments)===JSON.stringify(trail.segments)),
@@ -450,10 +450,25 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
     labels.length=0;
     slamMap.set({...slamState,slamOverlay:{...overlay,knownStarts:[[0,0],[45,15]]}});
     slamMap.paint(slamCanvas,1);
-    assert.ok(labels.includes('V1 start') && labels.includes('V2 start'),'each surveyed start has its own marker and label');
+    assert.ok(!labels.some(s=>/^V\d+ start$/.test(s)),'archived surveys keep the starts hidden too');
+    const fixedAPs=[[-15,10],[-15,-30]];
+    for(const [frame,slamOverlay,layers] of [[null,null,{showVehicles:true}],[{t:2},overlay,{showVehicles:false}],[{t:2},overlay,slamState.layers]]){
+      labels.length=0;strokes.length=0;
+      slamCanvas.clientWidth=frame?700:320;
+      slamMap.set({...slamState,sceneKey:'aps-'+slamCanvas.clientWidth,cameraBounds:[-21,118,-36,40],xRange:[-21,118],fixedAPs,frame,slamOverlay,layers},true);
+      assert.deepEqual(labels.filter(s=>/^AP/.test(s)),['AP1','AP2']);
+      const diamonds=strokes.filter(s=>s.width===2 && s.segments.length===3);
+      assert.equal(diamonds.length,2);
+      diamonds.forEach(({segments},i)=>{
+        const [[top,right]]=segments;
+        nearPoint(mapToWorld([top[0],right[1]],slamMap.camera,slamMap.box),fixedAPs[i]);
+      });
+    }
+    labels.length=0;
     const anonymous={i:1,j:2,paths:[{dHat:48}],get pHat_i(){throw Error('hidden position read');},get pHat_j(){throw Error('hidden position read');}};
     slamMap.set({...slamState,inferredEllipseFoci:true,layers:{showVehicles:true,showEllipses:true},wire:{configs:[anonymous]}});
     slamMap.paint(slamCanvas,1);
+    assert.ok(!labels.some(s=>/^AP/.test(s)),'AP-free maps clear the previous survey');
     assert.equal(slamCanvas.dataset.ellipseShown,'1','range-only panels draw ellipses without reading measured endpoints');
     labels.length=0;drawProfile(canvas,[{s:[10,6],wall:0,delta:.1,w:.5,lambda:.1}],[0,80]);assert.ok(labels.filter(text=>text==='80').length>=3,'All three profiles extend to 80 m');
     labels.length=0;drawMetricHistory(canvas,[],'p95',120);assert.ok(labels.includes('120'),'The default history includes 120 snapshots');

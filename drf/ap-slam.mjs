@@ -1,12 +1,12 @@
-import {makeGeometrySlam} from './geometry-slam.mjs?v=20261214-hyp&geom=2';
+import {makeGeometrySlam} from './geometry-slam.mjs?v=20261214-ap15&geom=2';
 
-import {fitDistances,readRanges} from './slam-range-only.mjs?v=20261214-hyp&geom=2';
-import {associations,readEchoLinks} from './slam-echo-only.mjs?v=20261214-hyp&geom=2';
+import {fitDistances,readRanges} from './slam-range-only.mjs?v=20261214-ap15&geom=2';
+import {associations,readEchoLinks} from './slam-echo-only.mjs?v=20261214-ap15&geom=2';
 import {solve} from './pspt-math.mjs';
 import archivedWeights from './direct-ap-weights.mjs';
-import singleWeights from './direct-ap-single-weights.mjs';
-import {usesAP} from './slam-measurements.mjs?v=20261214-hyp';
-import {apLayouts,apPlans} from './ap-ranges.mjs?v=20261214-hyp';
+import singleWeights from './direct-ap-single-weights.mjs?v=20261214-ap15';
+import {usesAP} from './slam-measurements.mjs?v=20261214-ap15';
+import {apLayouts,apPlans} from './ap-ranges.mjs?v=20261214-ap15';
 
 // Read the fixed site from the selected survey. Never accept coordinates on the wire.
 function observations(ap,n,anchors,surveyOnly,plan,initial){
@@ -96,10 +96,36 @@ function continuityScales(q,rows,links,sigma){
   });
 }
 
-// At t=1 the V1 survey fixes the side of the AP baseline via direct ranges.
+// A rigid rotation about the AP midpoint preserves every inter-vehicle range.
+// Minimize AP range loss in that one common angle. Complete, single-shot rows
+// have equal variance. O(N) time and storage per iteration, metres and radians.
+function alignAP(points,rows,sites){
+  const x0=sites[0][0],y0=(sites[0][1]+sites[1][1])/2;
+  const loss=p=>p.reduce((sum,[x,y],i)=>sum+rows[i].reduce(
+    (cost,[a,b,d])=>cost+(Math.hypot(x-a,y-b)-d)**2,0),0);
+  let p=points;
+  for(let step=0;step<4;step++){
+    let h=0,g=0;
+    for(const [i,[x,y]] of p.entries())for(const [a,b,d] of rows[i]){
+      const r=Math.hypot(x-a,y-b);
+      if(!r)continue;
+      const j=(x-x0)*(y0-b)/r;
+      h+=j*j;g+=j*(d-r);
+    }
+    if(h===0||Math.abs(g/h)<1e-6)break;
+    const c=Math.cos(g/h),s=Math.sin(g/h);
+    const next=p.map(([x,y])=>[x0+c*(x-x0)-s*(y-y0),y0+s*(x-x0)+c*(y-y0)]);
+    if(next.some(([x])=>x<x0))break;
+    p=next;
+  }
+  return p!==points && loss(p)<loss(points)?p:points;
+}
+
+// The vertical survey supplies x >= minX in metres, without a velocity constraint.
+// Older layouts use direct ranges to the surveyed V1 to select the initial mirror.
 // At later steps all N poses are free. Fixed endpoints occupy indices >= N.
 // O(N³ + E) per joint iteration, O(N²) memory including the normal matrix.
-function jointFit(prior,rows,links,sites,sigma,anchor,reflections){
+function jointFit(prior,rows,links,sites,sigma,minX,anchor,reflections){
   const n=rows.length,fixed=sites.slice(),edges=[];
   if(anchor)fixed.push(anchor);
   for(const edge of links){
@@ -116,25 +142,36 @@ function jointFit(prior,rows,links,sites,sigma,anchor,reflections){
     const seed=rows.map((obs,i)=>{
       if(i===0)return anchor.slice();
       const p=fit(anchor,obs,sigma/Math.sqrt(obs[0][3]),1e5);
+      if(Number.isFinite(minX))return [minX+Math.abs(p[0]-minX),p[1]];
       const h=2*((p[0]-x)*nx+(p[1]-y)*ny);
       const mirror=[p[0]-h*nx,p[1]-h*ny];
       const range=links.find(e=>e.i===0&&e.j===i);
       const error=q=>Math.abs(Math.hypot(q[0]-anchor[0],q[1]-anchor[1])-range.dHat);
       return range&&error(mirror)<error(p)?mirror:p;
     });
-    return fitDistances(seed,edges,1e5,seed,fixed);
+    return fitDistances(seed,edges,1e5,seed,fixed,minX);
   }
+  if(Number.isFinite(minX))prior=prior.map(([x,y])=>[Math.max(minX,x),y]);
   const scale=continuityScales(prior,rows,links,sigma);
-  const seed=fitDistances(prior,edges,scale,prior,fixed);
+  // On the AP line every x derivative can vanish, even after the fleet moves.
+  // Restart from the two measured circles in that case, retaining the same loss.
+  const onLine=prior.every(([x])=>x===minX);
+  const start=onLine?prior.map((p,i)=>{
+    if(rows[i].length!==2)return p;
+    const [x,y]=fit(p,rows[i],sigma,1e5);
+    return [minX+Math.abs(x-minX),y];
+  }):prior;
+  const seed=fitDistances(prior,edges,scale,start,fixed,minX);
+  if(Number.isFinite(minX)&&rows.every(r=>r.length===2))return alignAP(seed,rows,sites);
   if(!reflections)return seed;
-  return refineWithEchoes(seed,prior,scale,edges,sites,reflections,sigma,rows);
+  return refineWithEchoes(seed,prior,scale,edges,sites,reflections,sigma,rows,minX);
 }
 
 // Refine [N,2] positions in m using the previous estimated wall. Each step
 // rebuilds the robust echo associations. Only echoes touching a missing AP
 // link are added. The centre penalties are regularizers, not independent
 // measurements. O(N³ + E + association cost) per step, O(N²) normal matrix.
-function refineWithEchoes(seed,prior,scale,edges,sites,{echoes,walls},sigma,rows){
+function refineWithEchoes(seed,prior,scale,edges,sites,{echoes,walls},sigma,rows,minX){
   const n=prior.length;
   let p=seed;
   for(let step=0;step<3;step++){
@@ -159,7 +196,7 @@ function refineWithEchoes(seed,prior,scale,edges,sites,{echoes,walls},sigma,rows
       add(i,j,hit.ga,hit.gb,e,1/(v+e*e));
     }
     const d=solve(H,b);
-    p=p.map(([x,y],i)=>[x+d[2*i],y+d[2*i+1]]);
+    p=p.map(([x,y],i)=>[Math.max(minX,x+d[2*i]),y+d[2*i+1]]);
     if(Math.max(...d.map(Math.abs))<1e-4)break;
   }
   return p;
@@ -174,6 +211,7 @@ export function makeApSlam(input){
   if(!Object.hasOwn(apLayouts,input.apMode))throw new RangeError('Unknown AP layout');
   const model=makeGeometrySlam(input),solver=direct?model.echo:model;
   const anchors=apLayouts[input.apMode],plan=apPlans[input.apMode];
+  const minX=plan?.positiveX?anchors[0][0]:-Infinity;
   // In 2D, at least three incident pair ranges give one redundant constraint
   // per car. Count the actual links before using this extra pose refinement.
   const sparseMap=plan?.limited&&(!direct||solver.n<=3);
@@ -209,7 +247,7 @@ export function makeApSlam(input){
       if(packet.slamKnownStarts!==undefined || (t===1 ?
         !Array.isArray(anchor)||anchor.length!==2||!Array.from(anchor).every(Number.isFinite)
         :anchor!==undefined))throw new RangeError('Only V1 may be surveyed, at snapshot 1');
-      if(t===1)packet={t,configs:packet.configs,slamKnownStarts:jointFit(null,rows,links,anchors,solver.sigma,anchor)};
+      if(t===1)packet={t,configs:packet.configs,slamKnownStarts:jointFit(null,rows,links,anchors,solver.sigma,minX,anchor)};
     }
     const update=proposals=>{
       const degree=Array(solver.n).fill(0);
@@ -221,7 +259,7 @@ export function makeApSlam(input){
         const gain=rows[i].length>1 ? .85 : joint ? 1 : rows[i].length ? .6 : .5;
         return q.map((z,k)=>z+gain*(previous[i][k]+velocity[i][k]-z));
       });
-      if(direct)return jointFit(centres,rows,links,anchors,solver.sigma,null,
+      if(direct)return jointFit(centres,rows,links,anchors,solver.sigma,minX,null,
         joint?{echoes:readEchoLinks(packet.configs,solver.n),walls:solver.walls}:null);
       return centres.map((q,i)=>!rows[i].length?q:
         fit(q,rows[i],solver.sigma/Math.sqrt(rows[i][0][3]),anchors.length===2 ? .8 : solver.priorSd));
