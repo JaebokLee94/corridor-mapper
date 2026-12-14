@@ -267,6 +267,26 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
       const extended=JSON.parse(exitCanvas.dataset.view);
       assert.ok(extended.xmin<=-18+1e-9 && extended.xmax>=118-1e-9,`${name}: leave marker space at both ends`);
     }
+    for(const heatField of ['Dbar','betaHat']){
+      const fieldCanvas=makeCanvas(),fieldMap=new DrfMap(fieldCanvas);
+      fieldCanvas.clientWidth=530;fieldCanvas.clientHeight=195;
+      for(const floor of [-5,-30]){
+        const scene={sceneKey:heatField+floor,heatField,aspectMode:'fill',xRange:[-18,118],
+          cameraBounds:[0,100,floor,26],domain:[0,100,-20,50],walls:[[[0,20],[100,26]]]};
+        fieldMap.set(scene,true);
+        const preview=fieldCanvas.dataset.view,{box,camera}=fieldMap;
+        const start=mapToScreen([-14,floor],camera,box),end=mapToScreen([114,26],camera,box);
+        assert.ok(end[0]-start[0]>=box.w*.9 && start[1]-end[1]>=box.h*.85);
+        assert.ok(start[0]>=box.x+7 && end[0]<=box.x+box.w-7);
+        assert.ok(start[1]<=box.y+box.h-7 && end[1]>=box.y+7);
+        fieldMap.set({...scene,grid:{nx:2,ny:2,domain:scene.domain},frame},true);
+        assert.equal(fieldCanvas.dataset.view,preview,'preview and Run must frame the same scene');
+        fieldMap.zoom(1.3);fieldMap.fit();fieldMap.paint(fieldCanvas,1);
+        assert.equal(fieldCanvas.dataset.view,preview,'reset restores the fitted field');
+        fieldMap.set({...scene,aspectMode:'equal'},true);
+        assert.equal(fieldMap.camera.scaleX,fieldMap.camera.scaleY);
+      }
+    }
     // The worker replaces the preview's wall and grid objects on every Run.
     const runCanvas=makeCanvas(),runMap=new DrfMap(runCanvas);
     const preview={...beforeExit,mode:'geometry',sceneKey:'upper-random-7',xRange:[-10,110],

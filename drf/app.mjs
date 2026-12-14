@@ -21,7 +21,7 @@ import { echoProtocol } from './echo-comparison.mjs?v=20261214-drive&vehicle=1&b
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
 import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261214-drive&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261214-drive&rmse=2';
+import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261214-drive&rmse=2&fieldFit=1';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
@@ -876,7 +876,6 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   const fieldT = fieldFrame?.t ?? 0;
   const fleetBounds=scenario ? scenario.fleetCameraBounds?.[scenario.input.vehicles-1] : previewFleetBounds;
   const display={ sceneKey:scenario?.input ? sceneViewKey(scenario.input) : previewKey, interpolation: interpolate ? kind : 'off', grid: state.grid, domain: scenario?.domain ?? previewDomain ?? PAPER_DOMAIN, frame:fieldFrame, truth: scenario?.truth[fieldT - 1], wire: scenario?.wire[fieldT - 1], walls,wallRange:wallXRange(scenario),cameraBounds:fleetBounds ?? scenario?.cameraBounds ?? previewBounds,
-    preferredYSpan:fleetBounds ? 75 : undefined,
     bridges: visibleBridges(selected),
     candidates: frame?.methods?.[selected]?.candidates ?? frame?.candidates ?? [], observed: evaluation?.observed, layers, heatField: $('heatField').value, scaleMode: $('scaleMode').value,
     history: scenario?.wire.slice(0, fieldT),aspectMode:$('aspectMode').value };
@@ -894,7 +893,8 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   // Share a fixed survey extent across the visible maps, including the preview.
   const sites=slamSides.flatMap(k=>lanes[k].fixedAPs??[]);
   $('slamAPLegend').hidden=!sites.length;
-  const mapView={...display,xRange:display.xRange??[-10,display.domain[1]+10]};
+  // Reserve the 75 m context only on the upper maps. The fields fit the wall and fleet.
+  const mapView={...display,preferredYSpan:fleetBounds ? 75 : undefined,xRange:display.xRange??[-10,display.domain[1]+10]};
   if(sites.length){
     const bounds=[...mapView.xRange,...(display.cameraBounds??display.domain).slice(2)];
     for(const site of sites)for(let i=0;i<2;i++){

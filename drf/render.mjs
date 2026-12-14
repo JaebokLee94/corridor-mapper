@@ -259,7 +259,9 @@ export class DrfMap {
     }
     // CSS pixels/metre: every viewport and visible-range change updates the zoom floor.
     const preferredYSpan=!this.fullDomain && this.state.preferredYSpan;
-    const sceneYSpan=Math.max(1,bounds.ymax-bounds.ymin)*1.04;
+    // A 4.5 px vehicle marker and its 2 px ring need room even in a shallow field.
+    const inset=!geometry && cameraBounds && !this.fullDomain ? Math.min(8,box.h/6) : 0;
+    const sceneYSpan=Math.max(1,bounds.ymax-bounds.ymin)*Math.max(1.04,box.h/(box.h-2*inset));
     const ySpan=Math.max(preferredYSpan || 0,sceneYSpan);
     let scaleX=box.w/(Math.max(1,bounds.xmax-bounds.xmin)*1.04),scaleY=box.h/ySpan;
     if (this.state.aspectMode==='equal') scaleX=scaleY=Math.min(scaleX,scaleY);

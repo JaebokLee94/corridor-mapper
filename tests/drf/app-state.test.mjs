@@ -1600,7 +1600,12 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
     state.scenario.fleetCameraBounds=[null,null,fleetBounds];
     context.renderSelected();
     assert.deepEqual(maps.map.state.cameraBounds,fleetBounds,'a larger cached scene uses the selected fleet prefix');
-    assert.equal(maps.map.state.preferredYSpan,75);
+    for(const view of [maps.map,maps.baselineMap]) assert.equal(view.state.preferredYSpan,75);
+    for(const view of [maps.densityMap,maps.contrastMap]){
+      assert.deepEqual(view.state.cameraBounds,fleetBounds);
+      assert.equal(view.state.preferredYSpan,undefined,'do not inherit the upper maps’ minimum height');
+      assert.equal(view.state.aspectMode,'fill');
+    }
     delete state.scenario.fleetCameraBounds;
     const recordedKey=maps.map.state.sceneKey;
     state.scenario.input.drivePastEnds=true;

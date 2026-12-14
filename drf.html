@@ -108,7 +108,7 @@
         </fieldset>
       </details>
       <details class="sidebar-section appearance-settings"><summary>Field appearance</summary><div class="prop-grid">
-        <label class="field"><span>Axes</span><select id="aspectMode"><option value="equal" selected>Equal metres</option><option value="fill">Fill panel</option></select></label>
+        <label class="field"><span>Axes</span><select id="aspectMode"><option value="equal">Equal metres</option><option value="fill" selected>Fill panel</option></select></label>
         <label class="field"><span>Colour scale</span><select id="scaleMode"><option value="linear">Linear</option><option value="log">Logarithmic</option></select></label>
         <label class="field span-2"><span>PNG export field</span><select id="heatField"><option value="Dbar">Mean residual density</option><option value="betaHat">Field contrast</option></select></label>
       </div></details>
@@ -251,8 +251,8 @@
   <noscript><p class="noscript">Enable JavaScript to run the experiment. The source code is available from the Source link.</p></noscript>
   <script>
     const runtime=document.createElement('script');
-    if(location.protocol==='file:') runtime.src='drf/offline.bundle.js?v=20261214-drive&rmse=2&vehicle=1&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';
-    else {runtime.type='module';runtime.src='drf/app.mjs?v=20261214-drive&rmse=2&vehicle=1&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';}
+    if(location.protocol==='file:') runtime.src='drf/offline.bundle.js?v=20261214-drive&rmse=2&fieldFit=1&vehicle=1&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';
+    else {runtime.type='module';runtime.src='drf/app.mjs?v=20261214-drive&rmse=2&fieldFit=1&vehicle=1&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';}
     runtime.onerror=()=>{const status=document.getElementById('status');status.textContent='Could not load the application. Reload the page or check the local files.';status.title=status.textContent;};
     document.body.append(runtime);
   </script>
