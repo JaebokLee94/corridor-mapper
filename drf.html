@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="assets/echomap-icon-32.png?v=20261103" sizes="32x32" />
   <link rel="icon" type="image/svg+xml" href="assets/echomap-icon.svg?v=20261103" sizes="any" />
   <link rel="apple-touch-icon" href="assets/echomap-touch-icon.png?v=20261103" sizes="180x180" />
-  <link rel="stylesheet" href="drf/style.css?v=20261214-ap15" />
+  <link rel="stylesheet" href="drf/style.css?v=20261214-recover" />
 </head>
 <body>
   <a class="skip-link" href="#workspace">Skip to experiment</a>
@@ -219,7 +219,7 @@
     <h3>SLAM</h3>
     <p id="slamModelHelp"><strong>Geometry only</strong> learns to estimate wall distances from the ranges in a single snapshot. It trains on static layouts with one wall and does not learn vehicle trajectories. Two-wall scenes are outside its training distribution. <strong>Motion prior</strong> is trained on vehicle movement patterns. With the default range settings on Upper wall · random, Motion prior jointly adjusts fleet positions, orientations and wall profiles over the latest 16 snapshots without APs. Each map update replaces the recent reflections at their revised positions. With 10 vehicles, the model also compares 27 possible shifts and rotations of the fleet against incoming reflected ranges. It predicts those ranges from the previous eight snapshots. Reported vehicle positions keep their original online values. The model supports Standard and Strong with 3 or 10 vehicles for up to 100 snapshots. Other settings use earlier models. Accuracy may fall with different driving patterns or steeper walls.</p>
     <p>SLAM starts with V1’s surveyed position alone. Its initial heading is unknown. With APs off, SLAM cannot resolve absolute orientation or handedness from distances alone. If the initial direct-range graph is disconnected, a later complete graph can only recover a relative formation. SLAM receives no odometry or later vehicle positions. Both variants report snapshot and trajectory RMSE for all vehicles in the simulator’s original axes. Trajectory RMSE covers every vehicle and every snapshot shown so far.</p>
-    <p id="apModeHelp">Select Geometry only on Upper wall · random with 3 or 10 vehicles and 100 snapshots. When both maps use Geometry only, they share the AP setting. AP1 at (−15, 10)&nbsp;m and AP2 at (−15, −30)&nbsp;m each provide one range per visible vehicle per snapshot, without echoes. Vehicles are known to be on the side x ≥ −15&nbsp;m. All AP readings have independent, zero-mean noise. Measurements start at snapshot 1. Open Vehicle positions to see counts per vehicle.</p>
+    <p id="apModeHelp">Select Geometry only on Upper wall · random or Upper wall · straight route with 3 or 10 vehicles and 100 snapshots. When both maps use Geometry only, they share the AP setting. AP1 at (−15, 10)&nbsp;m and AP2 at (−15, −30)&nbsp;m each provide one range per visible vehicle per snapshot, without echoes. Vehicles are known to be on the side x ≥ −15&nbsp;m. All AP readings have independent, zero-mean noise. Measurements start at snapshot 1. Open Vehicle positions to see counts per vehicle.</p>
     <p id="apTimingHelp">Each vehicle measures its distance to each AP once per snapshot. With the default two entrance APs, each vehicle receives two readings. The Range setting gives the standard deviation of each reading.</p>
     <p id="apVisibilityHelp"><strong>85 m + LOS</strong> requires a clear line of sight to the AP within 85&nbsp;m. A vehicle can receive 0, 1 or 2 readings per snapshot.</p>
     <h3>Comparison protocol</h3><p>Both panels use echoes from the same physical scene. The position-noise setting applies to methods that receive measured vehicle positions. SLAM estimates motion from its range inputs. The true positions, walls and reflection points shown on the map are evaluation layers. Both wall maps are evaluated at a 0.4 m tolerance. WM-P supports fragment interpolation. Models and map parameters are fixed during each run. The exported comparison protocol records the calibration used for the selected wall configuration. <span id="thresholdDetails"></span></p>
@@ -230,8 +230,8 @@
   <noscript><p class="noscript">Enable JavaScript to run the experiment. The source code is available from the Source link.</p></noscript>
   <script>
     const runtime=document.createElement('script');
-    if(location.protocol==='file:') runtime.src='drf/offline.bundle.js?v=20261214-ap15&vehicle=1&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';
-    else {runtime.type='module';runtime.src='drf/app.mjs?v=20261214-ap15&vehicle=1&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';}
+    if(location.protocol==='file:') runtime.src='drf/offline.bundle.js?v=20261214-recover&vehicle=1&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';
+    else {runtime.type='module';runtime.src='drf/app.mjs?v=20261214-recover&vehicle=1&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';}
     runtime.onerror=()=>{const status=document.getElementById('status');status.textContent='Could not load the application. Reload the page or check the local files.';status.title=status.textContent;};
     document.body.append(runtime);
   </script>

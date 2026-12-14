@@ -10,15 +10,15 @@ import { specularPoints } from './specular.mjs?v=20261002-model8';
 import { diffuseProfile, sampleDiffuse } from './diffuse.mjs?v=20261002-model8';
 import { createRng } from './rng.mjs';
 import { createUpperVariedRoute, UPPER_VARIED_ROUTE } from './upper-varied-route.mjs';
-import {apLayouts} from './ap-ranges.mjs?v=20261214-ap15';
-import {freePoses} from './free-route.mjs?v=20261214-ap15';
-import {layeredForwardPose} from './layered-forward-route.mjs?v=20261214-ap15';
+import {apLayouts} from './ap-ranges.mjs?v=20261214-recover';
+import {freePoses} from './free-route.mjs?v=20261214-recover';
+import {layeredForwardPose} from './layered-forward-route.mjs?v=20261214-recover';
 import {createGeneralForwardRoute, GENERAL_FORWARD_ROUTE} from './general-forward-route.mjs';
-import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261214-ap15';
+import { createUpperForwardRoute, UPPER_FORWARD_ROUTE } from './upper-forward-route.mjs?v=20261214-recover';
 import { makeWire } from './wire.mjs';
-import { measureSlamWire } from './slam-measurements.mjs?v=20261214-ap15';
+import { measureSlamWire } from './slam-measurements.mjs?v=20261214-recover';
 
-import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress, freeRouteRevision, fleetMotionRevision, closeFleetMotionRevision, usesCloseFleet } from './paper-preset.mjs?v=20261214-ap15';
+import { PAPER_SETTINGS, PAPER_DOMAIN, wallEndProgress, freeRouteRevision, fleetMotionRevision, closeFleetMotionRevision, usesCloseFleet } from './paper-preset.mjs?v=20261214-recover';
 
 export const DEFAULT_INPUT = Object.freeze({
   scene: 'layered', wallSide: 'both', vehicles: 10, snapshots: 120, sigmaP: 0, sigmaD: 0.4,
@@ -79,8 +79,9 @@ export function normalizeInput(raw = {}) {
   }
   if(raw.apMode!=null && raw.apMode!=='off'){
     if(typeof raw.apMode!=='string'||!Object.hasOwn(apLayouts,raw.apMode))throw new RangeError('Unknown AP mode');
-    if(p.freeRouteRevision!==freeRouteRevision || ![3,10].includes(p.vehicles) || p.snapshots!==100)
-      throw new RangeError('APs require Upper wall · random, 3 or 10 vehicles and 100 snapshots.');
+    const straight=p.route==='straight' && (raw.apMode==='single'||raw.apMode==='shadow');
+    if((!straight && p.freeRouteRevision!==freeRouteRevision) || ![3,10].includes(p.vehicles) || p.snapshots!==100)
+      throw new RangeError('APs require the random or straight upper-wall route, 3 or 10 vehicles and 100 snapshots.');
     p.apMode=raw.apMode;
   }
   p.band = p.band === 'full' ? 'full' : Number(p.band);

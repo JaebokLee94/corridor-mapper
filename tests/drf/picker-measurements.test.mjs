@@ -82,6 +82,31 @@ for(const apMode of ['single','shadow'])test(apMode+' works in either pane witho
   }
 });
 
+test('straight drives share physical trajectories with and without entrance APs on either side',()=>{
+  for(const vehicles of [3,10])for(const speedProfile of ['native','variable']){
+    const raw={...base,scene:'layered',wallSide:'upper',route:'straight',snapshots:100,vehicles,speedProfile,
+      leftMethod:direct,rightMethod:direct,slamVariant:'motion',leftSlamVariant:'geometry'};
+    const off=simulatorPageSettings(raw),g=createSceneGeometry(off);
+    for(const apMode of ['single','shadow'])for(const leftSlamVariant of ['motion','geometry']){
+      const input=simulatorPageSettings({...raw,apMode,leftSlamVariant,slamVariant:leftSlamVariant==='motion'?'geometry':'motion'});
+      assert.equal(input.trajectory,'slam-layered-straight');
+      assert.deepEqual(createSceneGeometry(input),g);
+      const [left,right]=['echoSpline','guarded'].map(key=>comparisonLane(input,key).input);
+      const [geometry,motion]=leftSlamVariant==='geometry'?[left,right]:[right,left];
+      assert.equal(geometry.apMode,apMode);
+      assert(!geometry.slamInitialHeading && !geometry.slamForwardOnly && !motion.apMode);
+      for(const t of [1,100]){
+        const {wire,truth}=generateSnapshot(input,g.spans,t,g.wallModel);
+        assert(truth.p.every(([x])=>x>=-15));
+        const measured=receiverWire(wire,direct,geometry);
+        assert.equal(measured.slamAP.ranges.length,t===100 && apMode==='shadow'?0:2*vehicles);
+        assert(measured.slamAP.ranges.every(row=>row[3]===1));
+        assert.deepEqual(receiverWire(wire,direct,motion),receiverWire(generateSnapshot(off,g.spans,t,g.wallModel).wire,direct,motion));
+      }
+    }
+  }
+});
+
 for(const mode of ['timed24','shadow24','shadow'])test(mode+' cache and public/DGX replays preserve timing and visibility across measurement blocks',async t=>{
   const raw=simulatorSettings({...base,scene:'layered',wallSide:'upper',route:'free',snapshots:100,
     leftMethod:direct,rightMethod:echo,apMode:mode});

@@ -381,7 +381,7 @@ test('both SLAM modes keep free motion on startup, method changes and link repla
         assert.equal(input.trajectory,'slam-layered-'+(value.startsWith('upper-')?value.slice(6):'forward'));
         assert.equal(input.slamModel,geometrySlamRevision);
         assert.equal(input.slamForwardOnly,undefined);
-        assert.equal(receiver.revision,geometrySlamRevision+(input.apMode?'-direct-ap-1-single-ap15-gap40':''));
+        assert.equal(receiver.revision,geometrySlamRevision+(input.apMode?'-direct-ap-1-single-ap15-gap40-recover':''));
         assert.ok(receiver.training && receiver.training!=='None');
         assert.equal(receiver.name,slamVariantName(method,'geometry',input.apMode?'2 APs':''));
         assert.equal(receiver.parameters.wallSide,input.wallSide);
@@ -683,22 +683,26 @@ test('AP controls follow the selected receiver, speed and supported scene, inclu
     window.eval(section('function fillSettings(','function createLocalWorker('));
     window.eval(section("$('wallConfiguration').onchange", "form.addEventListener('change', () => warmSelectedInput"));
     const change=(el,value)=>{el.value=value;el.dispatchEvent(new window.Event('change',{bubbles:true}));};
-    for(const vehicles of [3,10])for(const speedProfile of ['native','variable']){
-      window.fillSettings(normalizeInput({...PAPER_SETTINGS,scene:'layered',wallSide:'upper',route:'free',rightMethod:'spline-slam-range',vehicles,speedProfile}));
+    for(const route of ['free','straight'])for(const vehicles of [3,10])for(const speedProfile of ['native','variable']){
+      window.fillSettings(normalizeInput({...PAPER_SETTINGS,scene:'layered',wallSide:'upper',route,rightMethod:'spline-slam-range',vehicles,speedProfile}));
       assert(!ap.disabled && !$('apModeField').hidden);
       assert(!('apMode' in window.settings()));
       for(const mode of modes){
         change(ap,mode);
         const saved=JSON.parse(decodeURIComponent(window.location.hash.slice(4)));
         assert.equal(saved.apMode,mode);
+        assert.equal(saved.route,route);
+        assert.equal(saved.trajectory,route==='straight'?'slam-layered-straight':'slam-layered-free');
         assert.equal(saved.speedProfile??'native',speedProfile);
         window.fillSettings(normalizeInput(saved));
         assert.equal(ap.value,mode);
       }
       change(ap,'single');
+      change($('wallConfiguration'),route==='straight'?'upper-free':'upper-straight');
+      assert.equal(window.settings().apMode,'single');
       assert.equal(window.settings().speedProfile??'native',speedProfile);
       for(const [target,value] of [[$('rightMethod'),'spline-slam-range:motion'],
-          [form.elements.vehicles,'5'],[form.elements.snapshots,'99'],[$('wallConfiguration'),'upper-straight']]){
+          [form.elements.vehicles,'5'],[form.elements.snapshots,'99'],[$('wallConfiguration'),'lower']]){
         const original=target.value;
         change(ap,'single');
         change(target,value);

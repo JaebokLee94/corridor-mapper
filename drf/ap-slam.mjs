@@ -1,12 +1,12 @@
-import {makeGeometrySlam} from './geometry-slam.mjs?v=20261214-ap15&geom=2';
+import {makeGeometrySlam} from './geometry-slam.mjs?v=20261214-recover&geom=2';
 
-import {fitDistances,readRanges} from './slam-range-only.mjs?v=20261214-ap15&geom=2';
-import {associations,readEchoLinks} from './slam-echo-only.mjs?v=20261214-ap15&geom=2';
+import {fitDistances,readRanges} from './slam-range-only.mjs?v=20261214-recover&geom=2';
+import {associations,readEchoLinks} from './slam-echo-only.mjs?v=20261214-recover&geom=2';
 import {solve} from './pspt-math.mjs';
 import archivedWeights from './direct-ap-weights.mjs';
-import singleWeights from './direct-ap-single-weights.mjs?v=20261214-ap15';
-import {usesAP} from './slam-measurements.mjs?v=20261214-ap15';
-import {apLayouts,apPlans} from './ap-ranges.mjs?v=20261214-ap15';
+import singleWeights from './direct-ap-single-weights.mjs?v=20261214-recover';
+import {usesAP} from './slam-measurements.mjs?v=20261214-recover';
+import {apLayouts,apPlans} from './ap-ranges.mjs?v=20261214-recover';
 
 // Read the fixed site from the selected survey. Never accept coordinates on the wire.
 function observations(ap,n,anchors,surveyOnly,plan,initial){
@@ -97,13 +97,17 @@ function continuityScales(q,rows,links,sigma){
 }
 
 // A rigid rotation about the AP midpoint preserves every inter-vehicle range.
-// Minimize AP range loss in that one common angle. Complete, single-shot rows
+// Fit a single angle with a continuity penalty. Complete, single-shot rows
 // have equal variance. O(N) time and storage per iteration, metres and radians.
-function alignAP(points,rows,sites){
+function alignAP(points,rows,sites,sigma,scales){
   const x0=sites[0][0],y0=(sites[0][1]+sites[1][1])/2;
   const loss=p=>p.reduce((sum,[x,y],i)=>sum+rows[i].reduce(
     (cost,[a,b,d])=>cost+(Math.hypot(x-a,y-b)-d)**2,0),0);
-  let p=points;
+  // A turn theta displaces car i by ~r_i*theta. Average the standardized
+  // penalties since all cars share the turn and are not independent priors.
+  const precision=points.reduce((sum,[x,y],i)=>
+    sum+((x-x0)**2+(y-y0)**2)*((sigma/scales[i])**2/points.length),0);
+  let p=points,theta=0,penalty=0;
   for(let step=0;step<4;step++){
     let h=0,g=0;
     for(const [i,[x,y]] of p.entries())for(const [a,b,d] of rows[i]){
@@ -112,13 +116,41 @@ function alignAP(points,rows,sites){
       const j=(x-x0)*(y0-b)/r;
       h+=j*j;g+=j*(d-r);
     }
-    if(h===0||Math.abs(g/h)<1e-6)break;
+    if(h===0)break;
+    // The linearized AP loss drops by g²/h at the best turn. Use its
+    // Gaussian likelihood ratio to relax the penalty on well-supported turns.
+    if(!step)penalty=precision*Math.exp(-.5*g*g/(sigma*sigma*h));
+    g-=penalty*theta;h+=penalty;
+    if(Math.abs(g/h)<1e-6)break;
     const c=Math.cos(g/h),s=Math.sin(g/h);
     const next=p.map(([x,y])=>[x0+c*(x-x0)-s*(y-y0),y0+s*(x-x0)+c*(y-y0)]);
     if(next.some(([x])=>x<x0))break;
-    p=next;
+    p=next;theta+=g/h;
   }
   return p!==points && loss(p)<loss(points)?p:points;
+}
+
+// O(N+E) to score the current [N,2] fit, in units of range-noise variance.
+// A high residual can indicate a reflected formation trapped by continuity.
+// Seed a second range solve from the AP circles with a nearly flat prior.
+// A retry costs at most six more joint steps, O(N³+E) each, O(N²) space.
+function recoverAP(local,rows,sites,edges,sigma,minX){
+  const loss=p=>{
+    const q=p.concat(sites);
+    let cost=0;
+    for(const {i,j,dHat,weight} of edges)
+      cost+=weight*(Math.hypot(q[i][0]-q[j][0],q[i][1]-q[j][1])-dHat)**2;
+    return cost;
+  };
+  const cost=loss(local);
+  // Trigger at twice the nominal noise energy, not a calibrated chi-square test.
+  if(cost<=2*edges.length)return local;
+  const start=rows.map((row,i)=>{
+    const [x,y]=fit(local[i],row,sigma,1e5);
+    return [minX+Math.abs(x-minX),y];
+  });
+  const other=fitDistances(start,edges,1e5,start,sites,minX);
+  return loss(other)<cost?other:local;
 }
 
 // The vertical survey supplies x >= minX in metres, without a velocity constraint.
@@ -153,6 +185,9 @@ function jointFit(prior,rows,links,sites,sigma,minX,anchor,reflections){
   }
   if(Number.isFinite(minX))prior=prior.map(([x,y])=>[Math.max(minX,x),y]);
   const scale=continuityScales(prior,rows,links,sigma);
+  const complete=Number.isFinite(minX)&&rows.every(r=>r.length===2);
+  // Add a one-reading noise floor to limit overconfident continuity at crossings.
+  if(complete)for(let i=0;i<n;i++)scale[i]=Math.hypot(scale[i],sigma);
   // On the AP line every x derivative can vanish, even after the fleet moves.
   // Restart from the two measured circles in that case, retaining the same loss.
   const onLine=prior.every(([x])=>x===minX);
@@ -162,7 +197,10 @@ function jointFit(prior,rows,links,sites,sigma,minX,anchor,reflections){
     return [minX+Math.abs(x-minX),y];
   }):prior;
   const seed=fitDistances(prior,edges,scale,start,fixed,minX);
-  if(Number.isFinite(minX)&&rows.every(r=>r.length===2))return alignAP(seed,rows,sites);
+  if(complete){
+    const local=alignAP(seed,rows,sites,sigma,scale);
+    return recoverAP(local,rows,sites,edges,sigma,minX);
+  }
   if(!reflections)return seed;
   return refineWithEchoes(seed,prior,scale,edges,sites,reflections,sigma,rows,minX);
 }

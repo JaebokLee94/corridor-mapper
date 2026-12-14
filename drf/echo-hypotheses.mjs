@@ -1,7 +1,7 @@
-import {envelope,accumulate,mapFeatures} from './echo-register.mjs?v=20261214-ap15';
+import {envelope,accumulate,mapFeatures} from './echo-register.mjs?v=20261214-recover';
 import {cell,dense} from './wide-motion.mjs?v=20261214-direct';
 import progress from './direct-motion-weights.mjs?v=20261214-direct';
-import w from './echo-hypotheses-weights.mjs?v=20261214-ap15';
+import w from './echo-hypotheses-weights.mjs?v=20261214-recover';
 
 const offsets=[];
 for(const dx of [-2.5,0,2.5])for(const dy of [-1,0,1])for(const a of [-.08,0,.08])

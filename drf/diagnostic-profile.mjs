@@ -1,4 +1,4 @@
-import { normalizeInput, createSceneGeometry, truePoses } from './scenario.mjs?v=20261214-ap15';
+import { normalizeInput, createSceneGeometry, truePoses } from './scenario.mjs?v=20261214-recover';
 import { diffuseProfile } from './diffuse.mjs';
 
 /** Reconstruct one completed sweep experiment's final-snapshot truth profile.

@@ -79,6 +79,19 @@ test('AP ranges resolve a common turn and reversal even when all pair distances 
   }
 });
 
+test('the AP fit can change the handedness of a triangle when pair distances cannot distinguish it',()=>{
+  // The two mirror images have identical direct links, with V1 on the mirror axis.
+  const before=[[90,-10],[98,-16],[98,-4]],after=before.map(([x,y])=>[x,-20-y]);
+  assert.deepEqual(packet(1,before).slamDirectRanges,packet(2,after).slamDirectRanges);
+  for(const apMode of ['single','shadow']){
+    const solver=makeApSlam({...cfg,apMode});
+    solver.step(packet(1,before));
+    const {estimatedPoses,poseEvidence}=solver.step(packet(2,after));
+    after.forEach((point,i)=>assert(distance(point,estimatedPoses[i])<cfg.sigmaD));
+    assert.equal(poseEvidence.apRanges,6);
+  }
+});
+
 test('archived Direct disambiguates opposite AP mirrors using V1 alone, independently of vehicle order',()=>{
   for(const order of [[0,1,2],[0,2,1],[1,2,0]]){
     const p=order.map(i=>points[i]),solver=makeApSlam({...cfg,apMode:'uniform24'});

@@ -1,5 +1,5 @@
 import {createVehicleSelector} from './index.mjs';
-import {supportsVehicleSelection} from '../right-methods.mjs?v=20261214-ap15&vehicle=1&geom=2';
+import {supportsVehicleSelection} from '../right-methods.mjs?v=20261214-recover&vehicle=1&geom=2';
 
 // The simulator keeps a common reference bank for the field and the other map.
 // Read only position beacons before selecting, then deliver the ten scheduled
