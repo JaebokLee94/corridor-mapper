@@ -59,7 +59,7 @@ test('the map heading owns the ordered selector; its form still saves/defaults t
   assert.equal(select.querySelector('[value="spline-slam"]'),null);
   assert.equal(select.querySelector('[value="spline-slam-range"]').text,'SLAM (Geometry only + 2 APs)');
   assert.deepEqual(Object.keys(rightMethods),['gat','gat-range-fit','wmp','spline-cnn','spline-cnn-fast','pair-ridge','pair-gbdt','vehicle-adaptive','pair-extra-trees','spline-slam','spline-slam-range','drive-slam','drive-slam-survey','arc']);
-  assert.deepEqual(Array.from(select.options).filter(o=>!o.hidden).map(o=>o.value),['echoSpline','gat','gat-range-fit','wmp','spline-cnn-fast','vehicle-adaptive','pair-extra-trees','spline-slam-range','spline-slam-range:motion','drive-slam','drive-slam-survey']);
+  assert.deepEqual(Array.from(select.options).filter(o=>!o.hidden).map(o=>o.value),['echoSpline','gat','gat-range-fit','wmp','spline-cnn-fast','vehicle-adaptive','pair-extra-trees','spline-slam-range','drive-slam','drive-slam-survey','spline-slam-range:motion']);
   assert.deepEqual(activeRightMethods,Object.keys(rightMethods).filter(id=>!['spline-cnn','pair-ridge','pair-gbdt','spline-slam'].includes(id)));
   assert.equal(rightMethods['vehicle-adaptive'].name,'EchoSpline-Adaptive (5 of 10 vehicles)');
   for(const id of ['pair-ridge','pair-gbdt']){
