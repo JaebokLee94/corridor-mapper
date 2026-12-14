@@ -21,7 +21,7 @@ import { echoProtocol } from './echo-comparison.mjs?v=20261214-drive&vehicle=1&b
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
 import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261214-drive&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261214-drive';
+import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261214-drive&rmse=1';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
@@ -913,6 +913,9 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
     const bounds=slamMapBounds(mapView.cameraBounds,mapView.domain,overlay,layers.showVehicles,layers.showSlamTruth,layers.showProxy,mapView.xRange);
     poseBounds=poseBounds?bounds.map((value,i)=>i%2?Math.max(value,poseBounds[i]):Math.min(value,poseBounds[i])):bounds;
   }
+  $('slamMetrics').hidden=$('poseHistory').hidden=!showSlam;
+  $('poseLeftKey').hidden=!slamSides.includes(first);
+  $('poseRightKey').hidden=!slamSides.includes(second);
   $('slamPoseSideField').hidden=slamSides.length!==2;
   $('trajectoryLegend').hidden=showSlam && (state.method!=='compare' || slamSides.length===2);
   for(const id of ['slamPoseLegend','slamTrueLegend','slamTruthToggle','slamVehicleDetails'])$(id).hidden=!showSlam;
@@ -1071,6 +1074,11 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   for (const [method,prefix] of [[first,''],[second,'b']]) {
     const e=methodEvaluation(method) ?? (!independently && method==='guarded' ? evaluation : null);
     const node=(name)=>$(prefix ? prefix+name[0].toUpperCase()+name.slice(1) : name);
+    const lane=lanes[method],overlay=lane.overlay;
+    const position=overlay && methodEvaluation(method)?.poseRmseM,trajectory=lane.inferred && overlay?.trajectoryRmseM;
+    node('poseSnapshot').textContent=overlay?.t ?? '—';
+    node('poseRmseValue').textContent=Number.isFinite(position)?position.toFixed(2):'—';
+    node('trajectoryRmseValue').textContent=Number.isFinite(trajectory)?trajectory.toFixed(2):'—';
     node('recallValue').textContent=e?.recall==null ? '—' : fmt(100*e.recall,1);
     const shownMap=interpolationResult(e,interpolate ? kind : 'off'), mapScore=shownMap?.mapF1;
     for(const key of ['mapPrecision','wholeWallRecall']){
@@ -1086,7 +1094,12 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
     t:i+1,methods:{[first]:i<methodT(first)?state.methodFrames[first][i].evaluation:null,
       [second]:i<methodT(second)?state.methodFrames[second][i].evaluation:null}
   })):state.evaluations.slice(0,state.selected);
-  drawComparisonHistory($('metricChart'),history,historyMetric,scenario?.input.snapshots ?? Number(form.elements.namedItem('snapshots').value),state.method,state.method==='compare' && !interpolate ? 'off' : kind,legacy,rightSolo,leftSolo);
+  if(showSlam){
+    const chart=$('poseChart');
+    chart.setAttribute('aria-label','Position RMSE in metres by snapshot for '+slamSides.map(k=>k===first?names[0]:names[1]).join(' and ')+'. Use the snapshot slider to read values.');
+    drawComparisonHistory(chart,history,'poseRmseM',Number(snapshotTotal),state.method,kind,legacy,rightSolo,leftSolo);
+  }
+  drawComparisonHistory($('metricChart'),history,historyMetric,Number(snapshotTotal),state.method,state.method==='compare' && !interpolate ? 'off' : kind,legacy,rightSolo,leftSolo);
   renderDiagnostics();
 }
 function liveMethodFrame(list) {
@@ -1515,6 +1528,7 @@ $('exportPng').onclick = async () => {
 const chartResize = new ResizeObserver(() => { renderSelected({layoutOnly:true}); renderSweep(); });
 chartResize.observe($('analysis-panel') ?? $('sweepPanel'));
 chartResize.observe($('metricChart'));
+chartResize.observe($('poseChart'));
 const labelResize=new ResizeObserver(()=>{
   document.querySelectorAll('[data-full-method-label]').forEach(fitMethodLabel);
 });

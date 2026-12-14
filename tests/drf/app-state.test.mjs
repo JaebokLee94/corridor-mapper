@@ -1623,6 +1623,8 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       const {protocol,methodFrames}=state,truth=state.scenario.truth;
       state.protocol={echoSpline:{id:'pair-ridge'},guarded:{id:'echoSpline',name:'EchoSpline'}};
       context.renderSelected();
+      assert.equal($('slamMetrics').hidden,true);
+      assert.equal($('poseHistory').hidden,true);
       assert.equal($('methodGuarded').title,rightMethods['pair-ridge'].name);
       assert.equal($('methodBaseline').title,'EchoSpline');
       assert.equal($('mapCanvas').getAttribute('aria-label'),rightMethods['pair-ridge'].name+' wall estimate');
@@ -1643,14 +1645,28 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       assert.match($('primaryMapName').textContent,/No Direct/);
       assert.equal($('rightMethod').parentElement,$('secondaryMapName').parentElement);
       assert.equal($('slamPoseSideField').hidden,false);
+      assert.equal($('slamMetrics').hidden,false);
+      assert.equal($('poseHistory').hidden,false);
+      assert.deepEqual([$('poseSnapshot').textContent,$('bPoseSnapshot').textContent],['2','1']);
       assert.equal(maps.map.state.slamOverlay.t,2);assert.equal(maps.baselineMap.state.slamOverlay.t,1);
       assert.deepEqual(maps.map.state.slamBounds,maps.baselineMap.state.slamBounds);
       for(const [key,t,error] of [['echoSpline',2,2],['guarded',1,3]]){
         $('slamPoseSide').value=key;context.renderSelected();
+        assert.deepEqual([$('poseRmseValue').textContent,$('bPoseRmseValue').textContent],['2.00','3.00']);
+        assert.equal($('trajectoryRmseValue').textContent,'—','V1-excluded archives have no all-vehicle trajectory score');
         assert.match($('slamPoseLabel').textContent,new RegExp('Snapshot '+t+' .*RMSE .*'+error+'.00 m'));
         assert.equal($('slamPoseRows').rows[1].cells[3].textContent,error.toFixed(2));
       }
+      // Left errors are (0,0) and (0,2), right errors are (0,3).
+      for(const list of Object.values(state.methodFrames))for(const f of list)f.result.posePopulation='all';
+      state.methodFrames.echoSpline[0].result.estimatedPoses[1]=[6,3];
+      state.methodFrames.echoSpline[0].evaluation.poseRmseM=0;
+      state.methodFrames.echoSpline[1].evaluation.poseRmseM=Math.SQRT2;
+      state.methodFrames.guarded[0].evaluation.poseRmseM=3/Math.SQRT2;
       $('slamVehicleDetails').open=false;$('slamPoseSide').value='echoSpline';
+      context.renderSelected();
+      assert.deepEqual([$('poseRmseValue').textContent,$('bPoseRmseValue').textContent],['1.41','2.12']);
+      assert.deepEqual([$('trajectoryRmseValue').textContent,$('bTrajectoryRmseValue').textContent],['1.00','2.12']);
       state.scenario.truth=truth;state.protocol=protocol;state.methodFrames=methodFrames;
     });
     await t.test('SLAM pose key, per-vehicle rows and camera follow the SLAM snapshot in both views',()=>{
@@ -1674,6 +1690,11 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
             if(method==='compare')assert.equal(maps.map.state.fillPanel,true,'EchoSpline and SLAM use matching comparison axes');
             for(const heatmap of [maps.densityMap,maps.contrastMap])assert.ok(!heatmap.state.fillPanel);
             assert.equal(shown.slamOverlay.t,t);
+            assert.equal($('poseRmseValue').textContent,'—');
+            assert.equal($('poseLeftKey').hidden,true);
+            assert.equal($('poseRightKey').hidden,false);
+            assert.equal($('bPoseRmseValue').textContent,'5.00');
+            assert.equal($('bPoseSnapshot').textContent,String(t));
             assert.deepEqual(shown.slamOverlay.estimated,[[t,2],[t+8,7]]);
             assert.deepEqual(shown.slamOverlay.reference,[[t,2],[t+5,3]]);
             assert.equal($('slamVehicleDetails').hidden,false);

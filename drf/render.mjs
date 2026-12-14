@@ -705,7 +705,8 @@ export function drawCounts(canvas,counts,predicted) {
 export function drawComparisonHistory(canvas,evaluations,selection='mapF1',snapshots=120,mode='compare',kind='linear',legacy=false,rightSolo=false,leftSolo=mode==='echoSpline') {
   const surface=chartSurface(canvas);if(!surface)return;
   const single=mode!=='compare' && !leftSolo && !rightSolo;
-  const percent = single ? ['recall','mapF1'].includes(selection) : selection !== 'p95';
+  const pose=selection==='poseRmseM';
+  const percent = single ? ['recall','mapF1'].includes(selection) : !pose && selection !== 'p95';
   const count = single && ['missing','count','falseBridges'].includes(selection);
   const series = [[], []];
   for (const e of evaluations) {
@@ -714,6 +715,10 @@ export function drawComparisonHistory(canvas,evaluations,selection='mapF1',snaps
       const value = !single && selection==='mapF1' ? interpolationResult(record,kind)?.mapF1 : record?.[selection];
       series[i].push({x:e.t, y:value==null ? NaN : value*(percent ? 100 : 1)});
     });
+  }
+  if(pose && !series.some(line=>line.some(p=>Number.isFinite(p.y)))){
+    emptyDiagnostic(surface,'Waiting for position estimates');
+    return;
   }
   let [ymin,ymax]=percent?[0,100]:extent(series.flat());
   let yTicks = percent ? [0,25,50,75,100] : undefined;
@@ -729,11 +734,14 @@ export function drawComparisonHistory(canvas,evaluations,selection='mapF1',snaps
   const metricLabels={surfacePrecision:['Surface precision [%]','Precision [%]'],mapF1:['Map $F_1$ [%]','Map $F_1$ [%]'],missing:['Missed wall samples','Missed samples'],count:['Gaps joined','Gaps joined'],lengthM:['Added length [m]','Added [m]'],offWallM:['Off-wall added [m]','Off-wall [m]'],falseBridges:['Off-wall joins','Off-wall joins'],mapRecall:['Map recall [%]','Map recall [%]'],precision:['Centre precision [%]','Precision [%]'],recall:['Observed recall [%]','Recall [%]'],firstSupportPrecision:['First support [%]','First support [%]'],holdRate:['Held / unselected [%]','Held [%]'],p95:['P95 distance [m]','P95 [m]'],offwall:['Off-wall centres [%]','Off-wall [%]']};
   const labelKey = single && selection === 'recall' ? 'mapRecall' : selection;
   const yLabel=((single && ['centre','checked'].includes(kind) && centreMetricNames[selection] ? centreMetricNames[selection] : metricLabels[labelKey])?.[surface.height<170?1:0] ?? (percent?'[%]':'[m]')).replace('[%]',String.raw`$[\%]$`).replace('[m]',String.raw`$[\mathrm{m}]$`);
-  const tight=surface.width<=560;
-  const axes=chartAxes(surface,{xLabel:tight ? 'Snapshot' : '',yLabel,xmin:0,xmax,ymin,ymax,compact:true,xTicks,yTicks,hideXZero:true,showYLabel:true,tight,topInset:tight ? 9 : 16,bottomInset:tight ? 30 : 26});
+  const tight=pose || surface.width<=560;
+  const short=pose && surface.height<82;
+  const axes=chartAxes(surface,{xLabel:tight && !short ? 'Snapshot' : '',yLabel,xmin:0,xmax,ymin,ymax,compact:true,xTicks,yTicks,hideXZero:true,showYLabel:!pose,tight,topInset:tight ? 9 : 16,bottomInset:short ? 18 : tight ? 30 : 26});
   // Keep the interpolated trace visible when both histories coincide.
-  for (const i of single ? [1,0] : [0,1])
-    chartLine(surface,axes,series[i],surface.color(i ? 'baseline' : 'accent'),i ? [6,4] : [],false,false,true);
+  for (const i of single ? [1,0] : [0,1]){
+    const secondary=i || (pose && rightSolo);
+    chartLine(surface,axes,series[i],surface.color(secondary ? 'baseline' : 'accent'),secondary ? [6,4] : [],false,false,true);
+  }
 }
 
 /** Link user navigation only; each view retains its own data and heatmap. */

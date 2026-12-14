@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="assets/echomap-icon-32.png?v=20261103" sizes="32x32" />
   <link rel="icon" type="image/svg+xml" href="assets/echomap-icon.svg?v=20261103" sizes="any" />
   <link rel="apple-touch-icon" href="assets/echomap-touch-icon.png?v=20261103" sizes="180x180" />
-  <link rel="stylesheet" href="drf/style.css?v=20261214-drive" />
+  <link rel="stylesheet" href="drf/style.css?v=20261214-drive&rmse=1" />
 </head>
 <body>
   <a class="skip-link" href="#workspace">Skip to experiment</a>
@@ -156,8 +156,19 @@
               <tr><th scope="row" title="Estimated length inside the wall’s x-range and farther than 0.4 m from the true wall.">Off-wall length <small>m</small></th><td id="mapOffWallMValue">—</td><td id="bMapOffWallMValue">—</td></tr>
               <tr class="timing-row"><th scope="row" title="Elapsed time from computation start through this method’s last snapshot, matching the graph timer and unchanged during replay. Includes evaluation and processing waits; excludes preparation and manual pauses.">Elapsed time <small>s</small></th><td id="computeTimeValue">0.000</td><td id="bComputeTimeValue">0.000</td></tr>
               <tr><th scope="row" title="95th percentile (nearest rank) of all completed estimator update times for this run, unchanged during replay. Includes GPU completion waits; excludes model loading, measurement generation, evaluation and drawing.">Update P95 <small>ms</small></th><td id="updateP95Value">—</td><td id="bUpdateP95Value">—</td></tr>
+            </tbody><tbody id="slamMetrics" hidden>
+              <tr class="timing-row"><th scope="row">Snapshot</th><td id="poseSnapshot">—</td><td id="bPoseSnapshot">—</td></tr>
+              <tr><th scope="row" title="Vehicle position RMSE at this snapshot">Position RMSE <small>m</small></th><td id="poseRmseValue">—</td><td id="bPoseRmseValue">—</td></tr>
+              <tr class="major-metric"><th scope="row" title="RMSE over all vehicles and all snapshots through the displayed snapshot">Trajectory RMSE <small>m</small></th><td id="trajectoryRmseValue">—</td><td id="bTrajectoryRmseValue">—</td></tr>
             </tbody></table>
-            <details id="slamVehicleDetails" class="slam-readout" hidden><summary>Vehicle positions <span id="slamPoseLabel"></span></summary>
+            <figure id="poseHistory" hidden>
+              <figcaption>Position RMSE (m)
+                <span class="history-legend"><span id="poseLeftKey"><i class="line-pspt" aria-hidden="true"></i>Left</span><span id="poseRightKey"><i class="line-baseline" aria-hidden="true"></i>Right</span></span>
+              </figcaption>
+              <div class="view-body"><canvas id="poseChart" role="img" aria-label="Vehicle position RMSE in metres by snapshot"></canvas></div>
+            </figure>
+            <details id="slamVehicleDetails" class="slam-readout" hidden><summary>Vehicle positions</summary>
+              <p id="slamPoseLabel"></p>
               <label id="slamPoseSideField" class="field" hidden><span>Show positions for</span><select id="slamPoseSide" name="slamPoseSide" autocomplete="off"><option value="echoSpline">Left method</option><option value="guarded">Right method</option></select></label>
               <p class="note" id="slamSensorNote" hidden></p>
               <div class="slam-positions"><table><caption id="slamTableCaption">World coordinates in metres</caption><thead><tr><th scope="col">Vehicle</th><th scope="col">Estimated (x, y)</th><th scope="col">True (x, y)</th><th scope="col">Error (m)</th><th id="slamStartColumn" scope="col" hidden>Start (x, y)</th></tr></thead><tbody id="slamPoseRows"></tbody></table></div>
@@ -237,8 +248,8 @@
   <noscript><p class="noscript">Enable JavaScript to run the experiment. The source code is available from the Source link.</p></noscript>
   <script>
     const runtime=document.createElement('script');
-    if(location.protocol==='file:') runtime.src='drf/offline.bundle.js?v=20261214-drive&vehicle=1&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';
-    else {runtime.type='module';runtime.src='drf/app.mjs?v=20261214-drive&vehicle=1&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';}
+    if(location.protocol==='file:') runtime.src='drf/offline.bundle.js?v=20261214-drive&rmse=1&vehicle=1&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';
+    else {runtime.type='module';runtime.src='drf/app.mjs?v=20261214-drive&rmse=1&vehicle=1&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';}
     runtime.onerror=()=>{const status=document.getElementById('status');status.textContent='Could not load the application. Reload the page or check the local files.';status.title=status.textContent;};
     document.body.append(runtime);
   </script>

@@ -70,6 +70,19 @@ test('comparison history uses 20-snapshot grid labels and quarter-scale percenta
     render('recall',120);
     assert.ok(labels.some(label=>label.text==='Snapshot'),'A narrow comparison chart labels its axis above the wrapping legend');
     assert.equal(JSON.stringify(evaluations),before,'Tick formatting cannot change any metric value');
+
+    canvas.clientWidth=260;canvas.clientHeight=90;
+    labels.length=endpoints.length=0;
+    drawComparisonHistory(canvas,[
+      {t:1,methods:{echoSpline:{poseRmseM:.1},guarded:{poseRmseM:2}}},
+      {t:2,methods:{echoSpline:{poseRmseM:1},guarded:null}}
+    ],'poseRmseM',100);
+    assert.deepEqual(yLabels().map(label=>label.text),['0','1.12','2.24'],'both vehicle series share a metre scale');
+    assert.equal(endpoints.length,2);
+    for(const [i,[x,y]] of endpoints.entries()){
+      close(x,box.x+box.w*(2-i)/100);
+      close(y,box.y+box.h*(1-(i+1)/2.24));
+    }
   } finally {
     for(const [key,descriptor] of Object.entries(saved))descriptor ? Object.defineProperty(globalThis,key,descriptor) : delete globalThis[key];
   }
