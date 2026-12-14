@@ -1,12 +1,12 @@
-import {makeGeometrySlam} from './geometry-slam.mjs?v=20261214-recover&geom=2';
+import {makeGeometrySlam} from './geometry-slam.mjs?v=20261214-drive&geom=2';
 
-import {fitDistances,readRanges} from './slam-range-only.mjs?v=20261214-recover&geom=2';
-import {associations,readEchoLinks} from './slam-echo-only.mjs?v=20261214-recover&geom=2';
+import {fitDistances,readRanges} from './slam-range-only.mjs?v=20261214-drive&geom=2';
+import {associations,readEchoLinks} from './slam-echo-only.mjs?v=20261214-drive&geom=2';
 import {solve} from './pspt-math.mjs';
 import archivedWeights from './direct-ap-weights.mjs';
-import singleWeights from './direct-ap-single-weights.mjs?v=20261214-recover';
-import {usesAP} from './slam-measurements.mjs?v=20261214-recover';
-import {apLayouts,apPlans} from './ap-ranges.mjs?v=20261214-recover';
+import singleWeights from './direct-ap-single-weights.mjs?v=20261214-drive';
+import {usesAP} from './slam-measurements.mjs?v=20261214-drive';
+import {apLayouts,apPlans} from './ap-ranges.mjs?v=20261214-drive';
 
 // Read the fixed site from the selected survey. Never accept coordinates on the wire.
 function observations(ap,n,anchors,surveyOnly,plan,initial){

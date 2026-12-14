@@ -1,14 +1,14 @@
-import {matchesPhysicalSettings} from './paper-preset.mjs?v=20261214-recover';
-import {normalizeInput,measurementInput,measureTruthSnapshot} from './scenario.mjs?v=20261214-recover';
-import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261214-recover';
-import {liveDgxInitialHeading} from './live-dgx-heading.mjs?v=20261214-recover';
+import {matchesPhysicalSettings} from './paper-preset.mjs?v=20261214-drive';
+import {normalizeInput,measurementInput,measureTruthSnapshot} from './scenario.mjs?v=20261214-drive';
+import {prepareScenario,warmTruthCache} from './prepare-scenario.mjs?v=20261214-drive';
+import {liveDgxInitialHeading} from './live-dgx-heading.mjs?v=20261214-drive';
 
 const publicOrigin='https://jaeboklee94.github.io', endpoint='https://echomap-measure.umkuku-auth.workers.dev/v1/physical';
 // Keep cached physical paths and online inference separate. Public clients apply the same seeded noise locally.
 export async function fetchPublicScene(rawInput,progress,fetchBlock=fetch){
  const input=normalizeInput(rawInput),measuredInput=measurementInput(input,rawInput);
  const {requireInitialV1Heading:unused,apMode,...physicalInput}=input;
- const before=performance.now(),truth=[],wire=[];let geometry;
+ const before=performance.now(),truth=[],wire=[],driveHeadings=[];let geometry;
  for(let start=1;start<=input.snapshots;start+=12){
    const end=Math.min(start+11,input.snapshots);
    const res=await fetchBlock(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({input:physicalInput,start,end}),signal:AbortSignal.timeout(23000),credentials:'omit',redirect:'error'});
@@ -23,7 +23,7 @@ export async function fetchPublicScene(rawInput,progress,fetchBlock=fetch){
      if(frame.t!==start+k)throw Error('H200 snapshot out of order');
      const source = frame.t===1 && measuredInput.slamInitialHeading
        ? {...frame,v1InitialHeadingRad:liveDgxInitialHeading(input,geometry,frame.p?.[0],frame.v1InitialHeadingRad)} : frame;
-     const measured=measureTruthSnapshot(measuredInput,source,truth.at(-1)?.p,geometry.spans);truth.push(measured.truth);wire.push(measured.wire);
+     const measured=measureTruthSnapshot(measuredInput,source,truth.at(-1)?.p,geometry.spans,driveHeadings);truth.push(measured.truth);wire.push(measured.wire);
    }
    progress(end,input.snapshots);
  }

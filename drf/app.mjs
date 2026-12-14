@@ -1,32 +1,32 @@
-import {apLayouts,apLabel,apPlans,liveAPMode} from './ap-ranges.mjs?v=20261214-recover';
-import {usesAP} from './slam-measurements.mjs?v=20261214-recover';
+import {apLayouts,apLabel,apPlans,liveAPMode} from './ap-ranges.mjs?v=20261214-drive';
+import {usesAP} from './slam-measurements.mjs?v=20261214-drive';
 import {upperRouteRevision,upperEstimatorRevision} from './upper-route-revision.mjs?v=20261208-echo-lateral';
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
-import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261214-recover';
+import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261214-drive';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { comparisonLane, simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261214-recover&vehicle=1&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261214-recover';
-import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261214-recover';
+import { comparisonLane, simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261214-drive&vehicle=1&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261214-drive';
+import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261214-drive';
 import { wallXRange } from './wall-extent.mjs';
 import { renderMath } from './latex.mjs';
 import { setMathText } from './dom-math.mjs';
 import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261207-upper-forward';
-import { sweepCsv } from './sweep-export.mjs?v=20261214-recover';
-import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261214-recover';
+import { sweepCsv } from './sweep-export.mjs?v=20261214-drive';
+import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261214-drive';
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261209-shared-compute';
-import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261214-recover';
-import { rightMethods, slamVariantName, geometrySlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-recover&vehicle=1&geom=2';
-import { echoProtocol } from './echo-comparison.mjs?v=20261214-recover&vehicle=1&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261214-drive';
+import { rightMethods, slamVariantName, geometrySlamRevision, driveSlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-drive&vehicle=1&geom=2';
+import { echoProtocol } from './echo-comparison.mjs?v=20261214-drive&vehicle=1&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261214-recover&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261214-recover';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261214-drive&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261214-drive';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261214-recover&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { createRunPreloader } from './run-preloader.mjs?v=20261214-recover';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261214-drive&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { createRunPreloader } from './run-preloader.mjs?v=20261214-drive';
 
 renderMath();
 const $ = id => document.getElementById(id), form = $('settings');
@@ -151,7 +151,7 @@ function fillSettings(input) {
       const method=['pair-ridge','pair-gbdt'].includes(value)?'pair-extra-trees':
         value==='spline-slam'?'spline-slam-range':canonicalRightMethod(value);
       const variant=key==='leftMethod'?input.leftSlamVariant:input.slamVariant;
-      field.value=isSplineSlam(method) && variant==='motion' ? method+':motion' : method;
+      field.value=method==='spline-slam-range' && variant==='motion' ? method+':motion' : method;
       continue;
     }
     if(['trajectory','leftSlamVariant','slamVariant','slamModel','slamInitialHeading','slamForwardOnly','directBank','directPredict'].includes(key))continue;
@@ -202,7 +202,7 @@ function updateSlamControl(event) {
     if(option && option.textContent!==name)option.textContent=name;
   }
   // The benchmark uses the right SLAM choice first, then the left.
-  const choice=menus.find(menu=>isSplineSlam(menu.value.split(':')[0]));
+  const choice=menus.find(menu=>menu.value.split(':')[0]==='spline-slam-range');
   const variant=choice?.value.split(':')[1]??'geometry';
   for(const option of $('deviceBenchmarkMethods').options){
     if(isSplineSlam(option.value))option.textContent=slamVariantName(option.value,variant,enabled?ap:'');
@@ -235,7 +235,7 @@ function settings() {
   return sceneFormInput();
 }
 function createLocalWorker(name) {
-  const revision = '20261214-recover';
+  const revision = '20261214-drive';
   return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}&vehicle=1&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
@@ -338,7 +338,9 @@ function serverSupportsLane(input) {
   if(input?.apMode && input.rightMethod==='spline-slam-range' && state.server?.directAP!==true)return false;
   const free=input?.rightMethod && isFreeSlam(input);
   if(input?.slamVariant==='matching' && !state.server?.wallMatchingRevision)return false;
-  if(input?.slamVariant && state.server?.geometrySlamRevision!==geometrySlamRevision)return false;
+  const drive=input?.rightMethod==='drive-slam' || input?.rightMethod==='drive-slam-survey';
+  if(drive ? state.server?.driveSlamRevision!==driveSlamRevision :
+    input?.slamVariant && state.server?.geometrySlamRevision!==geometrySlamRevision)return false;
   if(input?.directBank || (!input?.slamVariant && (free || input?.route==='free') && state.server?.freeSlamRevision!==freeSlamRevision))return false;
   if(input?.echoFitRevision && state.server?.echoFitRevision!==input.echoFitRevision)return false;
   if(input?.echoRegistrationRevision && state.server?.echoRegistrationRevision!==input.echoRegistrationRevision &&
@@ -356,6 +358,7 @@ function serverSupportsLane(input) {
   const method=input?.rightMethod;
   if(!method || method==='echoSpline')return true;
   if(!state.server?.rightMethods?.includes(method))return false;
+  if(drive)return !input.apMode;
   if(free || input.slamVariant==='geometry' || input.slamVariant==='matching')return method==='spline-slam'?state.server.slamEchoOnly===true:state.server.slamRangeOnly===true;
   if(input.scene==='layered' && input.wallSide==='upper' && [3,10].includes(input.vehicles) &&
       (input.route==='straight' || input.routeRevision===upperRouteRevision) &&
@@ -790,13 +793,13 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   const lane=(key,field,fallback)=>{
     const [menuId,choice='geometry']=(form.elements.namedItem(field)?.value??fallback).split(':');
     const saved=state.protocol?.[key],id=legacy?(key===first?'wmp':'wmf'):saved?.id??(saved?fallback:menuId);
-    const variant=saved?.slamVariant??choice;
+    const variant=rightMethods[id]?.slamVariant??saved?.slamVariant??choice;
     const apMode=saved?saved.parameters?.apMode:mode && mode!=='off' && usesAP(id,mode,variant)?mode:null;
     const fixedAPs=saved?.parameters?.fixedAPs ?? (apMode && apMode!=='off'?apLayouts[apMode]:undefined);
     const name=recordedMethodName(saved)??(isSplineSlam(id)
       ? slamVariantName(id,variant,apMode?apLabel(apMode):'')
       : rightMethods[id]?.name??'EchoSpline');
-    const inferred=isSplineSlam(id) && (!saved || ['starts-and-echoes','starts-echoes-ap','anchor-echoes-and-direct-ranges'].includes(saved.parameters?.poseInputs));
+    const inferred=isSplineSlam(id) && (!saved || ['starts-and-echoes','starts-echoes-ap','anchor-echoes-and-direct-ranges','drive-sensors-echoes-and-direct-ranges'].includes(saved.parameters?.poseInputs));
     return {id,variant,saved,apMode,fixedAPs,name,inferred,curve:id==='echoSpline'||!!rightMethods[id]?.curves};
   };
   const left=lane(first,'leftMethod','echoSpline'),right=lane(second,'rightMethod','wmp');
@@ -916,11 +919,14 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   $('slamSensorNote').hidden=!showSlam;
   if(showSlam){
     const key=slamSides.length===2?$('slamPoseSide').value:slamSides[0];
-    const {saved,id,apMode,overlay:poseOverlay,inferred:inferredEllipseFoci}=lanes[key];
+    const {saved,id,variant,apMode,overlay:poseOverlay,inferred:inferredEllipseFoci}=lanes[key];
     const anchors=lanes[key].fixedAPs;
-    const observations=id==='spline-slam-range'?'V1’s start, inter-vehicle distances, echoes':'Echoes';
+    const observations=id!=='spline-slam'?'V1’s start, inter-vehicle distances, echoes':'Echoes';
     $('slamSensorNote').textContent=anchors?.length
       ? observations+' and ranges to fixed '+(anchors.length===1?'AP':'APs')+' at '+anchors.map(([x,y])=>`(${x}, ${y})`.replaceAll('-','−')).join(', ')+' m.'
+      : variant==='drive' || variant==='drive-survey'
+      ? observations+', signed speed and yaw rate. Each vehicle reports heading once when it first moves. No APs. '+
+        (variant==='drive-survey'?'V1 starts at its exact position. Other starting positions have a 0.3 m standard deviation per axis.':'Only V1’s start is known. The initial fleet orientation may be ambiguous.')
       : bank
       ? localName+' uses only V1’s initial position and heading, direct distances and reflected ranges. The map uses estimated positions. Run computes a final wall. Step computes a wall through the selected snapshot.'
       : inferredEllipseFoci
@@ -984,7 +990,8 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   document.querySelectorAll('#methodMetrics [data-method-col]').forEach((th,i)=>{
     const item=i?right:left;
     const short=item.id==='gat-range-fit'?'GAT+GPR Fit':isSplineSlam(item.id)?
-      (item.variant==='motion'?'SLAM · Motion':item.apMode?'SLAM · 2 APs':'SLAM · Geometry'):
+      (item.id==='drive-slam'?'Drive SLAM':item.id==='drive-slam-survey'?'Drive + survey':
+       item.variant==='motion'?'SLAM · Motion':item.apMode?'SLAM · 2 APs':'SLAM · Geometry'):
       names[i].replace(/\s*\([^)]*\)/g,'').replace(/^EchoSpline-/,'');
     setMethodLabel(th,left.name===right.name?(i?'Right':'Left'):short);
     th.title=names[i];th.setAttribute('aria-label',names[i]);th.dataset.methodCol=i?'second':'first';
@@ -1482,7 +1489,7 @@ $('exportCsv').onclick = () => {
   const rows=[];let header;
   const withSide=!!protocol.echoSpline?.id || protocol.guarded?.id==='echoSpline';
   const slam=Object.keys(protocol).filter(key=>isSplineSlam(protocol[key]?.id));
-  const includeTrajectoryPose=slam.some(key=>['starts-and-echoes','starts-echoes-ap','anchor-echoes-and-direct-ranges'].includes(protocol[key].parameters?.poseInputs));
+  const includeTrajectoryPose=slam.some(key=>['starts-and-echoes','starts-echoes-ap','anchor-echoes-and-direct-ranges','drive-sensors-echoes-and-direct-ranges'].includes(protocol[key].parameters?.poseInputs));
   const poseMetric=slam.length>0 && (includeTrajectoryPose || slam.some(key=>protocol[key].parameters?.knownStartVehicles==='all'
     || state.frames.some(f=>f.methods?.[key]?.knownStartsWorld?.length)) ? 'all' : 'nonreference');
   for (const method of Object.keys(protocol)) {

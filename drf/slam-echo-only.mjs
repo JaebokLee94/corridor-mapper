@@ -134,7 +134,7 @@ function initialCurve({n,c,lo,hi}){
 
 // Approximate the last fitted spline by local tangent segments. A one-knot
 // continuation at its measured ends allows online registration just past the fit.
-function curveReflectors(curves,poses,spacing){
+export function curveReflectors(curves,poses,spacing){
   const walls=[];
   for(const curve of curves){
     let first=0;

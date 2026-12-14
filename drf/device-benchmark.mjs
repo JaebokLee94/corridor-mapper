@@ -1,11 +1,11 @@
-import {receiverWire,usesAP} from './slam-measurements.mjs?v=20261214-recover';
-import { checkLiveSlam, experimentSettings, simulatorPageSettings } from './experiment-settings.mjs?v=20261214-recover&vehicle=1&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { preparePublicScenario } from './public-measure.mjs?v=20261214-recover';
-import { workerMethod } from './method-client.mjs?v=20261214-recover&vehicle=1&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import {receiverWire,usesAP} from './slam-measurements.mjs?v=20261214-drive';
+import { checkLiveSlam, experimentSettings, simulatorPageSettings } from './experiment-settings.mjs?v=20261214-drive&vehicle=1&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { preparePublicScenario } from './public-measure.mjs?v=20261214-drive';
+import { workerMethod } from './method-client.mjs?v=20261214-drive&vehicle=1&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { createGrid } from './field.mjs?v=20261119-cnn-stride4';
 import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261209-shared-compute';
-import { activeRightMethods, isGatMethod, isSplineSlam, slamVariantName, supportsVehicleSelection } from './right-methods.mjs?v=20261214-recover&vehicle=1&geom=2';
-import { apLabel } from './ap-ranges.mjs?v=20261214-recover';
+import { activeRightMethods, rightMethods, isGatMethod, isSplineSlam, slamVariantName, supportsVehicleSelection } from './right-methods.mjs?v=20261214-drive&vehicle=1&geom=2';
+import { apLabel } from './ap-ranges.mjs?v=20261214-drive';
 import { percentile } from './statistics.mjs';
 
 export const benchmarkMethods = ['echoSpline', ...activeRightMethods];
@@ -172,7 +172,7 @@ export function expectedGpuStages(method, variant) {
 }
 const abortError = () => new DOMException('Benchmark cancelled', 'AbortError');
 function productionMethod(method, input, domain) {
-  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261214-recover&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1', import.meta.url), { type: 'module' });
+  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261214-drive&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1', import.meta.url), { type: 'module' });
   return workerMethod(worker, method === 'echoSpline' ? 'echoSpline' : 'guarded', input, domain);
 }
 
@@ -189,7 +189,9 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
     condition, jobs: supportsVehicleSelection(condition.input) ? plan : plan.filter(job => job.method !== 'vehicle-adaptive'),
   })).filter(({jobs}) => jobs.length);
   if (!schedule.length) throw new RangeError('Vehicle selection requires 10 vehicles and the upper wall.');
-  const measurementMethod = methods.find(isSplineSlam) ?? 'wmp';
+  // The survey contains every Drive sensor. The legacy range method may additionally need AP readings.
+  const driveMethod=['drive-slam-survey','drive-slam'].find(id=>methods.includes(id));
+  const measurementMethod = methods.includes('spline-slam-range')?'spline-slam-range':driveMethod??'wmp';
   const record = { schema: 'echomap-device-benchmark-v1', started: new Date().toISOString(), status: 'running',
     protocol: { snapshots: schedule.map(({condition}) => condition.input.snapshots), repeats, warmup, serial: true,
       timed: 'Sum of production estimator update milliseconds; initialization, generation, evaluation and rendering excluded',
@@ -228,9 +230,9 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
   }
   async function trial(scene, condition, job, references, retained) {
     const { id: variantId, ...override } = job.variant;
-    const { echoBackend, computeDevice, ...base } = condition.input;
+    const { echoBackend, computeDevice, leftMethod, leftSlamVariant, ...base } = condition.input;
     const requested = { ...base, ...override, rightMethod: job.method === 'echoSpline' ? 'wmp' : job.method };
-    const variant=condition.requestedVariant;
+    const variant=rightMethods[job.method]?.slamVariant??condition.requestedVariant;
     if(!usesAP(job.method,requested.apMode,variant))delete requested.apMode;
     if(variant)requested.slamVariant=variant;
     // Recompute method-specific calibration on the shared range sequence.
@@ -331,9 +333,11 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
         // Add fixed AP ranges once, then project only the requested sensors to each receiver.
         // Benchmark jobs select one receiver independently of the two display slots.
         const {leftMethod,leftSlamVariant,...base}=condition.input;
-        const requestedVariant=base.slamVariant??leftSlamVariant;
+        const requestedVariant=base.rightMethod==='spline-slam-range'?base.slamVariant:
+          leftMethod==='spline-slam-range'?leftSlamVariant:undefined;
         const apMode=usesAP(measurementMethod,base.apMode,requestedVariant)?base.apMode:undefined;
-        const measurementInput = normalize({ ...base, apMode, rightMethod: measurementMethod, slamVariant:requestedVariant });
+        const measurementInput = normalize({ ...base, apMode, rightMethod: measurementMethod, slamVariant:requestedVariant,
+          ...(driveMethod && driveMethod!==measurementMethod ? {leftMethod:driveMethod} : {}) });
         const measuredCondition = { ...condition, input: measurementInput, requestedVariant };
         const scene = await prepare(measurementInput, (t, total) => { check(); emit({ phase: 'preparing', message: condition.id + ' · measurements ' + t + '/' + total }); });
         check();

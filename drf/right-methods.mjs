@@ -1,3 +1,5 @@
+import {usesDrive} from './drive-sensors.mjs';
+
 // Fixed production settings. Experiment overrides are recorded in the exported protocol.
 export const echoFamilyDefaults=Object.freeze({
   cnnMapStride:4,cnnResidualWeight:.5,
@@ -16,6 +18,8 @@ export const rightMethods={
   'pair-extra-trees':{name:'EchoSpline-ExtraTrees (Computational Reduction)',curves:true,pairSelector:'extraTrees',description:'ExtraTrees selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
   'spline-slam':{name:'EchoSpline-SLAM (No Direct Ranges)',deprecated:true,curves:true,description:'Receives each vehicle’s surveyed start once. Causal range models estimate forward motion from pair-labelled echoes. EchoSpline fits the wall on the estimated tracks.'},
   'spline-slam-range':{name:'SLAM',curves:true,description:'Receives V1’s surveyed start, echoes and direct inter-vehicle distances. New estimates advance to the right without a heading sensor. Inter-vehicle distances constrain the vehicle formation. A trained prior supplies its world orientation and handedness, which remain ambiguous from ranges alone.'},
+  'drive-slam':{name:'Drive SLAM',curves:true,slamVariant:'drive',description:'Uses V1’s start, measured speed and yaw rate, a first-motion heading, direct distances and echoes without APs.'},
+  'drive-slam-survey':{name:'Drive SLAM + survey',curves:true,slamVariant:'drive-survey',description:'Adds one noisy survey of the other vehicles’ starting positions to Drive SLAM.'},
   // Retain EchoArc for shared URLs and saved runs; it is hidden from the menu.
   arc:{name:'EchoArc-CNN',curves:true,description:'Upper-arc ellipse votes and a frozen CNN. Peak probability threshold 0.70.'}
 };
@@ -33,19 +37,23 @@ export function supportsVehicleSelection(input){
 
 export const isGatMethod = id => id === 'gat' || id === 'gat-range-fit';
 
+const isRangeSlam=id=>id==='spline-slam' || id==='spline-slam-range';
 export function isSplineSlam(id) {
-  return id==='spline-slam' || id==='spline-slam-range';
+  return isRangeSlam(id) || usesDrive(id);
 }
 
 export const geometrySlamRevision='geometry-pairs-20261213';
+export const driveSlamRevision='drive-sensors-20261214';
+export const isDriveSlam=input=>usesDrive(input.rightMethod);
 export const wallMatchingRevision='wall-matching-20261213';
 export const supportsWallMatching=input=>input.rightMethod==='spline-slam' && Number(input.vehicles)===3 &&
   input.wallSide==='upper' && input.route==='free';
 export const usesWallMatching=input=>input.slamVariant==='matching' ||
   (input.slamVariant==null && input.slamModel===wallMatchingRevision);
-export const isGeometrySlam=input=>isSplineSlam(input.rightMethod) &&
+export const isGeometrySlam=input=>isRangeSlam(input.rightMethod) &&
   (usesWallMatching(input) || input.slamVariant==='geometry' || (input.slamVariant==null && input.slamModel===geometrySlamRevision));
 export const slamVariantName=(id,variant='geometry',ap='')=>
+  usesDrive(id) ? rightMethods[id].name :
   id==='spline-slam-range'
     ? (variant==='motion'?'SLAM (Motion prior)':`SLAM (Geometry only${ap?' · '+ap:''})`)
     :
@@ -53,13 +61,13 @@ export const slamVariantName=(id,variant='geometry',ap='')=>
 
 // Only a recorded revision selects the retired physical receiver.
 export const freeSlamRevision='free-range-20261213';
-export const isFreeSlam=input=>isSplineSlam(input.rightMethod) && input.slamVariant==null && input.slamModel===freeSlamRevision;
+export const isFreeSlam=input=>isRangeSlam(input.rightMethod) && input.slamVariant==null && input.slamModel===freeSlamRevision;
 export const freeSlamName=id=>id==='spline-slam-range'
   ? 'EchoSpline-SLAM (Direct · no training)' : 'EchoSpline-SLAM (No Direct · no training)';
 
 // The range-only worker receives a model ID; route generation stays outside the receiver.
 export function upperSlamRevision(input) {
-  if (!isSplineSlam(input.rightMethod) || ![3,10].includes(input.vehicles) ||
+  if (!isRangeSlam(input.rightMethod) || ![3,10].includes(input.vehicles) ||
       !Number.isInteger(input.snapshots) || input.snapshots<1 || input.snapshots>100) return null;
   if ([generalForwardRevision,upperForwardRevision,upperTrainedRevision].includes(input.slamModel)) return input.slamModel;
   if (input.scene!=='paper-upper') return null;
@@ -73,7 +81,7 @@ export const usesUpperTrainedSlam = input => upperSlamRevision(input)!==null;
 // Expose the declared wall topology to the receiver. No seed, dimensions or
 // simulated positions are needed to select the layered range model.
 export function layeredSlamMode(input) {
-  if (!isSplineSlam(input.rightMethod) || !input.slamForwardOnly || ![3,10].includes(input.vehicles) ||
+  if (!isRangeSlam(input.rightMethod) || !input.slamForwardOnly || ![3,10].includes(input.vehicles) ||
       !Number.isInteger(input.snapshots) || input.snapshots<1 || input.snapshots>100) return null;
   if (['upper','lower','both','straight','random'].includes(input.layeredSlamMode)) return input.layeredSlamMode;
   if (input.scene!=='layered') return null;

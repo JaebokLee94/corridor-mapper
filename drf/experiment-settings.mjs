@@ -1,15 +1,15 @@
 import {upperMapRevision} from './upper-map-revision.mjs?v=20261208-upper-map-speed';
-import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261214-recover&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261214-drive&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
-import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261214-recover';
-import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261214-recover';
+import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261214-drive';
+import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261214-drive';
 import {echoFitRevision,isSpatialInitializer,spatialInitializer} from './echospline-spatial.mjs?v=20261213-consensus';
-import {liveAPMode} from './ap-ranges.mjs?v=20261214-recover';
-import {usesAP} from './slam-measurements.mjs?v=20261214-recover';
-import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261214-recover';
+import {liveAPMode} from './ap-ranges.mjs?v=20261214-drive';
+import {usesAP} from './slam-measurements.mjs?v=20261214-drive';
+import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261214-drive';
 
-import { supportsVehicleSelection,supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261214-recover&vehicle=1&geom=2';
-import { computationDevice } from './compute-device.mjs?v=20261214-recover&vehicle=1';
+import { supportsVehicleSelection,supportsWallMatching,wallMatchingRevision,geometrySlamRevision, driveSlamRevision, isDriveSlam, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261214-drive&vehicle=1&geom=2';
+import { computationDevice } from './compute-device.mjs?v=20261214-drive&vehicle=1';
 
 export const echoRegistrationRevision='echo-hypotheses-20261214';
 export const echoRegistrationRevisions=Object.freeze([echoRegistrationRevision,'echo-window-20261214','echo-register-20261214']);
@@ -56,7 +56,7 @@ function comparisonSettings(raw){
   const result=experimentSettings(base);
   if(raw.rightMethod==='echoSpline')result.rightMethod='echoSpline';
   if(id!=='echoSpline')result.leftMethod=id;
-  if(isSplineSlam(id))result.leftSlamVariant=leftSlamVariant??'geometry';
+  if(isSplineSlam(id))result.leftSlamVariant=rightMethods[id].slamVariant??leftSlamVariant??'geometry';
   const left=comparisonLane({...result,apMode:raw.apMode,directMotionRevision:raw.directMotionRevision,echoRegistrationRevision:raw.echoRegistrationRevision},'echoSpline').input;
   if(left.directMotionRevision)result.directMotionRevision=left.directMotionRevision;
   if(left.echoRegistrationRevision)result.echoRegistrationRevision=left.echoRegistrationRevision;
@@ -136,12 +136,13 @@ export function experimentSettings(raw={}) {
   if(method==='vehicle-adaptive'&&!supportsVehicleSelection(input))
     throw new RangeError('EchoSpline-Adaptive needs an upper wall and 10 vehicles.');
   if(input.route!=='free' && raw.mapCalibration===wall100Revision && [3,10].includes(input.vehicles) && (!raw.splineInitializer || raw.splineInitializer==='spatial-tangent-20261204'))input.mapCalibration=wall100Revision;
-  const physical=isSplineSlam(method) && raw.slamVariant==null && raw.slamModel===freeSlamRevision;
+  const drive=isDriveSlam({rightMethod:method});
+  const physical=!drive && isSplineSlam(method) && raw.slamVariant==null && raw.slamModel===freeSlamRevision;
   const geometry=raw.slamModel===geometrySlamRevision || (input.route==='free' && !physical);
-  const variant=isSplineSlam(method)?(raw.slamVariant??(raw.slamModel===wallMatchingRevision?'matching':geometry?'geometry':undefined)):undefined;
+  const variant=isSplineSlam(method)?(rightMethods[method].slamVariant??raw.slamVariant??(raw.slamModel===wallMatchingRevision?'matching':geometry?'geometry':undefined)):undefined;
   if(variant!=null){
     if(variant==='matching'&&!supportsWallMatching({...input,rightMethod:method}))throw new RangeError('Wall matching requires a recorded echo-only run with three vehicles on the free upper-wall route');
-    if(!['geometry','motion','matching'].includes(variant))throw new RangeError('Unknown SLAM variant');
+    if(!drive && !['geometry','motion','matching'].includes(variant))throw new RangeError('Unknown SLAM variant');
     input.slamVariant=variant;
   }
   if(input.apMode && (!usesAP(method,input.apMode,variant) || physical))
@@ -220,8 +221,8 @@ export function experimentSettings(raw={}) {
     input.directMotionRevision=directMotionRevision;
     if(echoRegistrationRevisions.includes(raw.echoRegistrationRevision))input.echoRegistrationRevision=raw.echoRegistrationRevision;
   }
-  if(physical || variant==='geometry' || variant==='matching'){
-    input.slamModel=physical?freeSlamRevision:variant==='matching'?wallMatchingRevision:geometrySlamRevision;
+  if(physical || drive || variant==='geometry' || variant==='matching'){
+    input.slamModel=physical?freeSlamRevision:drive?driveSlamRevision:variant==='matching'?wallMatchingRevision:geometrySlamRevision;
     delete input.slamForwardOnly;
     delete input.slamInitialHeading;
     delete input.requireInitialV1Heading;

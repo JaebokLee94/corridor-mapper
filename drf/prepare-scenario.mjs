@@ -1,5 +1,5 @@
-import { normalizeInput, measurementInput, createSceneGeometry, generateTruthSnapshot, measureTruthSnapshot, generateSnapshot } from './scenario.mjs?v=20261214-recover';
-import { getTruthBundle } from './truth-cache.mjs?v=20261214-recover';
+import { normalizeInput, measurementInput, createSceneGeometry, generateTruthSnapshot, measureTruthSnapshot, generateSnapshot } from './scenario.mjs?v=20261214-drive';
+import { getTruthBundle } from './truth-cache.mjs?v=20261214-drive';
 
 const eligible = input => input.seed >= 1 && input.seed <= 10 && input.vehicles <= 10;
 /** Read existing raw paths only. A miss must never generate paths, add noise or
@@ -33,9 +33,9 @@ function yieldGeneration() {
  * Work and memory are unchanged; generateSnapshot owns all numerical operations.
  */
 async function prepareUncached(input, measuredInput, progress, yieldTask, onMeasured) {
-  const started = performance.now(), geometry = createSceneGeometry(input), truth = [], wire = [];
+  const started = performance.now(), geometry = createSceneGeometry(input), truth = [], wire = [], driveHeadings=[];
   for (let t = 1; t <= input.snapshots; t++) {
-    const result = generateSnapshot(measuredInput, geometry.spans, t, geometry.wallModel);
+    const result = generateSnapshot(measuredInput, geometry.spans, t, geometry.wallModel,truth.at(-1)?.p,driveHeadings);
     truth.push(result.truth); wire.push(result.wire); progress(t, input.snapshots);
     onMeasured?.(wire, geometry.domain);
     await yieldTask();
@@ -83,11 +83,11 @@ export function createScenarioPreparer({ cache = { getTruthBundle }, yieldTask =
     });
     onCache({ source, vehicles: bundle.vehicles, snapshots: bundle.snapshots });
     onPhase('measuring');
-    const truth = [], wire = [];
+    const truth = [], wire = [], driveHeadings=[];
     for (let t = 1; t <= input.snapshots; t++) {
       // Also checks cancellation after an asynchronous disk/network cache read.
       report(t);
-      const measured = measureTruthSnapshot(measuredInput, bundle.truth[t - 1], truth.at(-1)?.p, bundle.geometry.spans);
+      const measured = measureTruthSnapshot(measuredInput, bundle.truth[t - 1], truth.at(-1)?.p, bundle.geometry.spans,driveHeadings);
       truth.push(measured.truth); wire.push(measured.wire);
       onMeasured?.(wire, bundle.geometry.domain);
       if (t % 8 === 0) await yieldTask();

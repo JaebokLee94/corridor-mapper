@@ -24,7 +24,7 @@ import { percentile } from '../../drf/statistics.mjs';
 import { aggregateRuns } from '../../drf/sweep.mjs';
 
 import { setMethodLabel } from '../../drf/method-label.mjs';
-import { generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, upperTrainedRevision, usesUpperTrainedSlam, slamAlgorithmRevision, rightMethods,slamVariantName,geometrySlamRevision,freeSlamRevision,isFreeSlam,recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam } from '../../drf/right-methods.mjs';
+import { generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, upperTrainedRevision, usesUpperTrainedSlam, slamAlgorithmRevision, rightMethods,slamVariantName,geometrySlamRevision,driveSlamRevision,freeSlamRevision,isFreeSlam,recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam } from '../../drf/right-methods.mjs';
 
 const source=readFileSync(process.env.DRF_APP_SOURCE || new URL('../../drf/app.mjs',import.meta.url),'utf8');
 const section=(start,end)=>{
@@ -95,8 +95,8 @@ test('bare visits accept the entire uint32 seed range while explicit seeds and r
 });
 
 test('new SLAM runs require the matching solver revision and the selected sensors',()=>{
-  const state={server:{independentMethods:true,rightMethods:['spline-slam','spline-slam-range','wmp']}};
-  const context=vm.createContext({state,isFreeSlam,freeSlamRevision,geometrySlamRevision,nearEchoRevision,nearDirectRevision,closeFleetMotionRevision,upperEstimatorRevision,upperRouteRevision,generalForwardRevision,slamAlgorithmRevision,usesUpperTrainedSlam,upperSlamRevision,upperForwardRevision,upperTrainedRevision});
+  const state={server:{independentMethods:true,rightMethods:['spline-slam','spline-slam-range','drive-slam','drive-slam-survey','wmp']}};
+  const context=vm.createContext({state,isFreeSlam,freeSlamRevision,geometrySlamRevision,driveSlamRevision,nearEchoRevision,nearDirectRevision,closeFleetMotionRevision,upperEstimatorRevision,upperRouteRevision,generalForwardRevision,slamAlgorithmRevision,usesUpperTrainedSlam,upperSlamRevision,upperForwardRevision,upperTrainedRevision});
   vm.runInContext(section('function supportsServerRun','function renderExportControls'),context);
   const can=rightMethod=>context.supportsServerRun({rightMethod});
   assert.equal(can('wmp'),true);
@@ -138,6 +138,13 @@ test('new SLAM runs require the matching solver revision and the selected sensor
     assert.equal(context.supportsServerRun(trained),false);
     state.server.geometrySlamRevision=geometrySlamRevision;
     assert.equal(context.supportsServerRun(trained),true);
+  }
+  for(const rightMethod of ['drive-slam','drive-slam-survey']){
+    const drive={...latest,rightMethod};
+    for(const revision of [undefined,'stale',driveSlamRevision]){
+      state.server.driveSlamRevision=revision;
+      assert.equal(context.supportsServerRun(drive),revision===driveSlamRevision);
+    }
   }
   const entrance={...latest,slamVariant:'geometry',apMode:'entry2'};
   state.server.apRanges=true;
@@ -418,7 +425,7 @@ test('SLAM model changes rerun completed measurements with the same seed and upd
     const fire=(id,value)=>{$(id).value=value;$(id).dispatchEvent(new window.Event('change',{bubbles:true}));};
     fire('rightMethod','spline-slam-range:motion');
     const options=[...$('deviceBenchmarkMethods').options].filter(o=>isSplineSlam(o.value));
-    assert.deepEqual(options.map(o=>o.text),['SLAM (Motion prior)']);
+    assert.deepEqual(options.map(o=>o.text),['SLAM (Motion prior)','Drive SLAM','Drive SLAM + survey']);
     fire('rightMethod','wmp');
     assert.equal(window.settings().slamVariant,undefined);
     assert.deepEqual(options.map(o=>o.text),options.map(o=>slamVariantName(o.value)));
@@ -462,7 +469,9 @@ test('left and right selections rerun with the same wall, survive sharing and ke
     for(const [left,right] of [['gat','vehicle-adaptive'],['vehicle-adaptive','echoSpline'],['vehicle-adaptive','vehicle-adaptive'],
       ['pair-extra-trees','echoSpline'],['wmp','pair-extra-trees'],
       ['pair-extra-trees','pair-extra-trees'],['spline-slam-range:motion','spline-slam-range'],['spline-slam-range','spline-slam-range'],
-      ['spline-slam-range','echoSpline'],['spline-slam-range','spline-slam-range:motion']]){
+      ['spline-slam-range','echoSpline'],['spline-slam-range','spline-slam-range:motion'],
+      ['drive-slam','spline-slam-range'],['spline-slam-range','drive-slam-survey'],
+      ['drive-slam-survey','drive-slam'],['drive-slam','drive-slam-survey']]){
       const count=runs.length;
       fire('leftMethod',left);fire('rightMethod',right);
       assert.equal(runs.length,count+2);
@@ -476,12 +485,12 @@ test('left and right selections rerun with the same wall, survive sharing and ke
         assert.equal(input.apMode,'single');
         assert.deepEqual([...form.elements.apMode.options].filter(o=>!o.hidden).map(o=>o.value),['off','single','shadow']);
         for(const [method,side] of [[left,'echoSpline'],[right,'guarded']])
-          assert.equal(comparisonLane(input,side).input.apMode,isSplineSlam(method)?'single':undefined);
+          assert.equal(comparisonLane(input,side).input.apMode,method==='spline-slam-range'?'single':undefined);
       }
       if(left==='spline-slam-range' && right.endsWith(':motion')){
         assert.equal(input.apMode,'single');assert.equal(input.leftSlamVariant,'geometry');assert.equal(input.slamVariant,'motion');
         const options=[...$('deviceBenchmarkMethods').options].filter(o=>isSplineSlam(o.value));
-        assert.deepEqual(options.map(o=>o.text),[slamVariantName('spline-slam-range','motion')]);
+        assert.deepEqual(options.map(o=>o.text),[slamVariantName('spline-slam-range','motion'),'Drive SLAM','Drive SLAM + survey']);
       }
       await $('shareButton').onclick();
       const saved=JSON.parse(decodeURIComponent(new URL($('shareLink').value).hash.slice(4)));
@@ -1649,7 +1658,7 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       state.scenario.truth=snapshots.map(({t})=>({t,p:[[t,2],[t+5,3]]}));
       state.methodFrames.guarded=[1,2].map(t=>({...sample(t,t*12),result:{ms:1,anchorWorld:[1,2],estimatedPoses:[[t,2],[t+8,7]]},evaluation:{poseRmseM:5}}));
       $('slamVehicleDetails').open=true;
-      for(const rightMethod of ['spline-slam-range'])for(const variant of ['motion','geometry']){
+      for(const [rightMethod,variant] of [['spline-slam-range','motion'],['spline-slam-range','geometry'],['drive-slam','drive'],['drive-slam-survey','drive-survey']]){
         $('rightMethod').value=rightMethod+(variant==='motion'?':motion':'');
         for(const method of ['compare','guarded']){
           state.method=method;state.replay=true;
@@ -1668,6 +1677,11 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
             assert.deepEqual(shown.slamOverlay.estimated,[[t,2],[t+8,7]]);
             assert.deepEqual(shown.slamOverlay.reference,[[t,2],[t+5,3]]);
             assert.equal($('slamVehicleDetails').hidden,false);
+            if(variant.startsWith('drive')){
+              assert.match($('slamSensorNote').textContent,/signed speed and yaw rate.*No APs/);
+              assert.match($('slamSensorNote').textContent,variant==='drive-survey'?/0\.3\s+m standard deviation/:/Only V1/);
+              assert.equal($('slamAPLegend').hidden,true);
+            }
             assert.doesNotMatch($('slamTableCaption').textContent,/V1 start/);
             assert.equal($('slamAnchorLegend'),null);
             assert.equal($('slamStartColumn').hidden,true);

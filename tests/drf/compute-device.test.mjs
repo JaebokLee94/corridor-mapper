@@ -9,7 +9,7 @@ import { EchoComparison } from '../../drf/echo-comparison.mjs';
 import { computationDevice } from '../../drf/compute-device.mjs';
 import { comparisonLane, customComparison, pairFitRevision, experimentSettings, simulatorSettings, slamReceiverSettings } from '../../drf/experiment-settings.mjs';
 import { workerMethod } from '../../drf/method-client.mjs';
-import { isGatMethod, isSplineSlam, isFreeSlam, isGeometrySlam, layeredSlamMode, usesUpperTrainedSlam, upperForwardRevision, canonicalRightMethod } from '../../drf/right-methods.mjs';
+import { isGatMethod, isSplineSlam, isFreeSlam, isGeometrySlam, isDriveSlam, layeredSlamMode, usesUpperTrainedSlam, upperForwardRevision, canonicalRightMethod } from '../../drf/right-methods.mjs';
 
 test('CPU overrides every stage; mixed CNN and old spline GPU links remain explicit',()=>{
   for(const method of ['spline-cnn','spline-cnn-fast']){
@@ -102,7 +102,7 @@ test('current and migrated CNN requests initialize only the selected CPU, fleet 
     [{vehicles:3,computeDevice:'gpu'},true,true],
   ]){
     const allocated={spline:0,neural:0},closed={spline:0,neural:0};
-    const context=vm.createContext({comparisonLane,customComparison,pairFitRevision,knownSplineRecipe,configureKnownSpline,wallConfiguration,calibrationFor,createMapCorrection,computationDevice,canonicalRightMethod,isGatMethod,isSplineSlam,isFreeSlam,isGeometrySlam,slamReceiverSettings,layeredSlamMode,usesUpperTrainedSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
+    const context=vm.createContext({comparisonLane,customComparison,pairFitRevision,knownSplineRecipe,configureKnownSpline,wallConfiguration,calibrationFor,createMapCorrection,computationDevice,canonicalRightMethod,isGatMethod,isSplineSlam,isFreeSlam,isGeometrySlam,isDriveSlam,slamReceiverSettings,layeredSlamMode,usesUpperTrainedSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
       EchoSpline:class {constructor(){this.grid={};}},modelData:async()=>({}),
       neuralRuntime:async name=>{assert.equal(name,'spline-cnn-fast');return {weights:{'start.weight':{shape:[3,3,23,64]}}};},
       createSplineGpu:async()=>{allocated.spline++;return {destroy(){closed.spline++;}};},
@@ -152,7 +152,7 @@ test('combined comparisons allocate each spline stage independently and share on
     const allocations=[];
     const context=vm.createContext({comparisonLane,customComparison,pairFitRevision,knownSplineRecipe,configureKnownSpline,wallConfiguration,calibrationFor,createMapCorrection,
       computationDevice:(_input,method)=>({requested:'auto',neural:false,spline:method==='echoSpline'?leftGpu:rightGpu}),
-      canonicalRightMethod,isGatMethod,isSplineSlam,isFreeSlam,isGeometrySlam,slamReceiverSettings,layeredSlamMode,usesUpperTrainedSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
+      canonicalRightMethod,isGatMethod,isSplineSlam,isFreeSlam,isGeometrySlam,isDriveSlam,slamReceiverSettings,layeredSlamMode,usesUpperTrainedSlam,spatialInitializer,previousSpatialInitializer,echoProtocol:input=>({guarded:{},echoSpline:{parameters:{initializer:input.splineInitializer??spatialInitializer}}}),rightMethods:{'spline-cnn-fast':{}},
       EchoSpline:class {constructor(options){this.options=options;this.initializer=options.initializer??spatialInitializer;this.fixedSupport=options.support??(this.initializer===spatialInitializer?null:8);this.grid={};}},
       neuralRuntime:async()=>({weights:{'start.weight':{shape:[1,1,23]}}}),modelData:async()=>({}),createSplineGpu:async()=>{const gpu={destroy(){}};allocations.push(gpu);return gpu;},
     });

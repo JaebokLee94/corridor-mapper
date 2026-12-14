@@ -31,7 +31,7 @@ const CHI2_001 = Object.freeze([10.827566170662733, 13.815510557964274, 16.26623
   26.124481558376143, 27.87716487125657, 29.588298445074418, 31.264133620239992,
   32.90949040736022, 34.52817897487089, 36.123273680398135, 37.69729821835383,
   39.25235479076847, 40.79021670690252, 42.31239633167997]);
-const SNAP_KEYS = new Set(["t", "configs", "slamAnchorStart", "slamAnchorHeadingRad", "slamDirectRanges", "slamKnownStarts", "slamAP"]), CONFIG_KEYS = new Set(["i", "j", "pHat_i", "pHat_j", "Sigma_i", "Sigma_j", "paths"]),
+const SNAP_KEYS = new Set(["t", "configs", "slamAnchorStart", "slamAnchorHeadingRad", "slamDirectRanges", "slamKnownStarts", "slamAP", "slamDrive", "slamDriveStarts"]), CONFIG_KEYS = new Set(["i", "j", "pHat_i", "pHat_j", "Sigma_i", "Sigma_j", "paths"]),
   PATH_KEYS = new Set(["dHat", "sigmaD"]), OPTION_KEYS = new Set(Object.keys(DEFAULTS)),
   PREPARE_KEYS = new Set(["clustering"]);
 const DIRECT_RANGE_KEYS = new Set(["i", "j", "dHat", "sigmaD"]);

@@ -222,6 +222,26 @@ test('benchmark projects single AP readings only to the geometry worker for mixe
   }
 });
 
+test('one benchmark recording supplies each Drive method, AP solver and non-SLAM method only its own sensors',async()=>{
+  const direct='spline-slam-range',drive='drive-slam',survey='drive-slam-survey',p=[[4,5],[1,2],[5,8]];
+  for(const methods of [[drive],[drive,survey],[survey,drive,direct,'echoSpline'],[direct,drive,survey]]){
+    const cases=benchmarkCases({...base,scene:'layered',snapshots:100,route:'free',leftMethod:direct,
+      leftSlamVariant:'geometry',rightMethod:drive,apMode:'single'});
+    const f=fixture();
+    const record=await startDeviceBenchmark({cases,methods,repeats:1,warmup:false,
+      prepare:async input=>withSlamMeasurements({...scene,input,truth:[{p},{p}]},input.rightMethod,input),
+      makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
+    assert.equal(record.status,'complete',record.error);
+    for(const {method,input,sensors} of f.calls){
+      assert(!input.leftMethod);
+      assert.equal(input.apMode,method===direct?'single':undefined);
+      assert.equal(sensors[0].includes('slamDriveStarts'),method===survey);
+      assert.equal(sensors[1].includes('slamDrive'),method===drive||method===survey);
+      assert.equal(sensors[1].includes('slamAP'),method===direct);
+    }
+  }
+});
+
 test('archived benchmark inputs preserve their recorded initial course while new cases omit it',async()=>{
   const {generateScenario}=await import('../../drf/scenario.mjs');
   const publicCases=benchmarkCases({...base,rightMethod:'wmp',trajectory:'slam-curved',slamInitialHeading:true});

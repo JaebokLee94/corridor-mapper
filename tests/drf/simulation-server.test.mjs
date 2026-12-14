@@ -76,12 +76,13 @@ test('local service rejects foreign origins, DNS rebinding, non-JSON and private
   assert.deepEqual(health.echoRegistrationRevisions, [health.echoRegistrationRevision, 'echo-window-20261214', 'echo-register-20261214']);
   assert.equal(health.freeSlamRevision, 'free-range-20261213');
   assert.equal(health.geometrySlamRevision, 'geometry-pairs-20261213');
+  assert.equal(health.driveSlamRevision, 'drive-sensors-20261214');
   assert.equal(health.slamEchoOnly, false);
   assert(!health.rightMethods.includes('spline-slam'));
   assert.deepEqual(health.apModes,['single','shadow']);
   assert.equal(health.slamRangeOnly, true);
   assert.equal(health.slamAlgorithmRevision, 'cooperative-echo-gaps-20261207');
-  for(const id of ['wmp','spline-cnn-fast'])assert.ok(health.rightMethods.includes(id),`Advertised method: ${id}`);
+  for(const id of ['wmp','spline-cnn-fast','drive-slam','drive-slam-survey'])assert.ok(health.rightMethods.includes(id),`Advertised method: ${id}`);
   assert.equal(health.rightMethods.includes('spline-cnn'),false,'Retired CNN is not an active server method');
   const hostileHost = await new Promise((resolve, reject) => {
     http.get(base + '/api/health', { headers: { Host: 'attacker.example' } }, response => { response.resume(); resolve(response.statusCode); }).on('error', reject);
