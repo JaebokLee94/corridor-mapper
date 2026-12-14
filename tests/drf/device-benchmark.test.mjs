@@ -66,8 +66,34 @@ test('current CNN includes all three device variants and rotates their measured 
   assert.deepEqual(plan.filter(p=>p.round===2).map(p=>p.variant.id),['neural-gpu','cpu','gpu']);
 });
 
-test('benchmark excludes the retired receiver and supplies V1 and measured ranges to both SLAM variants',async()=>{
-  for(const id of ['gbdt','spline-slam']){
+test('adaptive benchmarking skips unsupported jobs before preparation and counts only scheduled trials',async()=>{
+  const method='vehicle-adaptive', input={...base,scene:'layered',route:'random',vehicles:10,leftMethod:method,rightMethod:method};
+  const cases=benchmarkCases(input,'matrix');
+  for(const methods of [[method],['echoSpline',method]]){
+    const f=fixture(), prepared=[];
+    const record=await startDeviceBenchmark({cases,methods,repeats:1,warmup:false,
+      prepare:async settings=>{prepared.push(settings.vehicles);return scene;},
+      makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
+    assert.equal(record.status,'complete',record.error);
+    assert.deepEqual(prepared,methods.length===1?[10,10]:[3,10,3,10]);
+    assert.equal(record.protocol.snapshots.length,prepared.length);
+    assert.equal(record.total,methods.length===1?4:12);
+    assert.equal(record.completed,record.total);
+    assert.deepEqual(record.trials.filter(t=>t.method===method).map(t=>[t.caseId,t.variant.id]),[
+      ['simple-10','cpu'],['simple-10','gpu'],['rugged-10','cpu'],['rugged-10','gpu']]);
+  }
+  for(const settings of [base,{...base,scene:'layered',wallSide:'lower',vehicles:10}])
+    assert.throws(()=>startDeviceBenchmark({cases:benchmarkCases(settings),methods:[method]}),/10 vehicles/);
+});
+
+test('prior pair results remain readable when the methods leave the benchmark menu',()=>{
+  const ids=['pair-ridge','pair-gbdt'];
+  const summary=ids.map(method=>({caseId:'current',method,device:'cpu',n:1,finalMapF1:.82}));
+  assert.deepEqual(benchmarkDisplayRows({summary,trials:[]}).map(row=>row.method),ids);
+});
+
+test('benchmark excludes the retired receivers and supplies V1 and measured ranges to both SLAM variants',async()=>{
+  for(const id of ['gbdt','spline-slam','pair-ridge','pair-gbdt']){
     assert(!benchmarkMethods.includes(id));
     assert.throws(()=>benchmarkPlan([id],1,false),/supported methods/);
   }
@@ -76,7 +102,7 @@ test('benchmark excludes the retired receiver and supplies V1 and measured range
     assert.throws(()=>benchmarkCases(retired),/retired/);
     assert.throws(()=>sweepJobs(retired,[.4],[0],[1]),/retired/);
   }
-  assert.ok(benchmarkMethods.includes('pair-gbdt'));
+  assert.ok(benchmarkMethods.includes('pair-extra-trees'));
   const expected='spline-slam-range',methods=[expected];
   for(const slamVariant of ['geometry','motion']){
     const f=fixture(),preparations=[];

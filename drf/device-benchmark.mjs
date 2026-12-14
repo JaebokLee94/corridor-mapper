@@ -1,10 +1,10 @@
 import {receiverWire,usesAP} from './slam-measurements.mjs?v=20261214-hyp';
-import { checkLiveSlam, experimentSettings, simulatorPageSettings } from './experiment-settings.mjs?v=20261214-hyp&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { checkLiveSlam, experimentSettings, simulatorPageSettings } from './experiment-settings.mjs?v=20261214-hyp&vehicle=1&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { preparePublicScenario } from './public-measure.mjs?v=20261214-hyp';
-import { workerMethod } from './method-client.mjs?v=20261214-hyp&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { workerMethod } from './method-client.mjs?v=20261214-hyp&vehicle=1&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { createGrid } from './field.mjs?v=20261119-cnn-stride4';
 import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261209-shared-compute';
-import { activeRightMethods, isGatMethod, isSplineSlam, slamVariantName } from './right-methods.mjs?v=20261214-hyp&geom=2';
+import { activeRightMethods, isGatMethod, isSplineSlam, slamVariantName, supportsVehicleSelection } from './right-methods.mjs?v=20261214-hyp&vehicle=1&geom=2';
 import { apLabel } from './ap-ranges.mjs?v=20261214-hyp';
 import { percentile } from './statistics.mjs';
 
@@ -13,9 +13,12 @@ export function benchmarkCases(base, scope = 'current') {
   checkLiveSlam(base);
   if (scope === 'current') return [{ id: 'current', publicSettings:true, input: simulatorPageSettings(base) }];
   if (scope !== 'matrix') throw new Error('Unknown benchmark conditions');
+  // A ten-vehicle display slot must not prevent preparing the three-vehicle controls.
+  const small = { ...base };
+  for (const slot of ['leftMethod', 'rightMethod']) if (small[slot] === 'vehicle-adaptive') delete small[slot];
   return ['simple', 'rugged'].flatMap(wall => [3, 10].map(vehicles => ({
     id: wall + '-' + vehicles, publicSettings:true,
-    input: simulatorPageSettings({ ...base, vehicles,
+    input: simulatorPageSettings({ ...(vehicles === 3 ? small : base), vehicles,
       sigmaP: 0, sigmaD: .4, roughness: 0, lambda0: 0, resolution: .6, specular: true,
       ...(wall === 'simple' ? { sigmaM: 6, deltaM: 20, sigmaDGeometry: .33, deltaD: 4 }
         : { sigmaM: 11.7, deltaM: 9, sigmaDGeometry: 2.72, deltaD: 1 }) }),
@@ -169,7 +172,7 @@ export function expectedGpuStages(method, variant) {
 }
 const abortError = () => new DOMException('Benchmark cancelled', 'AbortError');
 function productionMethod(method, input, domain) {
-  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261214-hyp&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1', import.meta.url), { type: 'module' });
+  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261214-hyp&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1', import.meta.url), { type: 'module' });
   return workerMethod(worker, method === 'echoSpline' ? 'echoSpline' : 'guarded', input, domain);
 }
 
@@ -182,16 +185,21 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
   makeEvaluator = (scene, input) => createPSPTEvaluator(scene, createGrid(input.grid, input.grid, scene.domain)),
   page = globalThis.document, localSave = false, source = null } = {}) {
   const plan = benchmarkPlan(methods, repeats, warmup), controller = new AbortController();
+  const schedule = cases.map(condition => ({
+    condition, jobs: supportsVehicleSelection(condition.input) ? plan : plan.filter(job => job.method !== 'vehicle-adaptive'),
+  })).filter(({jobs}) => jobs.length);
+  if (!schedule.length) throw new RangeError('Vehicle selection requires 10 vehicles and the upper wall.');
   const measurementMethod = methods.find(isSplineSlam) ?? 'wmp';
   const record = { schema: 'echomap-device-benchmark-v1', started: new Date().toISOString(), status: 'running',
-    protocol: { snapshots: cases.map(c => c.input.snapshots), repeats, warmup, serial: true,
+    protocol: { snapshots: schedule.map(({condition}) => condition.input.snapshots), repeats, warmup, serial: true,
       timed: 'Sum of production estimator update milliseconds; initialization, generation, evaluation and rendering excluded',
       parity: 'Every prefix compared with the first completed CPU run; all prefix hashes and errors retained. Selected full frames use zero-based frameIndices: first, last, first difference and largest geometric differences.',
       hiddenPolicy: 'Abort hidden trials, retain their failure records and retry at most twice after the page becomes visible',
       initializationRetry: 'Retry Estimator worker failed only before initialization and before any estimator output; at most two additional attempts. CPU reference failure stops the benchmark.',
       acceptance: { maxVertexDistanceM: .002, maxMapF1Difference: .000001, sameCurveShape: true, nonCurveGeometry: 'exact', genuineGpuCalls: true },
       patchDifference: 'Diagnostic only: matched candidate ids; conservative displacement bound over normalized quadratic patch parameter [-1,1]. Discrete changes count nonnumeric leaves and added/removed fields; acceptance is unchanged.' },
-    userAgent: globalThis.navigator?.userAgent ?? 'test', source, cases: [], trials: [], summary: [], total: cases.length * plan.length, completed: 0 };
+    userAgent: globalThis.navigator?.userAgent ?? 'test', source, cases: [], trials: [], summary: [],
+    total: schedule.reduce((total, {jobs}) => total + jobs.length, 0), completed: 0 };
   let active, visibilityWake;
   const cancelled = () => controller.signal.aborted;
   const check = () => { if (cancelled()) throw abortError(); };
@@ -265,7 +273,8 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
         const mapF1 = evaluation.interpolation.rawMap.mapF1;
         const row = { t: snapshot.t, ms: result.ms, requestMs, mapF1, outputSha256: await sha(frame),
           backend: result.backend ?? 'CPU', gpuCalls: result.gpuCalls ?? 0, gpuCallsThisStep: result.gpuCallsThisStep ?? 0 };
-        for (const key of ['gpuAdapter', 'device', 'gpuMode', 'gpuReadbacks', 'splineGpuCalls', 'neuralGpuCalls', 'densityGpuCalls', 'fallbackReason'])
+        for (const key of ['gpuAdapter', 'device', 'gpuMode', 'gpuReadbacks', 'splineGpuCalls', 'neuralGpuCalls', 'densityGpuCalls', 'fallbackReason',
+          'selectedVehicles', 'selectedPairCount', 'availablePairCount', 'selectionMs'])
           if (result[key] !== undefined) row[key] = result[key];
         frames.push(frame); run.rows.push(row);
         if (variantId !== 'cpu' && !hasStages(result.device)) { run.unavailable = true; throw new Error('GPU stage was lost during an update' + (result.device?.fallbackReason ? ': ' + result.device.fallbackReason : '')); }
@@ -316,7 +325,7 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
         if (!response.ok) throw new Error('Cannot freeze benchmark source');
         record.source = await response.json();
       }
-      for (const condition of cases) {
+      for (const {condition, jobs} of schedule) {
         await waitVisible(); emit({ phase: 'preparing', message: condition.id + ' · preparing one frozen measurement sequence' });
         const normalize=condition.publicSettings?simulatorPageSettings:experimentSettings;
         // Add fixed AP ranges once, then project only the requested sensors to each receiver.
@@ -332,7 +341,7 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
           wireSha256: await sha(scene.wire), wires: scene.wire, wallGeneration: scene.wallGeneration,
           evaluationTruth: { role: 'evaluation only', wallModel: scene.wallModel, walls: scene.walls, truth: scene.truth } });
         const references = new Map(), retained = new Set(), rejected = new Map();
-        for (const job of plan) {
+        for (const job of jobs) {
           const candidate = job.method + '/' + job.variant.id;
           if (rejected.has(candidate)) {
             record.trials.push({ caseId: condition.id, ...job, status: 'skipped', reason: rejected.get(candidate) });

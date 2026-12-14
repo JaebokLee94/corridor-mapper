@@ -55,9 +55,15 @@ test('the map heading owns the ordered selector; its form still saves/defaults t
   assert.doesNotMatch(doc.body.textContent,/no training|No Direct|1 reading each/i);
   assert.equal(select.querySelector('[value="spline-slam"]'),null);
   assert.equal(select.querySelector('[value="spline-slam-range"]').text,'SLAM (Geometry only · 2 APs)');
-  assert.deepEqual(Object.keys(rightMethods),['gat','gat-range-fit','wmp','spline-cnn','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees','spline-slam','spline-slam-range','arc']);
-  assert.deepEqual(Array.from(select.options).filter(o=>!o.hidden).map(o=>o.value),['echoSpline','gat','gat-range-fit','wmp','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees','spline-slam-range','spline-slam-range:motion']);
-  assert.deepEqual(activeRightMethods,Object.keys(rightMethods).filter(id=>!['spline-cnn','spline-slam'].includes(id)));
+  assert.deepEqual(Object.keys(rightMethods),['gat','gat-range-fit','wmp','spline-cnn','spline-cnn-fast','pair-ridge','pair-gbdt','vehicle-adaptive','pair-extra-trees','spline-slam','spline-slam-range','arc']);
+  assert.deepEqual(Array.from(select.options).filter(o=>!o.hidden).map(o=>o.value),['echoSpline','gat','gat-range-fit','wmp','spline-cnn-fast','vehicle-adaptive','pair-extra-trees','spline-slam-range','spline-slam-range:motion']);
+  assert.deepEqual(activeRightMethods,Object.keys(rightMethods).filter(id=>!['spline-cnn','pair-ridge','pair-gbdt','spline-slam'].includes(id)));
+  assert.equal(rightMethods['vehicle-adaptive'].name,'EchoSpline-Adaptive (5 of 10 vehicles)');
+  for(const id of ['pair-ridge','pair-gbdt']){
+    assert.equal(select.querySelector(`[value="${id}"]`),null);
+    assert.equal(rightMethods[id].deprecated,true);
+    assert.equal(recordedMethodName({id}),rightMethods[id].name);
+  }
   assert.equal(rightMethods['spline-cnn'].name,'이전 EchoSpline-CNN');
   assert.equal(rightMethods['spline-cnn'].deprecated,true);
   assert.equal(experimentSettings({rightMethod:'wmf'}).rightMethod,undefined);
@@ -67,7 +73,7 @@ test('the map heading owns the ordered selector; its form still saves/defaults t
   }
   assert.equal(select.value,'wmp');assert.equal(doc.querySelector('#showInterpolation').checked,true);
   assert.equal(select.querySelector('option[value="gbdt"]'),null);
-  select.value='pair-gbdt';assert.equal(new dom.window.FormData(select.form).get('rightMethod'),'pair-gbdt');
+  select.value='vehicle-adaptive';assert.equal(new dom.window.FormData(select.form).get('rightMethod'),'vehicle-adaptive');
   select.value='arc';assert.equal(new dom.window.FormData(select.form).get('rightMethod'),'arc');
   select.value='spline-cnn-fast';assert.equal(new dom.window.FormData(select.form).get('rightMethod'),'spline-cnn-fast');
   assert.equal(rightMethods['spline-cnn-fast'].name,'EchoSpline-CNN');

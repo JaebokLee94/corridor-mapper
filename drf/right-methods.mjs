@@ -10,8 +10,9 @@ export const rightMethods={
   wmp:{name:'WM-P',description:'Wall Mapping with Pair Tracking'},
   'spline-cnn':{name:'이전 EchoSpline-CNN',curves:true,deprecated:true,description:'거리 특징을 사용한 이전 모델입니다. 저장된 결과를 식별하기 위해 남겨 두며 새 계산에는 사용하지 않습니다.'},
   'spline-cnn-fast':{name:'EchoSpline-CNN',curves:true,description:'반사 후보와 벽 높이로 CNN 지도를 만듭니다. 현재 버전에서는 공간 적합과 CNN 예측의 차이를 학습한 모델로 벽 높이를 보정합니다.'},
-  'pair-ridge':{name:'EchoSpline-Ridge (Computational Reduction)',curves:true,pairSelector:'ridge',description:'Ridge selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
-  'pair-gbdt':{name:'EchoSpline-GBDT (Computational Reduction)',curves:true,pairSelector:'gbdt',description:'GBDT selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
+  'pair-ridge':{deprecated:true,name:'EchoSpline-Ridge (Computational Reduction)',curves:true,pairSelector:'ridge',description:'Ridge selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
+  'pair-gbdt':{deprecated:true,name:'EchoSpline-GBDT (Computational Reduction)',curves:true,pairSelector:'gbdt',description:'GBDT selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
+  'vehicle-adaptive':{name:'EchoSpline-Adaptive (5 of 10 vehicles)',curves:true,description:'Before ranging, pick five of ten vehicles using their reported positions and previous returns. Only their ten links enter EchoSpline.'},
   'pair-extra-trees':{name:'EchoSpline-ExtraTrees (Computational Reduction)',curves:true,pairSelector:'extraTrees',description:'ExtraTrees selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
   'spline-slam':{name:'EchoSpline-SLAM (No Direct Ranges)',deprecated:true,curves:true,description:'Receives each vehicle’s surveyed start once. Causal range models estimate forward motion from pair-labelled echoes. EchoSpline fits the wall on the estimated tracks.'},
   'spline-slam-range':{name:'SLAM',curves:true,description:'Receives V1’s surveyed start, echoes and direct inter-vehicle distances. New estimates advance to the right without a heading sensor. Inter-vehicle distances constrain the vehicle formation. A trained prior supplies its world orientation and handedness, which remain ambiguous from ranges alone.'},
@@ -24,6 +25,11 @@ export const upperTrainedRevision='upper-varied-20261207';
 export const generalForwardRevision='entrance-forward-20261207';
 export const upperForwardRevision='upper-forward-20261207';
 export const activeRightMethods=Object.keys(rightMethods).filter(id=>!rightMethods[id].deprecated);
+
+export function supportsVehicleSelection(input){
+  return Number(input.vehicles)===10 && (input.scene??'layered')==='layered' &&
+    (input.wallSide==='upper'||/^upper(?:-|$)/.test(input.wallConfiguration??''));
+}
 
 export const isGatMethod = id => id === 'gat' || id === 'gat-range-fit';
 

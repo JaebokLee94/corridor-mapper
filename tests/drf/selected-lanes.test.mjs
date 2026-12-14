@@ -101,3 +101,58 @@ test('sweep retains left WM-P patch and interpolation scores alongside a fitted 
   assert.equal(sweep.methods.echoSpline.summary.checkedCentreMapF1,last.echoSpline.interpolation.checked.mapF1);
   assert.equal(sweep.protocol.guarded.id,'pair-extra-trees');
 });
+
+test('Adaptive sends only ten requested links to its worker and agrees across panes and sweep',async()=>{
+  const full=settings('vehicle-adaptive','pair-extra-trees',{sigmaP:.2});
+  const seen=[];
+  const live=await run(full,(side,cfg,domain)=>{
+    const client=workerMethod(new Worker(new URL('../../tools/simulation-worker.mjs',import.meta.url),
+      {workerData:{mode:'estimator'}}),side,cfg,domain);
+    return {...client,step(wire,limit){
+      if(side==='echoSpline'){
+        assert.equal(wire.configs.length,10);
+        assert.equal(new Set(wire.configs.map(c=>c.i+':'+c.j)).size,10);
+        seen.push([...new Set(wire.configs.flatMap(c=>[c.i,c.j]))].sort((a,b)=>a-b));
+      }else assert.equal(wire.configs.length,45);
+      return client.step(wire,limit);
+    }};
+  });
+  assert.equal(live.protocol.echoSpline.parameters.selectionStage,'before ranging');
+  assert.equal(live.protocol.guarded.id,'pair-extra-trees');
+  const reverse=settings('pair-extra-trees','vehicle-adaptive',{sigmaP:.2});
+  const swapped=await run(reverse);
+  assert.equal(seen.length,full.snapshots);
+  for(const [k,{frame}] of live.frames.entries()){
+    const left=frame.methods.echoSpline,right=swapped.frames[k].frame.methods.guarded;
+    assert.equal(seen[k].length,5);
+    assert.deepEqual(left.selectedVehicles,seen[k]);
+    assert.deepEqual(right.selectedVehicles,seen[k]);
+    assert.equal(left.selectedPairCount,10);
+    assert.equal(left.availablePairCount,45);
+    assert.ok(left.selectionMs>=0 && left.selectionMs<=left.ms);
+    assert.deepEqual(left.curves,right.curves);
+    assert.deepEqual(frame.methods.guarded.curves,swapped.frames[k].frame.methods.echoSpline.curves);
+  }
+  const last=live.frames.at(-1);
+  assert.ok(last.frame.methods.echoSpline.curves.length);
+  const sweep=await runExperiment(full);
+  assert.equal(sweep.methods.echoSpline.summary.rawMapF1,last.evaluation.methods.echoSpline.interpolation.rawMap.mapF1);
+  // The single-method device benchmark starts at the worker client directly.
+  const packets=[];
+  const worker={postMessage(message){
+    packets.push(message);
+    this.onmessage({data:message.type==='init'?{type:'initialized'}:{methods:{ms:1}}});
+  },terminate(){}};
+  const bench=workerMethod(worker,'guarded',reverse,live.scenario.domain);
+  await bench.ready;
+  const row=await bench.step(live.scenario.wire[0]);
+  bench.close();
+  assert.equal(packets[0].side,'echoSpline');
+  assert.equal(packets[1].snapshot.configs.length,10);
+  assert.deepEqual(row.selectedVehicles,seen[0]);
+  assert.equal(row.ms,1+row.selectionMs);
+  const {estimateFinalMaps}=await import('../../drf/echo-comparison.mjs');
+  const result=await estimateFinalMaps(reverse,live.scenario.domain,live.scenario.wire);
+  assert.deepEqual(result.guarded.selectedVehicles,seen.at(-1));
+  assert.deepEqual(result.guarded.curves,last.frame.methods.echoSpline.curves);
+});

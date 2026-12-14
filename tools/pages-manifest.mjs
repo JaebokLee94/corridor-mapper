@@ -16,6 +16,7 @@ const rangeRecoveryRuntime = ['initial-heading-motion','report-refinement','coop
   'rigid-motion','direct-rigid','harmonic-motion','echo-harmonic','direct-harmonic','echo-base','echo-generic','echo-refine','echo-gate','direct-base','direct-generic','direct-refine','direct-gate','direct-orientation'];
 
 export const runtimeFiles = [
+  ...inferenceModules('drf/echo-vehicle-selection'),
   'drf/direct-bank.mjs',
   'drf/echo-multiplicity.mjs','drf/compact-wall.mjs','drf/echo-pair-selection/upper-map-policy.mjs','drf/echo-pair-selection/upper-pair-configure.mjs','drf/echo-pair-selection/upper-pair-info.mjs','drf/echo-pair-selection/upper-pair-options.mjs','drf/echo-pair-selection/upper-pair-subsets.mjs','drf/echo-pair-selection/upper-pair-thin.mjs','drf/echo-pair-selection/upper-pair-weights.mjs','drf/echo-pair-selection/upper-selector.mjs','drf/known-spline-policy.mjs','drf/known-spline.mjs','drf/models/temporal-gat.mjs','drf/models/wmp-patch-20261208.mjs','drf/temporal-gat-gpu.mjs','drf/temporal-gat.mjs','drf/upper-map-revision.mjs','drf/upper-wmp-evidence.mjs','drf/upper-wmp.mjs',
   'drf/models/wide-map.mjs','drf/wide-motion.mjs','drf/wide-motion-weights.mjs',

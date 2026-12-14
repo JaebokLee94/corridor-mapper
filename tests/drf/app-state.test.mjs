@@ -205,9 +205,9 @@ test('new SLAM runs require the matching solver revision and the selected sensor
   assert.equal(can('spline-slam-range'),false);
 });
 
-test('retired SLAM and wall-GBDT links migrate once while current method IDs remain unchanged',()=>{
+test('retired SLAM, wall-GBDT and pair selector links migrate once while current method IDs remain unchanged',()=>{
   const startup=section('const pageDefaults =','(globalThis.__drfOffline ?');
-  for(const id of ['spline-slam','spline-slam-range','pair-gbdt','gbdt']){
+  for(const id of ['spline-slam','spline-slam-range','pair-ridge','pair-gbdt','pair-extra-trees','gbdt']){
     const raw={...DEFAULT_INPUT,...PAPER_SETTINGS,seed:42,vehicles:7,rightMethod:id,splineInitializer:spatialInitializer};
     const location={hostname:'localhost',hash:'#v1='+encodeURIComponent(JSON.stringify(raw))};
     const filled=[],notices=[];
@@ -216,10 +216,14 @@ test('retired SLAM and wall-GBDT links migrate once while current method IDs rem
       fillSettings:input=>filled.push(input),history:{replaceState:(_,__,hash)=>{location.hash=hash;}}});
     boot();boot();
     const {rightMethod,...scene}=raw;
-    const expected={...(id==='gbdt'?scene:isSplineSlam(id)?{...raw,rightMethod:'spline-slam-range',trajectory:'slam-layered-random',slamVariant:'geometry',slamModel:geometrySlamRevision}:raw),scene:'layered',route:'random',routeRevision:'vehicle-paths-v3',fleetMotionRevision:closeFleetMotionRevision,wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true,drivePastEnds:true};
+    const pair=id==='pair-ridge'||id==='pair-gbdt';
+    const migrated=pair?{...raw,rightMethod:'pair-extra-trees'}:id==='gbdt'?scene:isSplineSlam(id)
+      ?{...raw,rightMethod:'spline-slam-range',trajectory:'slam-layered-random',slamVariant:'geometry',slamModel:geometrySlamRevision}:raw;
+    const expected={...migrated,scene:'layered',route:'random',routeRevision:'vehicle-paths-v3',fleetMotionRevision:closeFleetMotionRevision,wallLengthM:100,driveToWallEnd:true,driveFromEntrance:true,drivePastEnds:true};
     assert.deepEqual(filled.map(value=>({...value})),[expected,expected]);
     assert.deepEqual(JSON.parse(decodeURIComponent(location.hash.slice(4))),expected);
-    assert.equal(notices.length,['gbdt','spline-slam'].includes(id)?1:0);
+    assert.equal(notices.length,pair||['gbdt','spline-slam'].includes(id)?1:0);
+    if(pair)assert.match(notices[0],/ExtraTrees/);
     if(id==='gbdt')assert.match(notices[0],/WM-P/);
   }
 });
@@ -452,10 +456,11 @@ test('left and right selections rerun with the same wall, survive sharing and ke
     window.eval(section("for (const id of activeRightMethods) $('deviceBenchmarkMethods')","function renderDeviceBenchmark("));
     $('shareDialog').showModal=()=>{};
     const base=normalizeInput({...PAPER_SETTINGS,vehicles:10,snapshots:100,seed:3523063853,scene:'layered',wallSide:'upper',route:'free',
-      speedProfile:'variable',sigmaM:4.2,deltaM:13,sigmaDGeometry:.65,deltaD:13,rightMethod:'pair-ridge'});
+      speedProfile:'variable',sigmaM:4.2,deltaM:13,sigmaDGeometry:.65,deltaD:13,rightMethod:'pair-extra-trees'});
     window.fillSettings(base);
     const fire=(id,value)=>{$(id).value=value;$(id).dispatchEvent(new window.Event('change',{bubbles:true}));};
-    for(const [left,right] of [['gat','pair-ridge'],['pair-ridge','echoSpline'],['wmp','pair-gbdt'],
+    for(const [left,right] of [['gat','vehicle-adaptive'],['vehicle-adaptive','echoSpline'],['vehicle-adaptive','vehicle-adaptive'],
+      ['pair-extra-trees','echoSpline'],['wmp','pair-extra-trees'],
       ['pair-extra-trees','pair-extra-trees'],['spline-slam-range:motion','spline-slam-range'],['spline-slam-range','spline-slam-range'],
       ['spline-slam-range','echoSpline'],['spline-slam-range','spline-slam-range:motion']]){
       const count=runs.length;
@@ -484,7 +489,7 @@ test('left and right selections rerun with the same wall, survive sharing and ke
       window.eval(section('const pageDefaults =','(globalThis.__drfOffline ?'));
       assert.deepEqual({...window.settings()},saved);
       assert.equal($('leftMethod').value,left);assert.equal($('rightMethod').value,right);
-      if(left==='pair-ridge'){
+      if(left==='pair-extra-trees' && right==='echoSpline'){
         assert(input.pairFitRevision);
         fire('leftMethod','echoSpline');
         const plain=window.settings();
@@ -497,13 +502,28 @@ test('left and right selections rerun with the same wall, survive sharing and ke
     fire('leftMethod','echoSpline');fire('rightMethod','wmp');
     for(const key of ['leftMethod','leftSlamVariant','rightMethod','slamVariant','apMode'])
       assert(!Object.hasOwn(window.settings(),key));
+    const vehicles=form.elements.vehicles;
+    const checkAdaptive=disabled=>{
+      for(const id of ['leftMethod','rightMethod'])
+        assert.equal($(id).querySelector('[value="vehicle-adaptive"]').disabled,disabled,id);
+    };
+    checkAdaptive(false);
+    for(const n of [3,9,10]){
+      vehicles.value=String(n);
+      vehicles.dispatchEvent(new window.Event('change',{bubbles:true}));
+      checkAdaptive(n!==10);
+    }
+    for(const wall of ['lower','both','upper-straight','upper-free']){
+      fire('wallConfiguration',wall);
+      checkAdaptive(!wall.startsWith('upper'));
+    }
   }finally{window.close();}
 });
 
 test('server must support both chosen methods and the current pair revision',()=>{
   const input=normalizeInput({...PAPER_SETTINGS,scene:'layered',wallSide:'upper',route:'free',vehicles:10,snapshots:100,
-    leftMethod:'pair-ridge',rightMethod:'echoSpline',splineInitializer:spatialInitializer});
-  const server={...input,rightMethods:['pair-ridge','echoSpline'],layeredWallLengthM:100,freeSlamRevision};
+    leftMethod:'pair-extra-trees',rightMethod:'echoSpline',splineInitializer:spatialInitializer});
+  const server={...input,rightMethods:['pair-extra-trees','echoSpline'],layeredWallLengthM:100,freeSlamRevision,upperEstimatorRevision};
   const context=vm.createContext({state:{server},comparisonLane,isFreeSlam,freeSlamRevision,geometrySlamRevision,upperSlamRevision,
     upperTrainedRevision,upperForwardRevision,upperRouteRevision,upperEstimatorRevision,slamAlgorithmRevision});
   vm.runInContext(section('function serverSupportsMethod(', 'function renderExportControls'),context);
@@ -700,7 +720,7 @@ test('switching comparison methods preserves the random route without route comm
     window.eval(section('function fillSettings(','function createLocalWorker('));
     window.eval(section("$('rightMethod').addEventListener('change'", "$('computeDevice').addEventListener"));
     window.fillSettings(normalizeInput({...PAPER_SETTINGS,rightMethod:'spline-slam-range',seed:15}));
-    for(const id of ['spline-slam-range','wmp','pair-gbdt']){
+    for(const id of ['spline-slam-range','wmp','pair-extra-trees']){
       $('rightMethod').value=id;$('rightMethod').dispatchEvent(new window.Event('change'));
       const settings=window.settings(),curved=isSplineSlam(id);
       assert.equal(settings.trajectory,curved?'slam-layered-random':undefined);
@@ -841,6 +861,15 @@ test('method selectors expose only active methods and filling saved settings pre
       assert.equal($(id).querySelector('option[value="spline-cnn"]'),null);
       assert.equal($(id).querySelector('option[value="spline-cnn-fast"]').textContent,id!=='deviceBenchmarkMethods'?'EchoSpline-CNN (Rugged Wall Recovery)':'EchoSpline-CNN');
     }
+    const archived=Object.freeze({...input,leftMethod:'pair-ridge',rightMethod:'pair-gbdt'});
+    state.scenario.input=archived;
+    state.protocol=echoProtocol(archived);
+    const saved=JSON.stringify(state.protocol);
+    window.fillSettings(archived);
+    for(const id of ['leftMethod','rightMethod'])assert.equal($(id).value,'pair-extra-trees');
+    assert.equal(state.protocol.echoSpline.id,'pair-ridge');
+    assert.equal(state.protocol.guarded.id,'pair-gbdt');
+    assert.equal(JSON.stringify(state.protocol),saved);
   }finally{window.close();}
 });
 

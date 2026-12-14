@@ -8,8 +8,8 @@ import {liveAPMode} from './ap-ranges.mjs?v=20261214-hyp';
 import {usesAP} from './slam-measurements.mjs?v=20261214-hyp';
 import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261214-hyp';
 
-import { supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261214-hyp&geom=2';
-import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
+import { supportsVehicleSelection,supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261214-hyp&vehicle=1&geom=2';
+import { computationDevice } from './compute-device.mjs?v=20261214-hyp&vehicle=1';
 
 export const echoRegistrationRevision='echo-hypotheses-20261214';
 export const echoRegistrationRevisions=Object.freeze([echoRegistrationRevision,'echo-window-20261214','echo-register-20261214']);
@@ -133,6 +133,8 @@ export function experimentSettings(raw={}) {
   const method=bank?'spline-slam-range':canonicalRightMethod(raw.rightMethod);
   // Preserve the forward-only protocol of archived drives. Free motion has no exit or heading prior.
   const input=normalizeInput({...raw,rightMethod:method,trajectory:undefined});
+  if(method==='vehicle-adaptive'&&!supportsVehicleSelection(input))
+    throw new RangeError('EchoSpline-Adaptive needs an upper wall and 10 vehicles.');
   if(input.route!=='free' && raw.mapCalibration===wall100Revision && [3,10].includes(input.vehicles) && (!raw.splineInitializer || raw.splineInitializer==='spatial-tangent-20261204'))input.mapCalibration=wall100Revision;
   const physical=isSplineSlam(method) && raw.slamVariant==null && raw.slamModel===freeSlamRevision;
   const geometry=raw.slamModel===geometrySlamRevision || (input.route==='free' && !physical);

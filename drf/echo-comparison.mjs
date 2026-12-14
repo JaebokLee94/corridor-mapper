@@ -1,3 +1,4 @@
+import {createSchedule,withSelection} from './echo-vehicle-selection/schedule.mjs';
 export {needsMultiscaleRecovery} from './echo-multiplicity.mjs';
 import {upperPairRecipe} from './echo-pair-selection/upper-pair-info.mjs?v=20261208-upper-map-speed&accuracy=dec8-fit-v2';
 import {UpperWallTracker} from './upper-wmp.mjs?v=20261212-measured-patches';
@@ -19,8 +20,8 @@ import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physi
 import { trajectoryMarginM } from './trajectory-domain.mjs';
 import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261214-hyp&geom=2';
 import {geometryProtocol,makeGeometrySlam} from './geometry-slam.mjs?v=20261214-hyp&geom=2';
-import {comparisonLane,customComparison,pairFitRevision,directMotionRevision,echoRegistrationRevision,echoRegistrationRevisions,slamReceiverSettings} from './experiment-settings.mjs?v=20261214-hyp&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { isGeometrySlam, slamVariantName, isFreeSlam, rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-hyp&geom=2';
+import {comparisonLane,customComparison,pairFitRevision,directMotionRevision,echoRegistrationRevision,echoRegistrationRevisions,slamReceiverSettings} from './experiment-settings.mjs?v=20261214-hyp&vehicle=1&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { isGeometrySlam, slamVariantName, isFreeSlam, rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-hyp&vehicle=1&geom=2';
 import { createUpperTrained } from './upper-trained/index.mjs?v=20261214-hyp&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261207-general-wall100';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4&accuracy=20261212';
@@ -33,7 +34,7 @@ import { EchoSpline } from './echospline.mjs?v=20261214-hyp';
 import { GapRangeEvidence } from './bridge-evidence.mjs?v=20261112-chain-tips';
 import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261214-hyp';
 import { protocolForFleet, selectGuarded, wmpFrame } from './comparison.mjs?v=20261204-surveyed-fleet';
-import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
+import { computationDevice } from './compute-device.mjs?v=20261214-hyp&vehicle=1';
 
 import {makeDirectMotion} from './direct-motion.mjs?v=20261214-hyp';
 import {makeWideMotion} from './wide-motion.mjs?v=20261214-direct';
@@ -159,6 +160,13 @@ export function echoProtocol(input={}) {
       return {...echoProtocol(lane.input)[lane.side],id};
     };
     return {echoSpline:describe('echoSpline'),guarded:describe('guarded')};
+  }
+  if(input.rightMethod==='vehicle-adaptive'){
+    const {echoSpline}=echoProtocol({...input,rightMethod:'wmp'});
+    const id=input.rightMethod,{name,description}=rightMethods[id];
+    return {echoSpline,guarded:{...echoSpline,id,name,description,revision:'vehicle-adaptive-20261214',
+      training:'Pair scores use measured positions. With noisy positions, a second network predicts vertical displacement error from eight position reports. Both were trained on 480 synthetic upper-wall runs.',
+      parameters:{...echoSpline.parameters,positionReports:10,rangingVehicles:5,requestedPairs:10,maxReplacements:1,selectionInterval:1,selectionStage:'before ranging'}}};
   }
   const protocol=baseProtocol(input);
   const reduced=reducedFit(input);
@@ -513,6 +521,11 @@ export class EchoComparison {
     if(this.spline)configureKnownSpline(this.spline,knownSplineRecipe(input,'echoSpline'),input.sigmaD);
     this.compactCnn=knownSplineRecipe(input,this.id);
     if(side==='echoSpline')return;
+    if(this.id==='vehicle-adaptive'){
+      this.schedule=createSchedule(input);
+      this.vehicleEstimator=new EchoComparison({...input,rightMethod:'wmp'},domain,'echoSpline',stationaryCandidates);
+      return;
+    }
     input=receiver;
     if(isFreeSlam(input)||isGeometrySlam(input)){
       this.slamInitialHeading=false;
@@ -595,6 +608,7 @@ export class EchoComparison {
       if(this.closed)gpu?.destroy();else this.fixedSplineGpu=gpu;
     }
     if(this.side==='echoSpline' || this.closed)return;
+    if(this.vehicleEstimator)return this.vehicleEstimator.loadModel({useGpu});
     if(this.upperTrained){
       this.slam??=await createUpperTrained(this.upperTrained);
       return;
@@ -646,6 +660,7 @@ export class EchoComparison {
   }
   deviceInfo(side=this.side){
     if(this.lanes)return this.lanes[side??'guarded'].deviceInfo();
+    if(this.vehicleEstimator && side!=='echoSpline')return this.vehicleEstimator.deviceInfo();
     if(this.pairEstimator && side!=='echoSpline')return this.pairEstimator.deviceInfo();
     const left=side==='echoSpline';
     const spline=left?this.splineGpu:this.fixedSplineGpu??this.splineGpu;
@@ -661,6 +676,7 @@ export class EchoComparison {
     this.closed=true;
     if(this.lanes)for(const lane of Object.values(this.lanes))lane.close();
     this.model?.close?.();
+    this.vehicleEstimator?.close();
     this.pairEstimator?.close();
     if(this.cnn){this.cnn.closed=true;this.cnn.gpu?.close();}
     this.splineGpu?.destroy();
@@ -718,6 +734,12 @@ export class EchoComparison {
     if(this.lanes)return this.stepSide('guarded',wire);
     const start=performance.now(),before=this.rightGpuCalls();
     if(wire.t!==this.lastT+1)throw new RangeError('Snapshots must be consecutive from t=1');
+    if(this.vehicleEstimator){
+      const choice=this.schedule(wire);
+      const map=this.vehicleEstimator.stepLeft(choice.wire);
+      this.lastT=wire.t;
+      return map?.then?map.then(m=>withSelection(m,choice)):withSelection(map,choice);
+    }
     this.rightCorrection?.observe(wire);
     let result;
     if(this.wmp){
@@ -893,6 +915,18 @@ export async function estimateFinalMaps(input,domain,wires,stationaryCandidates)
 }
 
 async function finalMaps(input,domain,wires,stationaryCandidates,side) {
+  if(input.rightMethod==='vehicle-adaptive'){
+    // The shared simulation bank also serves the reference. Project the schedule
+    // before the ordinary validation, calibration and fitting pass reads ranges.
+    const base={...input,rightMethod:'wmp'};
+    const result=side==='guarded'?{}:await finalMaps(base,domain,wires,stationaryCandidates,'echoSpline');
+    if(side==='echoSpline')return result;
+    const select=createSchedule(input);
+    let last;
+    const subset=wires.map(w=>(last=select(w)).wire);
+    const {echoSpline}=await finalMaps(base,domain,subset,stationaryCandidates,'echoSpline');
+    return {...result,guarded:withSelection(echoSpline,last)};
+  }
   const estimator=new EchoComparison({...input,snapshots:wires.length},domain,side,stationaryCandidates);
   try{
     await estimator.loadModel({useGpu:!!globalThis.navigator?.gpu});

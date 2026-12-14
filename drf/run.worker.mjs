@@ -1,6 +1,6 @@
-import { workerDisplayField, workerMethod } from './method-client.mjs?v=20261214-hyp&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { workerDisplayField, workerMethod } from './method-client.mjs?v=20261214-hyp&vehicle=1&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { preparePublicScenario } from './public-measure.mjs?v=20261214-hyp';
-import { createRunEngine } from './run-engine.mjs?v=20261214-hyp&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { createRunEngine } from './run-engine.mjs?v=20261214-hyp&vehicle=1&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { warmTruthCache } from './prepare-scenario.mjs?v=20261214-hyp';
 import { normalizeInput } from './scenario.mjs?v=20261214-hyp';
 import { truthCacheKey } from './truth-cache.mjs?v=20261214-hyp';
@@ -19,7 +19,7 @@ const engine = createRunEngine({ prepare:preparePublicScenario,
   },
   createMethod(side,input,domain){
     const worker=globalThis.__echoMethodUrl?new Worker(globalThis.__echoMethodUrl):
-      new Worker(new URL('./compare.worker.mjs?v=20261214-hyp&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1',import.meta.url),{type:'module'});
+      new Worker(new URL('./compare.worker.mjs?v=20261214-hyp&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1',import.meta.url),{type:'module'});
     return workerMethod(worker,side,input,domain);
   },
   emit(message) {

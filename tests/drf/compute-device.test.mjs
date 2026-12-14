@@ -121,6 +121,18 @@ test('current and migrated CNN requests initialize only the selected CPU, fleet 
   }
 });
 
+test('adaptive selection and its embedded spline honor the same device choices as EchoSpline',()=>{
+  for(const computeDevice of ['auto','cpu','gpu'])for(const echoBackend of ['auto','cpu','gpu']){
+    const input=simulatorSettings({scene:'layered',wallSide:'upper',route:'random',vehicles:10,rightMethod:'vehicle-adaptive',computeDevice,echoBackend});
+    const estimator=new EchoComparison(input,[0,100,-20,50],'guarded');
+    try{
+      const expected=computationDevice(input,'echoSpline');
+      assert.deepEqual(estimator.deviceChoice,expected);
+      assert.deepEqual(estimator.vehicleEstimator.deviceChoice,expected);
+    }finally{estimator.close();}
+  }
+});
+
 test('pair estimators inherit their parent spline choice instead of reselecting the full-fleet EchoSpline Auto policy',()=>{
   const domain=[0,100,-20,50];
   for(const rightMethod of ['pair-ridge','pair-gbdt','pair-extra-trees']){

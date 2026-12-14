@@ -1,10 +1,11 @@
+import {adaptiveClient} from './echo-vehicle-selection/schedule.mjs';
 import {receiverWire} from './slam-measurements.mjs?v=20261214-hyp';
 import { directBankClient } from './direct-bank.mjs?v=20261210-facet-dwell-6';
-import { comparisonLane, experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261214-hyp&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { comparisonLane, experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261214-hyp&vehicle=1&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261214-hyp';
 import { createGrid } from './field.mjs?v=20261127-field-prefetch';
 import { createDisplayField } from './display-field.mjs?v=20261127-field-prefetch';
-import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261214-hyp&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { EchoComparison, echoProtocol } from './echo-comparison.mjs?v=20261214-hyp&vehicle=1&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { createPSPTEvaluator, createWallEvaluationReference } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 
 /** Yield within the worker so pause/cancel commands run between snapshots.
@@ -198,7 +199,8 @@ export function createRunEngine({emit,yieldTask=yieldWorkerTask,prepare=generate
         // Saved frames retain their slot keys even if both methods use the same native side.
         const {side:native,input:settings}=comparisonLane(input,side);
         const id=native==='echoSpline'?'echoSpline':settings.rightMethod??'wmp';
-        const client=id==='spline-slam-range' && settings.directBank
+        const client=id==='vehicle-adaptive'?adaptiveClient(settings,scenario.domain,createMethod)
+          : id==='spline-slam-range' && settings.directBank
           ? directBankClient(settings.vehicles,limit=>scenario.wire.slice(0,limit).map(s=>receiverWire(s,id,settings)),fetch,settings.directPredict)
           : createMethod(native,settings,scenario.domain);
         const lane=run.lanes[side]={client,id,input:settings,pending:new Map(),next:0,limit:run.limit};

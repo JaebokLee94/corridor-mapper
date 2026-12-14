@@ -4,7 +4,7 @@ import {upperRouteRevision,upperEstimatorRevision} from './upper-route-revision.
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
 import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261214-hyp';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
-import { comparisonLane, simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261214-hyp&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { comparisonLane, simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261214-hyp&vehicle=1&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261214-hyp';
 import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261214-hyp';
 import { wallXRange } from './wall-extent.mjs';
@@ -16,16 +16,16 @@ import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261214-hy
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261214-hyp';
-import { rightMethods, slamVariantName, geometrySlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-hyp&geom=2';
-import { echoProtocol } from './echo-comparison.mjs?v=20261214-hyp&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { rightMethods, slamVariantName, geometrySlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-hyp&vehicle=1&geom=2';
+import { echoProtocol } from './echo-comparison.mjs?v=20261214-hyp&vehicle=1&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
-import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261214-hyp&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261214-hyp&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261214-hyp';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
-import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261214-hyp&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { startDeviceBenchmark, benchmarkCases, benchmarkMethods, benchmarkDisplayRows } from './device-benchmark.mjs?v=20261214-hyp&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { createRunPreloader } from './run-preloader.mjs?v=20261214-hyp';
 
 renderMath();
@@ -136,6 +136,7 @@ function fillSettings(input) {
     if(choice.value==='echoSpline')continue;
     const option=new Option(choice.text,choice.value);
     option.hidden=choice.hidden;
+    if(choice.title)option.title=choice.title;
     if(choice.id)option.id='left-'+choice.id;
     left.add(option);
   }
@@ -147,7 +148,8 @@ function fillSettings(input) {
     const field = form.elements.namedItem(key);
     if(key==='leftMethod' || key==='rightMethod'){
       // Archived results keep their protocol. A subsequent run uses the live receiver.
-      const method=value==='spline-slam'?'spline-slam-range':canonicalRightMethod(value);
+      const method=['pair-ridge','pair-gbdt'].includes(value)?'pair-extra-trees':
+        value==='spline-slam'?'spline-slam-range':canonicalRightMethod(value);
       const variant=key==='leftMethod'?input.leftSlamVariant:input.slamVariant;
       field.value=isSplineSlam(method) && variant==='motion' ? method+':motion' : method;
       continue;
@@ -172,6 +174,18 @@ function fillSettings(input) {
 function updateSlamControl(event) {
   const menus=[$('rightMethod'),$('leftMethod')],field=form.elements.apMode;
   const {route,routeRevision,freeRouteRevision}=state.unshownSettings;
+  // A shared link or a saved run can leave the fleet size outside the policy's domain.
+  const adaptive=form.elements.wallSide.value==='upper' && Number(form.elements.vehicles.value)===10;
+  for(const menu of [...menus,$('deviceBenchmarkMethods')]){
+    const option=menu.querySelector('[value="vehicle-adaptive"]');
+    if(!option)continue;
+    option.disabled=!adaptive;
+    option.textContent=adaptive?'EchoSpline-Adaptive (5 of 10 vehicles)':'EchoSpline-Adaptive (requires upper wall and 10 vehicles)';
+    if(!adaptive && menu.value===option.value && event?.type!=='input'){
+      menu.value=menu.id==='deviceBenchmarkMethods'?'selected':'echoSpline';
+      if(event)notice('EchoSpline-Adaptive requires an upper wall and 10 vehicles. Selection reset.');
+    }
+  }
   const eligible=route==='free' && (!routeRevision || freeRouteRevision)
     && [3,10].includes(Number(form.elements.vehicles.value)) && Number(form.elements.snapshots.value)===100;
   const enabled=eligible && menus.some(menu=>menu.value==='spline-slam-range');
@@ -222,7 +236,7 @@ function settings() {
 }
 function createLocalWorker(name) {
   const revision = '20261214-hyp';
-  return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1`, import.meta.url), { type: 'module' });
+  return globalThis.__drfOffline?.worker(name) ?? new Worker(new URL(`./${name}.worker.mjs?v=${revision}&vehicle=1&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1`, import.meta.url), { type: 'module' });
 }
 function warmSelectedInput(input) {
   // Download/decode one selected raw bank record, never generate measurements or
@@ -815,6 +829,14 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
     }
   }
   const methodResult=method=>independently?records[method]?.result:frame?.methods?.[method];
+  const ranging=$('rangingVehicles');
+  if(ranging){
+    const selections=(state.method==='compare'?[first,second]:[selected])
+      .map(key=>methodResult(key)?.selectedVehicles).filter(Boolean);
+    const groups=[...new Set(selections.map(ids=>ids.map(id=>'V'+id).join(' · ')))];
+    ranging.hidden=!groups.length;
+    ranging.textContent=groups.length?'Ranging (10 pairs) '+groups.join(' / '):'';
+  }
   const methodEvaluation=method=>independently?records[method]?.evaluation:evaluation?.methods?.[method];
   const methodT=method=>independently?(records[method]?.t??0):(frame?.t??0);
   const visibleBridges = method => {
@@ -991,7 +1013,8 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
       if(result?.selectedPairCount!=null){
         const interval=lanes[method].saved?.parameters?.selectionInterval;
         label.title+=` Selected pairs: ${result.selectedPairCount}/${result.availablePairCount}.`;
-        if(interval)label.title+=` Pair selection updates every ${interval} snapshots.`;
+        if(result.selectedVehicles)label.title+=' Ranging vehicles: '+result.selectedVehicles.map(i=>'V'+i).join(', ')+'. Selected before ranging.';
+        else if(interval)label.title+=` Pair selection updates every ${interval} snapshots.`;
       }
       const stages=result?.stageTotalsMs;
       if(stages)label.title+=` GAT inference: ${(stages.gat/1000).toFixed(3)} s. GPR fit and prediction: ${(stages.gpr/1000).toFixed(3)} s. Other processing: ${(Math.max(0,ms-stages.gat-stages.gpr)/1000).toFixed(3)} s.`;
@@ -1486,6 +1509,11 @@ const pageDefaults = {...DEFAULT_INPUT, ...PAPER_SETTINGS, scene:'layered',wallS
 let initialInput = normalizeInput(pageDefaults);
 try {
   const hasSharedInput=location.hash.startsWith('#v1='),raw=hasSharedInput ? JSON.parse(decodeURIComponent(location.hash.slice(4))) : pageDefaults;
+  if([raw.leftMethod,raw.rightMethod].some(id=>['pair-ridge','pair-gbdt'].includes(id))){
+    for(const key of ['leftMethod','rightMethod'])
+      if(['pair-ridge','pair-gbdt'].includes(raw[key]))raw[key]='pair-extra-trees';
+    notice('This link now uses EchoSpline-ExtraTrees for pair selection.');
+  }
   if([raw.leftMethod,raw.rightMethod].includes('spline-slam')){
     for(const key of ['leftMethod','rightMethod'])if(raw[key]==='spline-slam')raw[key]='spline-slam-range';
     const unsupported=raw.apMode && !['single','shadow','off'].includes(liveAPMode(raw.apMode));
