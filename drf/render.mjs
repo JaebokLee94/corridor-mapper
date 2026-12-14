@@ -702,7 +702,26 @@ export function drawCounts(canvas,counts,predicted) {
 /** Shared-axis comparison; one solid and one dashed curve distinguish methods.
  * Missing precision stays a gap. No smoothing, interpolation of missing data or CI.
  */
-export function drawComparisonHistory(canvas,evaluations,selection='mapF1',snapshots=120,mode='compare',kind='linear',legacy=false,rightSolo=false,leftSolo=mode==='echoSpline') {
+// Both traces share a linear metre scale. Only the first ten snapshots may overflow.
+// Wait for every visible trace to reach the focus region so its end dot stays in frame.
+function positionZoom(series) {
+  let peak, lateMax=0;
+  for (const line of series) {
+    const last=line.findLast(p=>Number.isFinite(p.y));
+    if (last && last.x<=10) return;
+    for (const p of line) {
+      if (!Number.isFinite(p.y)) continue;
+      if (p.x>10) lateMax=Math.max(lateMax,p.y);
+      else if (!peak || p.y>peak.y) peak=p;
+    }
+  }
+  // Round up with headroom, keeping a 1 cm midpoint for a zero-error run.
+  const step=10**Math.floor(Math.log10(Math.max(.01,lateMax)));
+  const ymax=Math.max(.02,Math.ceil(lateMax*1.12/step)*step);
+  if (peak && peak.y>=2*ymax) return {peak,ymax};
+}
+
+export function drawComparisonHistory(canvas,evaluations,selection='mapF1',snapshots=120,mode='compare',kind='linear',legacy=false,rightSolo=false,leftSolo=mode==='echoSpline',poseScale='auto') {
   const surface=chartSurface(canvas);if(!surface)return;
   const single=mode!=='compare' && !leftSolo && !rightSolo;
   const pose=selection==='poseRmseM';
@@ -720,7 +739,8 @@ export function drawComparisonHistory(canvas,evaluations,selection='mapF1',snaps
     emptyDiagnostic(surface,'Waiting for position estimates');
     return;
   }
-  let [ymin,ymax]=percent?[0,100]:extent(series.flat());
+  const zoom=pose && poseScale==='auto' && positionZoom(series);
+  let [ymin,ymax]=percent?[0,100]:zoom ? [0,zoom.ymax] : extent(series.flat());
   let yTicks = percent ? [0,25,50,75,100] : undefined;
   if (count) {
     const peak = series.flat().reduce((max,p) => Number.isFinite(p.y) ? Math.max(max,p.y) : max,0);
@@ -736,12 +756,21 @@ export function drawComparisonHistory(canvas,evaluations,selection='mapF1',snaps
   const yLabel=((single && ['centre','checked'].includes(kind) && centreMetricNames[selection] ? centreMetricNames[selection] : metricLabels[labelKey])?.[surface.height<170?1:0] ?? (percent?'[%]':'[m]')).replace('[%]',String.raw`$[\%]$`).replace('[m]',String.raw`$[\mathrm{m}]$`);
   const tight=pose || surface.width<=560;
   const short=pose && surface.height<82;
-  const axes=chartAxes(surface,{xLabel:tight && !short ? 'Snapshot' : '',yLabel,xmin:0,xmax,ymin,ymax,compact:true,xTicks,yTicks,hideXZero:true,showYLabel:!pose,tight,topInset:tight ? 9 : 16,bottomInset:short ? 18 : tight ? 30 : 26});
+  const axes=chartAxes(surface,{xLabel:tight && !short ? 'Snapshot' : '',yLabel,xmin:0,xmax,ymin,ymax,compact:true,xTicks,yTicks,hideXZero:true,showYLabel:!pose,tight,topInset:zoom ? 15 : tight ? 9 : 16,bottomInset:short ? 18 : tight ? 30 : 26});
   // Keep the interpolated trace visible when both histories coincide.
   for (const i of single ? [1,0] : [0,1]){
     const secondary=i || (pose && rightSolo);
-    chartLine(surface,axes,series[i],surface.color(secondary ? 'baseline' : 'accent'),secondary ? [6,4] : [],false,false,true);
+    const color=surface.color(secondary ? 'baseline' : 'accent');
+    chartLine(surface,axes,series[i],color,secondary ? [6,4] : [],false,false,true);
+    if (zoom && series[i].includes(zoom.peak)) {
+      const {ctx,width}=surface,x=axes.x(zoom.peak.x),label=numberLabel(zoom.peak.y)+' m';
+      ctx.save();ctx.fillStyle=color;ctx.font=uiFont(12,600);
+      ctx.beginPath();ctx.moveTo(x,2);ctx.lineTo(x-4,10);ctx.lineTo(x+4,10);ctx.fill();
+      const flip=x+8+ctx.measureText(label).width>width;
+      ctx.textAlign=flip?'right':'left';ctx.fillText(label,x+(flip?-8:8),11);ctx.restore();
+    }
   }
+  return zoom?.peak;
 }
 
 /** Link user navigation only; each view retains its own data and heatmap. */

@@ -83,6 +83,32 @@ test('comparison history uses 20-snapshot grid labels and quarter-scale percenta
       close(x,box.x+box.w*(2-i)/100);
       close(y,box.y+box.h*(1-(i+1)/2.24));
     }
+
+    // The peak is visible as an annotation. Later errors use one linear scale in metres.
+    canvas.clientHeight=69;
+    const sample=(t,left,right)=>({t,methods:{
+      echoSpline:left==null?null:{poseRmseM:left},guarded:right==null?null:{poseRmseM:right}
+    }});
+    const early=[sample(1,.15,4.42),sample(10,.11,.2)], history=[...early,sample(11,.1,.2)];
+    const position=(frames,scale='auto',rightOnly=false)=>{
+      labels.length=endpoints.length=0;
+      return drawComparisonHistory(canvas,frames,'poseRmseM',100,rightOnly?'guarded':'compare','linear',false,rightOnly,false,scale);
+    };
+    assert.equal(position(early),undefined);
+    assert.equal(position([...early,sample(11,.1,null)]),undefined,'wait for both last points to clear the initial interval');
+    assert.deepEqual(position(history),{x:1,y:4.42});
+    assert.deepEqual(yLabels().map(l=>l.text),['0','0.15','0.3']);
+    assert.ok(labels.some(l=>l.text==='4.42 m' && l.y<box.y));
+    close(endpoints[0][1]-endpoints[1][1],box.h/3);
+    assert.equal(position(history,'full'),undefined);
+    assert.deepEqual(yLabels().map(l=>l.text),['0','2.48','4.95']);
+    close(endpoints[0][1]-endpoints[1][1],box.h*.1/(4.42*1.12));
+    assert.equal(position([...history,sample(12,3,.15)]),undefined,'a late spike remains visible');
+    assert.ok(endpoints.every(([,y])=>y>=box.y && y<=box.y+box.h));
+    assert.deepEqual(position([...early,sample(11,null,0)],'auto',true),{x:1,y:4.42});
+    assert.deepEqual(yLabels().map(l=>l.text),['0','0.01','0.02']);
+    assert.equal(endpoints.length,1);
+    close(endpoints[0][1],box.y+box.h);
   } finally {
     for(const [key,descriptor] of Object.entries(saved))descriptor ? Object.defineProperty(globalThis,key,descriptor) : delete globalThis[key];
   }

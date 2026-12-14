@@ -198,9 +198,16 @@ body:has(#showInterpolation:not(:checked)) .legend li:has(.swatch-interpolated) 
 body:has(#showSlamTruth:not(:checked)) [data-layer="slam-truth"] { opacity:.4; }
 .slam-readout { margin-top:8px; border-top:1px solid var(--color-line); font-size:14px; color:var(--color-ink); }
 .slam-readout summary { display:grid; grid-template-columns:8px 1fr; gap:0 6px; padding:6px 0; }
-#poseHistory { display:grid; grid-template-rows:auto minmax(0,1fr); height:160px; margin-top:8px; border-top:1px solid var(--color-line); }
-#poseHistory figcaption { display:flex; align-items:center; justify-content:space-between; gap:4px 8px; flex-wrap:wrap; padding:6px 0 2px; font-size:13px; font-weight:600; }
+#poseHistory { container-type:inline-size; display:grid; grid-template-rows:auto minmax(0,1fr); height:160px; margin-top:8px; border-top:1px solid var(--color-line); }
+#poseHistory figcaption { display:flex; align-items:center; justify-content:space-between; gap:4px; flex-wrap:wrap; padding:4px 0 2px; font-size:13px; font-weight:600; }
 #poseHistory .history-legend { gap:10px; font-weight:400; color:var(--color-ink-muted); }
+#poseScale { width:auto; height:24px; padding:0 3px; font-size:12px; font-weight:400; }
+@container (max-width:285px) {
+  #poseHistory .pose-prefix { display:none; }
+}
+@media (pointer:coarse) {
+  #poseScale { height:44px; font-size:16px; }
+}
 #poseChart { position:absolute; inset:0; width:100%; height:100%; }
 #slamPoseLabel { margin-bottom:6px; color:var(--color-ink-muted); font-size:12px; font-weight:400; font-variant-numeric:tabular-nums; }
 .slam-positions { max-height:15rem; overflow:auto; }

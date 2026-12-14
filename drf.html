@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" href="assets/echomap-icon-32.png?v=20261103" sizes="32x32" />
   <link rel="icon" type="image/svg+xml" href="assets/echomap-icon.svg?v=20261103" sizes="any" />
   <link rel="apple-touch-icon" href="assets/echomap-touch-icon.png?v=20261103" sizes="180x180" />
-  <link rel="stylesheet" href="drf/style.css?v=20261214-drive&rmse=1" />
+  <link rel="stylesheet" href="drf/style.css?v=20261214-drive&rmse=2" />
 </head>
 <body>
   <a class="skip-link" href="#workspace">Skip to experiment</a>
@@ -162,8 +162,11 @@
               <tr class="major-metric"><th scope="row" title="RMSE over all vehicles and all snapshots through the displayed snapshot">Trajectory RMSE <small>m</small></th><td id="trajectoryRmseValue">—</td><td id="bTrajectoryRmseValue">—</td></tr>
             </tbody></table>
             <figure id="poseHistory" hidden>
-              <figcaption>Position RMSE (m)
+              <figcaption><span><span class="pose-prefix">Position </span>RMSE (m)</span>
                 <span class="history-legend"><span id="poseLeftKey"><i class="line-pspt" aria-hidden="true"></i>Left</span><span id="poseRightKey"><i class="line-baseline" aria-hidden="true"></i>Right</span></span>
+                <select id="poseScale" name="poseScale" autocomplete="off" aria-label="Position RMSE vertical scale" aria-controls="poseChart" title="Auto zooms in when errors in the first 10 snapshots dominate. Full shows every value.">
+                  <option value="auto">Auto</option><option value="full">Full</option>
+                </select>
               </figcaption>
               <div class="view-body"><canvas id="poseChart" role="img" aria-label="Vehicle position RMSE in metres by snapshot"></canvas></div>
             </figure>
@@ -248,8 +251,8 @@
   <noscript><p class="noscript">Enable JavaScript to run the experiment. The source code is available from the Source link.</p></noscript>
   <script>
     const runtime=document.createElement('script');
-    if(location.protocol==='file:') runtime.src='drf/offline.bundle.js?v=20261214-drive&rmse=1&vehicle=1&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';
-    else {runtime.type='module';runtime.src='drf/app.mjs?v=20261214-drive&rmse=1&vehicle=1&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';}
+    if(location.protocol==='file:') runtime.src='drf/offline.bundle.js?v=20261214-drive&rmse=2&vehicle=1&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';
+    else {runtime.type='module';runtime.src='drf/app.mjs?v=20261214-drive&rmse=2&vehicle=1&bank=9&layout=map-axis-inset&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&picker=1';}
     runtime.onerror=()=>{const status=document.getElementById('status');status.textContent='Could not load the application. Reload the page or check the local files.';status.title=status.textContent;};
     document.body.append(runtime);
   </script>

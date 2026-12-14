@@ -21,7 +21,7 @@ import { echoProtocol } from './echo-comparison.mjs?v=20261214-drive&vehicle=1&b
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
 import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261214-drive&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261214-drive&rmse=1';
+import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261214-drive&rmse=2';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
@@ -1096,8 +1096,9 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   })):state.evaluations.slice(0,state.selected);
   if(showSlam){
     const chart=$('poseChart');
-    chart.setAttribute('aria-label','Position RMSE in metres by snapshot for '+slamSides.map(k=>k===first?names[0]:names[1]).join(' and ')+'. Use the snapshot slider to read values.');
-    drawComparisonHistory(chart,history,'poseRmseM',Number(snapshotTotal),state.method,kind,legacy,rightSolo,leftSolo);
+    const peak=drawComparisonHistory(chart,history,'poseRmseM',Number(snapshotTotal),state.method,kind,legacy,rightSolo,leftSolo,$('poseScale').value);
+    const scaleNote=peak ? ` Early peak ${peak.y.toFixed(2)} m at snapshot ${peak.x} exceeds the scale. Select Full to see all values.` : '';
+    chart.setAttribute('aria-label','Position RMSE in metres by snapshot for '+slamSides.map(k=>k===first?names[0]:names[1]).join(' and ')+'.'+scaleNote+' Use the snapshot slider to read values.');
   }
   drawComparisonHistory($('metricChart'),history,historyMetric,Number(snapshotTotal),state.method,state.method==='compare' && !interpolate ? 'off' : kind,legacy,rightSolo,leftSolo);
   renderDiagnostics();
@@ -1288,7 +1289,7 @@ document.addEventListener('keydown', event => {
 });
 $('slamPoseSide').onchange=()=>renderSelected();
 $('slamVehicleDetails').ontoggle=()=>{if($('slamVehicleDetails').open)renderSelected();};
-for (const id of ['showInterpolation', 'interpolationKind', 'showEllipses', 'showVehicles', 'showSlamTruth', 'showProxy', 'showTruth', 'showSpecular', 'showDiffuse', 'heatField', 'scaleMode','historyMetric','interpolationChartMetric','aspectMode']) $(id).onchange = renderSelected;
+for (const id of ['showInterpolation', 'interpolationKind', 'showEllipses', 'showVehicles', 'showSlamTruth', 'showProxy', 'showTruth', 'showSpecular', 'showDiffuse', 'heatField', 'scaleMode','poseScale','historyMetric','interpolationChartMetric','aspectMode']) $(id).onchange = renderSelected;
 $('fitView').onclick = () => { for (const view of [map,baselineMap,densityMap,contrastMap]) view.fit(true); }; $('zoomIn').onclick = () => map.zoom(1.3); $('zoomOut').onclick = () => map.zoom(1 / 1.3);
 for (const [prefix,view] of [['density',densityMap],['contrast',contrastMap]]) {
   $(prefix+'ZoomIn').onclick = () => view.zoom(1.3);
