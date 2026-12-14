@@ -36,7 +36,7 @@ import {makeApSlam} from '../../drf/ap-slam.mjs';
 import {simulatorPageSettings} from '../../drf/experiment-settings.mjs';
 
 function measured(p,t,direct,missing){
-  const ranges=p.flatMap(([x,y],i)=>apLayouts.shadow24.map(([a,b],k)=>[i,-k-1,Math.hypot(x-a,y-b),12]));
+  const ranges=p.flatMap(([x,y],i)=>apLayouts.shadow.map(([a,b],k)=>[i,-k-1,Math.hypot(x-a,y-b),1]));
   const slamDirectRanges=p.flatMap(([x,y],i)=>p.slice(0,i).map(([a,b],j)=>({i:j+1,j:i+1,dHat:Math.hypot(x-a,y-b)})));
   return {t,configs:[],slamAP:{ranges:t===1&&!direct?[]:ranges.filter(([i,k])=>!missing(i,k))},
     ...(direct?{slamDirectRanges,...(t===1?{slamAnchorStart:p[0]}:{})}:t===1?{slamKnownStarts:p}:{})};
@@ -44,7 +44,7 @@ function measured(p,t,direct,missing){
 
 for(const n of [3,10])for(const direct of [false,true]){
   const input=simulatorPageSettings({scene:'layered',wallSide:'upper',route:'free',vehicles:n,snapshots:100,
-    sigmaD:.4,apMode:'shadow24',slamVariant:'geometry',rightMethod:direct?'spline-slam-range':'spline-slam'});
+    sigmaD:.4,apMode:'shadow',slamVariant:'geometry',rightMethod:direct?'spline-slam-range':'spline-slam'});
   const p=Array.from({length:n},(_,i)=>[1+i,-2-i*i/4]);
   test('stationary exact solution through partial and total loss and reacquisition: '+n+' cars, direct='+direct,()=>{
     const solver=makeApSlam(input);
@@ -52,12 +52,12 @@ for(const n of [3,10])for(const direct of [false,true]){
     for(let t=1;t<=10;t++){
       const packet=measured(p,t,direct,(i,k)=>t===2?k===-1:t>=3&&t<=8);
       const fit=solver.step(packet);
-      assert.equal(fit.poseEvidence.apRanges,12*packet.slamAP.ranges.length);
+      assert.equal(fit.poseEvidence.apRanges,packet.slamAP.ranges.length);
       fit.estimatedPoses.forEach(([x,y],i)=>assert(Math.hypot(x-p[i][0],y-p[i][1])<1e-6));
     }
   });
   test('two clear links preserve the original estimates on turns, stops and reversals: '+n+' cars, direct='+direct,()=>{
-    const solver=makeApSlam(input),original=makeApSlam({...input,apMode:'uniform24'});
+    const solver=makeApSlam(input),original=makeApSlam({...input,apMode:'single'});
     const shifts=[[0,0],[1,2],[2,6],[2,6],[1,3],[0,-1],[-1,-5],[0,0]];
     for(const [k,[dx,dy]] of shifts.entries()){
       const packet=measured(p.map(([x,y],i)=>[x+dx,y+dy*(1-i/(2*n))]),k+1,direct,()=>false);

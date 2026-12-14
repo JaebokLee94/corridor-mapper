@@ -157,7 +157,7 @@ test('replaying physical frames gives Direct the two entrance ranges and V1 alon
   assert(!('slamAP' in receiverWire(packet,direct)));
 });
 
-test('Uniform 24 shares post-survey ranges but reserves the first AP burst and vehicle ranges for Direct',async()=>{
+test('Both receivers share single AP ranges after the survey. Direct alone gets first-frame AP and vehicle ranges',async()=>{
   const p=[[1,2],[4,6],[8,3]],direct='spline-slam-range',echo='spline-slam';
   const packets=scene.wire.map(w=>({...w,configs:[{i:1,j:2,paths:[],pHat_i:p[0]}]}));
   for(const rightMethod of [direct,echo]){
@@ -170,13 +170,13 @@ test('Uniform 24 shares post-survey ranges but reserves the first AP burst and v
         return {...worker,step:w=>{(received[method]??=[]).push(w);return worker.step(w);}};
       },makeEvaluator:evaluator,page:undefined}).promise;
     assert.equal(record.status,'complete',record.error);
-    for(const {input,method} of f.calls)assert.equal(input.apMode,method==='echoSpline'?undefined:'uniform24');
+    for(const {input,method} of f.calls)assert.equal(input.apMode,method==='echoSpline'?undefined:'single');
     const [a,b]=received[direct],[c,d]=received[echo];
     assert.deepEqual(Object.keys(a).sort(),['configs','slamAP','slamAnchorStart','slamDirectRanges','t']);
     assert.deepEqual(a.slamAnchorStart,p[0]);
     assert.deepEqual(a.configs,[{i:1,j:2,paths:[]}]);
     assert.equal(a.slamAP.ranges.length,6);
-    assert(a.slamAP.ranges.every(row=>row[3]===12));
+    assert(a.slamAP.ranges.every(row=>row[3]===1));
     assert.deepEqual(c.slamKnownStarts,p);
     assert.deepEqual(c.slamAP.ranges,[]);
     assert.deepEqual(d.slamAP,b.slamAP);
@@ -187,7 +187,7 @@ test('Uniform 24 shares post-survey ranges but reserves the first AP burst and v
   }
 });
 
-test('benchmark projects Uniform 24 only to the geometry worker for mixed variants',async()=>{
+test('benchmark projects single AP readings only to the geometry worker for mixed variants',async()=>{
   const p=[[4,5],[1,2],[5,8]],methods=['spline-slam-range','spline-slam'];
   for(const leftMethod of methods)for(const leftSlamVariant of ['motion','geometry']){
     const rightMethod=methods.find(id=>id!==leftMethod),slamVariant=leftSlamVariant==='motion'?'geometry':'motion';

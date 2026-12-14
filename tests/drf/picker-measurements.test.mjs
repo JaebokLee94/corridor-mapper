@@ -6,7 +6,7 @@ import {createSceneGeometry,generateScenario,generateSnapshot,generateTruthSnaps
 import {createScenarioPreparer} from '../../drf/prepare-scenario.mjs';
 import {createTruthCache} from '../../drf/truth-cache.mjs';
 import {receiverWire} from '../../drf/slam-measurements.mjs';
-import {comparisonLane,simulatorPageSettings} from '../../drf/experiment-settings.mjs';
+import {comparisonLane,simulatorSettings,simulatorPageSettings} from '../../drf/experiment-settings.mjs';
 import {fetchPublicScene} from '../../drf/public-measure.mjs';
 import {remoteScenario} from '../../tools/dgx/client.mjs';
 
@@ -59,7 +59,7 @@ test('No Direct AP surveys and Direct ranges coexist on the same free-drive pack
   }
 });
 
-for(const apMode of ['uniform24','timed24','shadow24'])test(apMode+' works in either pane without exposing AP ranges to Motion prior',()=>{
+for(const apMode of ['single','shadow'])test(apMode+' works in either pane without exposing AP ranges to Motion prior',()=>{
   const raw={...base,scene:'layered',wallSide:'upper',route:'free',snapshots:100,apMode};
   const geometry=createSceneGeometry(simulatorPageSettings({...raw,rightMethod:direct}));
   for(const [leftMethod,rightMethod] of [[direct,echo],[echo,direct],[direct,direct]]){
@@ -82,12 +82,12 @@ for(const apMode of ['uniform24','timed24','shadow24'])test(apMode+' works in ei
   }
 });
 
-for(const mode of ['timed24','shadow24'])test(mode+' cache and public/DGX replays preserve timing and visibility across measurement blocks',async t=>{
-  const raw=simulatorPageSettings({...base,scene:'layered',wallSide:'upper',route:'free',snapshots:100,
+for(const mode of ['timed24','shadow24','shadow'])test(mode+' cache and public/DGX replays preserve timing and visibility across measurement blocks',async t=>{
+  const raw=simulatorSettings({...base,scene:'layered',wallSide:'upper',route:'free',snapshots:100,
     leftMethod:direct,rightMethod:echo,apMode:mode});
   const {apMode,...physical}=normalizeInput(raw),geometry=createSceneGeometry(physical);
   const cache=createTruthCache({persistent:null,packaged:null}),prepare=createScenarioPreparer({cache});
-  const uniform=await prepare({...raw,apMode:'uniform24'}),cached=await prepare(raw);
+  const uniform=await prepare({...raw,apMode:mode==='shadow'?'single':'uniform24'}),cached=await prepare(raw);
   assert.equal(cache.stats().generated,1);
   assert.deepEqual(uniform.wire[0],cached.wire[0]);
   if(mode==='timed24')assert.notDeepEqual(uniform.wire[1].slamAP,cached.wire[1].slamAP);

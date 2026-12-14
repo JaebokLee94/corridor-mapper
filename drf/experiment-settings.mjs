@@ -1,16 +1,18 @@
 import {upperMapRevision} from './upper-map-revision.mjs?v=20261208-upper-map-speed';
-import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261214-register&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261214-window&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
-import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261214-register';
-import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261214-register';
+import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261214-window';
+import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261214-window';
 import {echoFitRevision,isSpatialInitializer,spatialInitializer} from './echospline-spatial.mjs?v=20261213-consensus';
-import {usesAP} from './slam-measurements.mjs?v=20261214-register';
-import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261214-register';
+import {liveAPMode} from './ap-ranges.mjs?v=20261214-window';
+import {usesAP} from './slam-measurements.mjs?v=20261214-window';
+import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261214-window';
 
-import { supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261214-register&geom=2';
+import { supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261214-window&geom=2';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
-export const echoRegistrationRevision='echo-register-20261214';
+export const echoRegistrationRevision='echo-window-20261214';
+export const echoRegistrationRevisions=Object.freeze([echoRegistrationRevision,'echo-register-20261214']);
 export const directMotionRevision='direct-motion-20261214';
 export const pairFitRevision='pair-consensus-20261213';
 export const customComparison=input=>!!(input.leftMethod && input.leftMethod!=='echoSpline') || input.rightMethod==='echoSpline';
@@ -32,7 +34,9 @@ export function comparisonLane(input,slot){
     const lane=simulatorSettings(base);
     // Reconstructing an archived left slot must not upgrade its Direct receiver.
     if(input.directMotionRevision!==directMotionRevision || !input.drivePastEnds)delete lane.directMotionRevision;
-    if(!lane.directMotionRevision || input.echoRegistrationRevision!==echoRegistrationRevision)delete lane.echoRegistrationRevision;
+    if(lane.directMotionRevision && echoRegistrationRevisions.includes(input.echoRegistrationRevision))
+      lane.echoRegistrationRevision=input.echoRegistrationRevision;
+    else delete lane.echoRegistrationRevision;
     return {input:lane,side:id==='echoSpline'?'echoSpline':'guarded'};
   }
   if(id!=='spline-slam-range'||variant!=='motion'){
@@ -64,6 +68,7 @@ function comparisonSettings(raw){
 
 // Links to the removed upper-wall corridor route open the random route with the same seed.
 export function simulatorPageSettings(raw={}) {
+  if(raw.apMode)raw={...raw,apMode:liveAPMode(raw.apMode)};
   if ((raw.scene ?? 'layered') === 'layered' && raw.wallSide === 'upper' && !raw.route)
     raw={...raw,route:'random'};
   // A new page run chooses a trained receiver, even when a link predates the selector.
@@ -129,7 +134,7 @@ export function experimentSettings(raw={}) {
     input.slamVariant=variant;
   }
   if(input.apMode && (!usesAP(method,input.apMode,variant) || physical))
-    throw new RangeError('APs require Geometry only. Direct supports Uniform 24, Timed 24 and 85 m + LOS.');
+    throw new RangeError('APs require Geometry only. Direct supports two entrance APs with optional 85 m + LOS.');
   const forward=isSplineSlam(method) && input.route!=='free' && (variant || physical || bank || raw.slamForwardOnly===true || raw.trajectory==='slam-general-forward');
   if(forward){
     // The simulated route is unchanged. Only the legacy estimator constrains its direction.
@@ -202,7 +207,7 @@ export function experimentSettings(raw={}) {
   if(input.drivePastEnds && input.wideFitRevision && method==='spline-slam-range' &&
       variant==='motion' && !input.apMode && raw.directMotionRevision===directMotionRevision){
     input.directMotionRevision=directMotionRevision;
-    if(raw.echoRegistrationRevision===echoRegistrationRevision)input.echoRegistrationRevision=echoRegistrationRevision;
+    if(echoRegistrationRevisions.includes(raw.echoRegistrationRevision))input.echoRegistrationRevision=raw.echoRegistrationRevision;
   }
   if(physical || variant==='geometry' || variant==='matching'){
     input.slamModel=physical?freeSlamRevision:variant==='matching'?wallMatchingRevision:geometrySlamRevision;

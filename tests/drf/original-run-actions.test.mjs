@@ -107,7 +107,7 @@ test('preview and Run use the same hidden route and scene identity',()=>{
     if(route==='free'){
       fields.apMode='uniform24';
       state.pendingInput=context.settings();
-      assert.equal(state.pendingInput.apMode,'uniform24');
+      assert.equal(state.pendingInput.apMode,'single');
       context.previewWalls();
       assert.equal(generated.length,1,'Adding AP ranges does not reframe either Direct map');
     }

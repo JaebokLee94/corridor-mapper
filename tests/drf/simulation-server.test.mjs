@@ -72,7 +72,8 @@ test('local service rejects foreign origins, DNS rebinding, non-JSON and private
   assert.equal(health.schema, 'echomap-server/1');
   assert.equal(health.freeRouteRevision, 'wide-bends-v1');
   assert.equal(health.drivePastEnds, true);
-  assert.equal(health.echoRegistrationRevision, 'echo-register-20261214');
+  assert.equal(health.echoRegistrationRevision, 'echo-window-20261214');
+  assert.deepEqual(health.echoRegistrationRevisions, [health.echoRegistrationRevision, 'echo-register-20261214']);
   assert.equal(health.freeSlamRevision, 'free-range-20261213');
   assert.equal(health.geometrySlamRevision, 'geometry-pairs-20261213');
   assert.equal(health.slamEchoOnly, true);
@@ -163,6 +164,18 @@ test('both trained SLAM variants survive server normalization, worker setup and 
     assert.equal(protocol.guarded.parameters.useDirectRanges,rightMethod==='spline-slam-range');
     assert.equal(messages.filter(m=>m.type==='frame').length,request.snapshots);
   }
+});
+
+test('new server jobs reject retired AP bursts before scheduling',async t=>{
+  const {base}=await ready(t);
+  const cfg=simulatorPageSettings({scene:'layered',route:'free',wallSide:'upper',vehicles:3,snapshots:100,
+    rightMethod:'spline-slam-range',slamVariant:'geometry',apMode:'single',sigmaD:.4});
+  for(const apMode of ['uniform24','timed24','shadow24']){
+    const response=await post(base,'/api/jobs',{input:{...cfg,apMode}});
+    assert.equal(response.status,400);
+    assert.match((await response.json()).error,/one range per vehicle and AP/);
+  }
+  assert.deepEqual((await (await fetch(base+'/api/jobs')).json()).jobs,[]);
 });
 
 test('comparison jobs validate camera bounds and archive the requested field on the original lattice', async t => {

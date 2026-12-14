@@ -1,4 +1,4 @@
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261214-register';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261214-window';
 self.onmessage = async ({ data }) => {
   if (data.type !== 'generate') return;
   try {

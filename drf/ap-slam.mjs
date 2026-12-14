@@ -1,11 +1,12 @@
-import {makeGeometrySlam} from './geometry-slam.mjs?v=20261214-register&geom=2';
+import {makeGeometrySlam} from './geometry-slam.mjs?v=20261214-window&geom=2';
 
-import {fitDistances,readRanges} from './slam-range-only.mjs?v=20261214-register&geom=2';
-import {associations,readEchoLinks} from './slam-echo-only.mjs?v=20261214-register&geom=2';
+import {fitDistances,readRanges} from './slam-range-only.mjs?v=20261214-window&geom=2';
+import {associations,readEchoLinks} from './slam-echo-only.mjs?v=20261214-window&geom=2';
 import {solve} from './pspt-math.mjs';
-import weights from './direct-ap-weights.mjs';
-import {usesAP} from './slam-measurements.mjs?v=20261214-register';
-import {apLayouts,apPlans} from './ap-ranges.mjs?v=20261214-register';
+import archivedWeights from './direct-ap-weights.mjs';
+import singleWeights from './direct-ap-single-weights.mjs';
+import {usesAP} from './slam-measurements.mjs?v=20261214-window';
+import {apLayouts,apPlans} from './ap-ranges.mjs?v=20261214-window';
 
 // Read the fixed site from the selected survey. Never accept coordinates on the wire.
 function observations(ap,n,anchors,surveyOnly,plan,initial){
@@ -14,7 +15,7 @@ function observations(ap,n,anchors,surveyOnly,plan,initial){
   if(!Array.isArray(ranges)||surveyOnly&&ranges.length)throw new RangeError('Invalid AP observations');
   for(const r of ranges){
     if(!Array.isArray(r)||r.length!==(plan?4:3))throw new RangeError('Invalid AP range');
-    const [i,j,d,count=1]=r,k=-j-1,id=k*n+i;
+    const [i,j,d]=r,count=plan?r[3]:1,k=-j-1,id=k*n+i;
     if(!Number.isInteger(i)||i<0||i>=n||!Number.isInteger(j)||k<0||k>=anchors.length||
        !Number.isFinite(d)||seen.has(id))throw new RangeError('Invalid or duplicate AP range');
     if(plan && (!Number.isInteger(count)||count<1||count>2*plan.m||
@@ -63,7 +64,7 @@ function fit([qx,qy],rows,sigma,priorSd){
 
 // Shared 5 -> 12 -> 1 static regressor. Its output scales only the continuity
 // penalty, never the physical noise of an AP or a direct range.
-function continuityScale(features){
+function continuityScale(features,weights){
   const [W,b,[v],[a]]=weights;
   let z=a;
   for(let j=0;j<b.length;j++){
@@ -87,8 +88,11 @@ function continuityScales(q,rows,links,sigma){
     if(rows[i].length<2)return .8;
     const [[a,b,d],[u,v,r]]=rows[i],l=Math.hypot(x-a,y-b),m=Math.hypot(x-u,y-v);
     const cosine=Math.abs((x-a)*(x-u)+(y-b)*(y-v))/Math.max(1e-12,l*m);
-    return continuityScale([Math.log1p(6*((l-d)**2+(m-r)**2)/sigma**2),
-      Math.log1p(sums[i]/Math.max(1,degree[i])/sigma**2),cosine,sigma,1/q.length]);
+    // Mean squared AP innovation in units of the link variance sigma²/count.
+    const count=rows[i][0][3];
+    return continuityScale([Math.log1p((count/2)*((l-d)**2+(m-r)**2)/sigma**2),
+      Math.log1p(sums[i]/Math.max(1,degree[i])/sigma**2),cosine,sigma,1/q.length],
+      count===1?singleWeights:archivedWeights);
   });
 }
 

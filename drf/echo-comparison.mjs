@@ -3,25 +3,25 @@ import {upperPairRecipe} from './echo-pair-selection/upper-pair-info.mjs?v=20261
 import {UpperWallTracker} from './upper-wmp.mjs?v=20261212-measured-patches';
 import {UpperPatchEvidence,upperPatchRows} from './upper-wmp-evidence.mjs?v=20261213-wide-fit';
 import wideMap from './models/wide-map.mjs?v=20261213-wide-fit';
-import {wallConfiguration} from './map-calibration.mjs?v=20261214-register';
+import {wallConfiguration} from './map-calibration.mjs?v=20261214-window';
 import {knownSplineRecipe,configureKnownSpline,compactWall} from './known-spline.mjs?v=20261213-consensus';
-import {signalWallArm, supportsDriftMotion, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261214-register&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
-import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261214-register';
+import {signalWallArm, supportsDriftMotion, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261214-window&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261214-window';
 import {upperRouteRevision,upperEstimatorRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261208-echo-lateral';
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
-import {makeApSlam} from './ap-slam.mjs?v=20261214-register';
-import {apLayouts,apLabel,apPlans} from './ap-ranges.mjs?v=20261214-register';
-import {receiverWire,usesAP} from './slam-measurements.mjs?v=20261214-register';
+import {makeApSlam} from './ap-slam.mjs?v=20261214-window';
+import {apLayouts,apLabel,apPlans} from './ap-ranges.mjs?v=20261214-window';
+import {receiverWire,usesAP} from './slam-measurements.mjs?v=20261214-window';
 import {ReportRefinement} from './range-recovery/report-refinement.mjs?v=20261205-v1-heading';
 import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261208-upper-map-speed';
 import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?v=20261204-survey-remap';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261213-consensus';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
-import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261214-register&geom=2';
-import {geometryProtocol,makeGeometrySlam} from './geometry-slam.mjs?v=20261214-register&geom=2';
-import {comparisonLane,customComparison,pairFitRevision,directMotionRevision,echoRegistrationRevision,slamReceiverSettings} from './experiment-settings.mjs?v=20261214-register&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { isGeometrySlam, slamVariantName, isFreeSlam, rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-register&geom=2';
-import { createUpperTrained } from './upper-trained/index.mjs?v=20261214-register&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261214-window&geom=2';
+import {geometryProtocol,makeGeometrySlam} from './geometry-slam.mjs?v=20261214-window&geom=2';
+import {comparisonLane,customComparison,pairFitRevision,directMotionRevision,echoRegistrationRevision,echoRegistrationRevisions,slamReceiverSettings} from './experiment-settings.mjs?v=20261214-window&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { isGeometrySlam, slamVariantName, isFreeSlam, rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-window&geom=2';
+import { createUpperTrained } from './upper-trained/index.mjs?v=20261214-window&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261207-general-wall100';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4&accuracy=20261212';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -29,15 +29,15 @@ import { correctFit, residualValue } from './echospline-gbdt.mjs?v=20261204-deri
 import { GatGpr } from './gat-gpr.mjs?v=20261207-general-wall100';
 import { EchoArcCNN } from './echoarc-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineGpu } from './spline-gpu.mjs?v=20261119-cnn-stride4';
-import { EchoSpline } from './echospline.mjs?v=20261214-register';
+import { EchoSpline } from './echospline.mjs?v=20261214-window';
 import { GapRangeEvidence } from './bridge-evidence.mjs?v=20261112-chain-tips';
-import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261214-register';
+import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261214-window';
 import { protocolForFleet, selectGuarded, wmpFrame } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
-import {makeDirectMotion} from './direct-motion.mjs?v=20261214-register';
+import {makeDirectMotion} from './direct-motion.mjs?v=20261214-window';
 import {makeWideMotion} from './wide-motion.mjs?v=20261214-direct';
-import {calibrationFor,createMapCorrection,wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261214-register';
+import {calibrationFor,createMapCorrection,wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261214-window';
 
 const paperSettings = new Map([
   [3, {threshold:6, parameters:{K:8, ext:1.1}}],
@@ -370,18 +370,25 @@ export function echoProtocol(input={}) {
   if(wide && input.slamVariant==='motion' && isSplineSlam(input.rightMethod)){
     const id=input.rightMethod,direct=id==='spline-slam-range';
     const current=direct && input.directMotionRevision===directMotionRevision;
-    const registered=current && input.echoRegistrationRevision===echoRegistrationRevision;
-    protocol.guarded={id,revision:registered?echoRegistrationRevision:current?directMotionRevision:wideFitRevision,name:slamVariantName(id,'motion'),slamVariant:'motion',
-      curves:true,threshold:null,mapUpdateStride:5,description:registered
+    const registered=current && echoRegistrationRevisions.includes(input.echoRegistrationRevision);
+    const windowed=registered && input.echoRegistrationRevision===echoRegistrationRevision;
+    protocol.guarded={id,revision:registered?input.echoRegistrationRevision:current?directMotionRevision:wideFitRevision,name:slamVariantName(id,'motion'),slamVariant:'motion',
+      curves:true,threshold:null,mapUpdateStride:5,description:windowed
+        ?'A learned motion prior and up to 16 recent reflection profiles jointly refine fleet poses and realign the wall map.'
+        :registered
         ?'A learned motion prior and repeated wall echoes constrain fleet translation and rotation.'
         :'Range-based recurrent estimates with a learned motion prior.',
-      training:current?'Direct motion and wall model trained on 1,984 seeds with Standard and Strong speeds, 3 and 10 vehicles. Accuracy can fall on other drives or steeper walls.':
+      training:windowed?'The rolling model was trained on 15,872 scenes from 3,968 seeds with Standard and Strong speeds and fleets of 3 and 10. Accuracy can fall on other drives or steeper walls.':
+        current?'Direct motion and wall model trained on 1,984 seeds with Standard and Strong speeds, 3 and 10 vehicles. Accuracy can fall on other drives or steeper walls.':
         'Two-layer GRU trained on 384 upper-wall seeds with both speeds, 3 and 10 vehicles and both measurement modes. Map fusion chosen on 24 separate seeds.',
       parameters:{referenceVehicle:1,knownStartVehicles:direct?'reference-only':'all',...(direct?{knownStartVehicle:1}:{}),
         knownInitialHeading:false,useDirectRanges:direct,useOdometry:false,forwardOnly:false,
         poseInputs:direct?'anchor-echoes-and-direct-ranges':'starts-and-echoes',
         mapUpdateStride:5,trainingSnapshots:100,trainingRangeNoiseM:.4,
-        ...(registered?{
+        ...(windowed?{
+          poseUpdate:'The motion prior uses V1’s initial position, elapsed time, learned mean progress, direct ranges and echoes. The latest 16 reflection profiles refine fleet translation and rotation without APs. Previously reported positions stay unchanged.',
+          wallReadout:'Recent echoes are projected again with the revised poses. The wall map updates every five snapshots and on the final frame.'
+        }:registered?{
           poseUpdate:'A recurrent model uses V1’s initial position, elapsed time, learned mean progress, direct ranges and echoes. After range fitting, reflection profiles from 1, 4 and 12 snapshots earlier refine fleet translation and rotation without APs.',
           wallReadout:'The wall estimate uses aligned reflection profiles and the recurrent map. Updates occur every five snapshots and on the last frame.'
         }:current?{
@@ -416,12 +423,18 @@ export function echoProtocol(input={}) {
           {meanReadingsPerVehicle:plan.m*2,maxReadingsPerVehicle:plan.m*(plan.mode==='uniform'?2:4)}),
         noiseAssumption:plan.limited?'Independent repeats at constant pose for each available link':'Independent repeats at constant pose, first pair included'}:{}),
       fixedAPs:apLayouts[mode].map(p=>p.slice())});
+    if(plan?.m===1){
+      g.revision+='-single';
+      Object.assign(g.parameters,{readingsPerVisibleAP:1,
+        noiseAssumption:'One independent range measurement per available vehicle–AP link per snapshot.'});
+    }
     if(plan?.timed)Object.assign(g.parameters,{
       noiseAssumption:'Independent, zero-mean errors. Survey at snapshot 1, then 12 readings per AP over 0.30 snapshot intervals, ending 0.10 before each echo.',
       apTiming:{durationFrames:.30,delayFrames:.10,alignment:'Causal linear extrapolation of successive mean ranges'}});
     if(direct){
       g.description='V1 start, reflected paths, direct vehicle ranges and two fixed APs measured from the first snapshot.';
       g.training+=' The continuity weights were trained on 819,200 independent static layouts with simulated range and proposal errors.';
+      if(plan?.m===1)g.training+=' Each vehicle–AP link supplied one noisy range per layout.';
       Object.assign(g.parameters,{poseInputs:'anchor-echoes-and-direct-ranges',initialFrame:'V1 and two fixed APs',
         poseUpdate:'Joint direct and AP range fit with a learned per-vehicle continuity weight',
         poseSteps:4,rangeSteps:6,firstAPSnapshot:1});
@@ -503,7 +516,7 @@ export class EchoComparison {
       this.slamInitialHeading=false;
       const revision=this.protocol.guarded.revision;
       const settings={vehicles:this.vehicles,rightMethod:this.id,snapshots:this.finalT};
-      if(revision===echoRegistrationRevision)settings.echoRegistrationRevision=revision;
+      if(echoRegistrationRevisions.includes(revision))settings.echoRegistrationRevision=revision;
       this.slam=revision===wideFitRevision?makeWideMotion(settings):makeDirectMotion(settings);
       return;
     }

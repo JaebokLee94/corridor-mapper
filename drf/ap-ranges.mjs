@@ -4,7 +4,11 @@ import {visible} from './specular.mjs?v=20261002-model8';
 // Surveyed fixed sites [K][2] in metres. Layouts stay constant throughout a run.
 const entrance=[[-5,5],[0,-40]];
 // m = fleet mean number of sample pairs per vehicle and snapshot, pilots included.
-export const apPlans={};
+export const apPlans={
+  single:{mode:'uniform',m:1},
+  shadow:{mode:'uniform',m:1,limited:true,maxRangeM:85}
+};
+// Older plans are retained to replay recorded measurements with their original counts.
 for(const mode of ['uniform','adaptive'])for(const m of [3,6,12])apPlans[mode+2*m]={mode,m};
 // Calibrated on static survey points, 0.4 m range noise. No drive data.
 apPlans.target12={mode:'target',m:6,threshold:.16580882602857708};
@@ -25,7 +29,16 @@ export const apLayouts={
   site12:[[0,-40],[10,-40],[20,-40],[25,-40],[35,-40],[45,-40],[55,-40],[65,-40],[75,-40],[80,-40],[90,-40],[100,-40]]
 };
 
+// Shared URLs configure a new acquisition. Raw recordings keep their original protocol.
+export function liveAPMode(mode){
+  if(typeof mode!=='string')return mode;
+  if(mode==='entry2')return 'single';
+  const plan=apPlans[mode];
+  return plan?.m>1 ? plan.limited?'shadow':'single' : mode;
+}
+
 export function apLabel(mode){
+  if(mode==='single')return '2 APs · 1 reading each';
   const plan=apPlans[mode];
   if(plan?.timed)return '2 APs · Timed 24';
   if(plan?.limited)return `2 APs · ${plan.maxRangeM} m + LOS`;

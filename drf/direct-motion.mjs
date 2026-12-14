@@ -1,6 +1,6 @@
 import {cell,dense,edgesFor,refine} from './wide-motion.mjs?v=20261214-direct';
-import {readRanges,recoverRangeShape} from './slam-range-only.mjs?v=20261214-register&geom=2';
-import {echoRegister} from './echo-register.mjs?v=20261214-register';
+import {readRanges,recoverRangeShape} from './slam-range-only.mjs?v=20261214-window&geom=2';
+import {echoRegister} from './echo-register.mjs?v=20261214-window';
 import w from './direct-motion-weights.mjs?v=20261214-direct';
 
 const clip=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -64,7 +64,8 @@ function wallMemory(){
 // and supported upper-wall polylines. O(N³ + E H² + N G H) per packet plus
 // O(G H²) per map update, O((E+N+G)H) state, E=N(N-1)/2, H<=64.
 export function makeDirectMotion({vehicles:n,rightMethod,snapshots,echoRegistrationRevision}){
-  const registration=echoRegistrationRevision==='echo-register-20261214'?echoRegister(n):null;
+  const registration=echoRegistrationRevision==='echo-window-20261214'?echoRegister(n,true)
+    :echoRegistrationRevision==='echo-register-20261214'?echoRegister(n):null;
   const m=n*(n-1)/2,mx=w.mx[n],map=wallMemory();
   const edge=cell(w,'edge',m),node=cell(w,'node',n),decode=cell(w,'decode',n);
   const previous=[];

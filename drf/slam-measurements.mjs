@@ -1,9 +1,9 @@
-import {apLayouts,apPlans,measureAP} from './ap-ranges.mjs?v=20261214-register';
+import {apLayouts,apPlans,measureAP} from './ap-ranges.mjs?v=20261214-window';
 import {createRng} from './rng.mjs';
 
 export function usesAP(method,mode,variant='geometry'){
   return variant==='geometry' && !!mode && (method==='spline-slam' || method==='spline-slam-range' &&
-    (mode==='uniform24'||mode==='timed24'||apPlans[mode]?.limited===true));
+    (mode==='single'||mode==='uniform24'||mode==='timed24'||apPlans[mode]?.limited===true));
 }
 
 // Surveyed starts are released only at t=1. The direct-range receiver gets

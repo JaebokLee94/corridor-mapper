@@ -175,12 +175,12 @@ test('fixed AP layouts share physical paths and send no route or seed to the est
     {route:'straight'},{vehicles:4},{snapshots:99},{apMode:'mobile'},{apMode:'constructor'},{apMode:['fixed2']}])
     assert.throws(()=>simulatorPageSettings({...raw,apMode:'fixed2',...override}),/AP/);
   for(const apMode of Object.keys(apLayouts)){
-    const cfg=simulatorPageSettings({...raw,apMode});
+    const cfg=simulatorSettings({...raw,apMode});
     assert.equal(experimentSettings(cfg).apMode,apMode);
     assert.equal(truthCacheKey(cfg),truthCacheKey(base));
     const init=await initPacket(cfg);
     assert.deepEqual(init,{...await initPacket(base),apMode});
-    assert.deepEqual(init,await initPacket(simulatorPageSettings({...raw,apMode,speedProfile:'variable',seed:25})));
+    assert.deepEqual(init,await initPacket(simulatorSettings({...raw,apMode,speedProfile:'variable',seed:25})));
     const solver=new EchoComparison({...init,sigmaD:init.sigmaR},undefined,'guarded');
     assert.equal(solver.protocol.guarded.parameters.poseInputs,'starts-echoes-ap');
     assert.deepEqual(solver.protocol.guarded,echoProtocol(cfg).guarded);
@@ -193,7 +193,7 @@ test('fixed APs remeasure the same cached scene without changing the survey or e
   const raw={...wide,seed:2,rightMethod:'spline-slam'};
   const ordinary=await prepare(simulatorPageSettings(raw));
   for(const [apMode,anchors] of Object.entries(apLayouts)){
-    const scene=await prepare(simulatorPageSettings({...raw,apMode}));
+    const scene=await prepare(simulatorSettings({...raw,apMode}));
     assert.deepEqual(scene.truth,ordinary.truth);
     for(const [k,{slamAP,...wire}] of scene.wire.entries()){
       assert.deepEqual(wire,ordinary.wire[k]);
@@ -232,6 +232,10 @@ test('new Direct motion uses its own checkpoint in either slot and preserves old
   for(const vehicles of [3,10]){
     const cfg=simulatorPageSettings({...raw,vehicles});
     assert.equal(echoProtocol(experimentSettings(cfg)).guarded.revision,echoRegistrationRevision);
+    const priorRevision='echo-register-20261214';
+    const registered=experimentSettings({...cfg,echoRegistrationRevision:priorRevision});
+    assert.equal(echoProtocol(registered).guarded.revision,priorRevision);
+    assert.equal(simulatorPageSettings(registered).echoRegistrationRevision,'echo-window-20261214');
     const previous=experimentSettings({...cfg,echoRegistrationRevision:undefined});
     assert.equal(echoProtocol(previous).guarded.revision,directMotionRevision);
     const archived=experimentSettings({...cfg,directMotionRevision:undefined});
@@ -243,14 +247,20 @@ test('new Direct motion uses its own checkpoint in either slot and preserves old
     assert(!('drivePastEnds' in init || 'apMode' in init));
     assert.deepEqual(await initPacket(previous),{...await initPacket(archived),directMotionRevision});
     assert.deepEqual(init,{...await initPacket(previous),echoRegistrationRevision});
+    const oldInit=await initPacket(registered);
+    assert.deepEqual(oldInit,{...init,echoRegistrationRevision:priorRevision});
+    assert.equal(echoProtocol(oldInit).guarded.revision,priorRevision);
     const swapped=simulatorPageSettings({...raw,vehicles,leftMethod:raw.rightMethod,leftSlamVariant:'motion',
       slamVariant:'geometry',apMode:'uniform24'});
     assert.equal(echoProtocol(experimentSettings(swapped)).echoSpline.revision,echoRegistrationRevision);
+    const registeredLeft=experimentSettings({...swapped,echoRegistrationRevision:priorRevision});
+    assert.equal(echoProtocol(registeredLeft).echoSpline.revision,priorRevision);
+    assert.deepEqual(await initPacket(comparisonLane(registeredLeft,'echoSpline').input),oldInit);
     const priorLeft=experimentSettings({...swapped,echoRegistrationRevision:undefined});
     assert.equal(echoProtocol(priorLeft).echoSpline.revision,directMotionRevision);
     assert.deepEqual(await initPacket(comparisonLane(swapped,'echoSpline').input),init);
     const other=await initPacket(swapped);
-    assert.equal(other.apMode,'uniform24');
+    assert.equal(other.apMode,'single');
     assert(!('directMotionRevision' in other || 'echoRegistrationRevision' in other));
     const old=experimentSettings({...swapped,directMotionRevision:undefined});
     assert.equal(echoProtocol(old).echoSpline.revision,cfg.wideFitRevision);

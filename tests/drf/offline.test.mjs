@@ -59,7 +59,8 @@ test('offline bundle is current and its classic Blob workers preserve the field'
     assert.ok(!source.includes('import.meta'), `${name}: no module metadata dependency`);
     assert.doesNotThrow(() => new vm.Script(source), `${name}: parses as a classic script`);
     if(name==='compare'){
-      for(const model of ['wide-motion','direct-motion','echo-register']){
+      for(const model of ['wide-motion','direct-motion','echo-register','echo-window',
+          'upper-trained/general/formation/omit','upper-trained/general/formation/signals-plus']){
         const raw=read('drf/'+model+'-weights.mjs').toString().slice('export default '.length).trim().replace(/;$/,'');
         assert.equal(JSON.stringify(context.__motionWeights[model]),JSON.stringify(JSON.parse(raw)));
       }
