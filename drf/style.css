@@ -429,7 +429,7 @@ dialog p { font-size:16px; line-height:1.65; margin:12px 0; }
 .map-pane+.map-pane { border-left:1px solid var(--color-line); }
 .map-pane-heading { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:8px; min-width:0; padding:3px var(--plot-right-inset,16px) 3px calc(var(--heading-inset) + var(--method-button-inset) + 1px); }
 /* Keep the method selector and CPU/GPU label on one row, even on narrow cards. */
-.map-heading-details { display:flex; align-items:center; gap:8px; min-width:0; min-height:29px; }
+.map-heading-details { container-type:inline-size; display:flex; align-items:center; gap:8px; min-width:0; min-height:29px; }
 .method-progress { margin-right:auto; font-size:12px; color:var(--color-ink-muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
 .map-name { min-width:0; max-width:100%; margin:0; font-size:18px; color:var(--color-accent); }
 .baseline-name { color:var(--color-baseline); }
@@ -595,5 +595,7 @@ dialog p { font-size:16px; line-height:1.65; margin:12px 0; }
   height:auto; line-height:1.25; padding:2px 4px; border:1px solid transparent; border-radius:4px;
   background-color:var(--color-surface-1); cursor:pointer;
 }
+/* Keep the AP count visible beside the backend label as each map narrows. */
+:is(#leftMethod,#rightMethod):has(option[value="spline-slam-range"]:checked) { font-size:clamp(12px,5cqi,18px); }
 :is(#leftMethod,#rightMethod):is(:hover,:focus-visible) { border-color:currentColor; }
 :is(#leftMethod,#rightMethod):disabled { cursor:default; }

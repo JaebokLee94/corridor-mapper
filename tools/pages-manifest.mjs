@@ -21,6 +21,7 @@ export const runtimeFiles = [
   'drf/models/wide-map.mjs','drf/wide-motion.mjs','drf/wide-motion-weights.mjs',
   'drf/direct-motion.mjs','drf/direct-motion-weights.mjs',
   'drf/echo-register.mjs','drf/echo-register-weights.mjs','drf/echo-window-weights.mjs',
+  'drf/echo-hypotheses.mjs','drf/echo-hypotheses-weights.mjs',
   'drf/free-route.mjs','drf/free-slam.mjs','drf/geometry-slam.mjs','drf/ap-slam.mjs','drf/direct-ap-weights.mjs','drf/direct-ap-single-weights.mjs','drf/ap-ranges.mjs','drf/geometry-weights.mjs','drf/wall-matching.mjs','drf/layered-forward-route.mjs','drf/upper-route-revision.mjs','drf/near-direct-revision.mjs','drf/near-echo-revision.mjs','drf/echo-pair-selection/models-wall100.mjs','drf/gat-100m.mjs','drf/gat-wall-consensus.mjs','drf/general-forward-route.mjs','drf/map-calibration.mjs','drf/models/wall100-calibration.mjs','drf/models/wall100-revised-upper.mjs','drf/models/upper-route-fit-v3.mjs',
   'drf/range-recovery/forward-motion.mjs',...inferenceModules('drf/upper-trained/general'),
   ...inferenceModules('drf/models').filter(p=>p.startsWith('drf/models/gat100-')),

@@ -38,7 +38,7 @@ export function liveAPMode(mode){
 }
 
 export function apLabel(mode){
-  if(mode==='single')return '2 APs · 1 reading each';
+  if(mode==='single')return '2 APs';
   const plan=apPlans[mode];
   if(plan?.timed)return '2 APs · Timed 24';
   if(plan?.limited)return `2 APs · ${plan.maxRangeM} m + LOS`;

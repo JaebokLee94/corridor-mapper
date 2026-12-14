@@ -1,9 +1,9 @@
-import { experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261214-window&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261214-window';
+import { checkLiveSlam, experimentSettings as normalizeInput } from './experiment-settings.mjs?v=20261214-hyp&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { prepareScenario as generateScenario } from './prepare-scenario.mjs?v=20261214-hyp';
 import { createGrid, createField } from './field.mjs?v=20261119-cnn-stride4';
 import { percentile } from './statistics.mjs';
 import { createPSPTEvaluator, createWallEvaluationReference } from './pspt-evaluate.mjs?v=20261209-shared-compute';
-import { EchoComparison } from './echo-comparison.mjs?v=20261214-window&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { EchoComparison } from './echo-comparison.mjs?v=20261214-hyp&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 
 function summarize(frame, evaluation) {
   const keys = ['precision', 'surfacePrecision', 'recall', 'holdRate', 'firstSupportPrecision',
@@ -68,6 +68,7 @@ export function parseValues(text, integer = false) {
   return values;
 }
 export function sweepJobs(base, noise, roughness, seeds) {
+  checkLiveSlam(base);
   if (noise.length * roughness.length * seeds.length > 1000) throw new Error('A sweep supports at most 1,000 seed/condition combinations.');
   return roughness.flatMap(r => noise.flatMap(d => seeds.map(seed => normalizeInput({ ...base, sigmaD: d, roughness: r, seed }))));
 }
@@ -102,6 +103,7 @@ export function aggregateRuns(runs) {
 /** Bounded pool: at most four default jobs, no frame history.
  * Cancellation terminates workers and keeps only fully completed seed results. */
 export function startSweep(jobs, onProgress, workerCount = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 1))) {
+  jobs.forEach(checkLiveSlam);
   const results = [], workers = []; let next = 0, completed = 0, cancelled = false, settled = false;
   let finish, fail;
   const promise = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
@@ -112,7 +114,7 @@ export function startSweep(jobs, onProgress, workerCount = Math.min(4, Math.max(
   }
   const count = Math.min(jobs.length, workerCount);
   for (let k = 0; k < count; k++) {
-    const worker = new Worker(new URL('./sweep.worker.mjs?v=20261214-window&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1', import.meta.url), { type: 'module' }); workers.push(worker);
+    const worker = new Worker(new URL('./sweep.worker.mjs?v=20261214-hyp&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1', import.meta.url), { type: 'module' }); workers.push(worker);
     worker.onmessage = ({ data }) => {
       if (cancelled || settled) return;
       if (data.type === 'error') { settled = true; stop(); fail(new Error(data.message)); return; }

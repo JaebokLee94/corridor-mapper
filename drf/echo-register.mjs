@@ -1,7 +1,7 @@
 import {cell,dense} from './wide-motion.mjs?v=20261214-direct';
-import w from './echo-register-weights.mjs?v=20261214-window';
+import w from './echo-register-weights.mjs?v=20261214-hyp';
 
-import model from './echo-window-weights.mjs?v=20261214-window';
+import model from './echo-window-weights.mjs?v=20261214-hyp';
 import progress from './direct-motion-weights.mjs?v=20261214-direct';
 
 const clip=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -12,7 +12,7 @@ const head=(name,h)=>dense(h,w[name+'.weight'],w[name+'.bias']);
 // At column x, the upper branch of the shortest echo ellipse gives a wall
 // height candidate. Keep just the maximum and its slope, one vote per scan.
 // A missing return need not imply free space. Empty columns carry no weight.
-function envelope(poses,pairs,step){
+export function envelope(poses,pairs,step){
   const cells=Array(100/step+1).fill(null);
   for(const [i,j,,r] of pairs){
     if(!(r>0))continue;
@@ -64,7 +64,7 @@ function match(scan,history,cx,cy){
 
 // Weighted sufficient statistics for all scans and for approaches from
 // either side of a knot. Fixed memory, no later packet can change a pose.
-function accumulate(grid,scan,cx){
+export function accumulate(grid,scan,cx){
   for(const [x,a] of scan.entries())if(a){
     const [y,s]=a,z=clip((y-21)/6,-5,5),d=clip((x-cx)/16,-3,3),u=1/(1+4*s*s);
     for(const k of [0,d>=0?1:2]){
@@ -74,7 +74,7 @@ function accumulate(grid,scan,cx){
     }
   }
 }
-function mapFeatures(grid,n,prior){
+export function mapFeatures(grid,n,prior){
   const mu=avg(prior);
   return grid.map((cells,x)=>{
     const a=(prior[x]-21)/6,h=[a,(prior[x]-mu)/6,(x-50)/50,1/n];

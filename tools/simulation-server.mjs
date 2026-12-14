@@ -5,12 +5,12 @@ import {upperRouteRevision,upperEstimatorRevision} from '../drf/upper-route-revi
 import {nearDirectRevision} from '../drf/near-direct-revision.mjs';
 import {echoFitRevision} from '../drf/echospline-spatial.mjs';
 import {wall100Revision,wideFitRevision} from '../drf/map-calibration.mjs';
-import { activeRightMethods, wallMatchingRevision, geometrySlamRevision, freeSlamRevision, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperTrainedRevision } from '../drf/right-methods.mjs';
-import { directMotionRevision, echoRegistrationRevision, echoRegistrationRevisions, pairFitRevision, experimentSettings as normalizeInput } from '../drf/experiment-settings.mjs';
+import { activeRightMethods, geometrySlamRevision, freeSlamRevision, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperTrainedRevision } from '../drf/right-methods.mjs';
+import { directMotionRevision, echoRegistrationRevision, echoRegistrationRevisions, pairFitRevision, checkLiveSlam, experimentSettings as normalizeInput } from '../drf/experiment-settings.mjs';
 import { viewGridLayout } from '../drf/display-field.mjs';
 import { createGrid } from '../drf/field.mjs';
 import { candidateDomain, freeRouteRevision, fleetMotionRevision, closeFleetMotionRevision, previousCloseFleetRevision } from '../drf/paper-preset.mjs';
-import {apLayouts,apPlans} from '../drf/ap-ranges.mjs';
+import {apPlans} from '../drf/ap-ranges.mjs';
 import { layeredDomain } from '../drf/scenario.mjs';
 /** Loopback-only computation service. Workers own jobs independently of clients.
  * SSE carries small availability notices; lossless binary packets are spooled to
@@ -54,6 +54,7 @@ function normalizeRequest(raw, maxJobBytes) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw fail(400, 'Expected an object');
   const mode = raw.mode ?? 'comparison';
   const check = input => {
+    checkLiveSlam(input);
     const normalized = normalizeInput(input);
     if (!(normalized.sigmaD > 0)) throw fail(400, 'Range SD must be positive');
     if (apPlans[normalized.apMode]?.m > 1) throw fail(400, 'New jobs accept one range per vehicle and AP. Use single or shadow.');
@@ -273,7 +274,7 @@ export async function createSimulationServer({ root = defaultRoot, cacheDirector
         && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document';
       if (request.headers['sec-fetch-site'] === 'cross-site' && !enteringViewer) throw fail(403, 'Cross-site requests are not allowed');
       if (path === '/api/health' && request.method === 'GET') return json(response, 200,
-        { schema: 'echomap-server/1', service: 'echomap-local', mapCalibration:wall100Revision, echoFitRevision, wideFitRevision, directMotionRevision, echoRegistrationRevision, echoRegistrationRevisions, upperMapRevision, independentMethods:true, apRanges:true, directAP:true, apModes:Object.keys(apLayouts).filter(mode=>!(apPlans[mode]?.m>1)), wallMatchingRevision, geometrySlamRevision, freeSlamRevision, fleetMotionRevision, fleetMotionRevisions:[fleetMotionRevision,previousCloseFleetRevision,closeFleetMotionRevision], routeRevision:upperRouteRevision, freeRouteRevision, upperEstimatorRevision, nearDirectRevision, nearEchoRevision, independentPoseRevision, randomPoseReadoutRevision, randomWallReadoutRevision, randomWallReadoutRevisions:[randomWallReadoutRevision,randomFormationRevision,randomDirectionalRevision,randomDriftRevision,randomOmitRevision,randomSignalsRevision,randomJointCovRevision], driveFromEntrance:true, drivePastEnds:true, layeredWallLengthM:100, driveToWallEnd:true, slamEchoOnly:true, slamRangeOnly:true, slamInitialHeading:true, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperTrainedRevision, selectableMethods:true, pairFitRevision, rightMethods:['echoSpline',...activeRightMethods], maxConcurrent: 1, sweepWorkers, retentionHours: completedTtlMs / 3600000 });
+        { schema: 'echomap-server/1', service: 'echomap-local', mapCalibration:wall100Revision, echoFitRevision, wideFitRevision, directMotionRevision, echoRegistrationRevision, echoRegistrationRevisions, upperMapRevision, independentMethods:true, apRanges:true, directAP:true, apModes:['single','shadow'], geometrySlamRevision, freeSlamRevision, fleetMotionRevision, fleetMotionRevisions:[fleetMotionRevision,previousCloseFleetRevision,closeFleetMotionRevision], routeRevision:upperRouteRevision, freeRouteRevision, upperEstimatorRevision, nearDirectRevision, nearEchoRevision, independentPoseRevision, randomPoseReadoutRevision, randomWallReadoutRevision, randomWallReadoutRevisions:[randomWallReadoutRevision,randomFormationRevision,randomDirectionalRevision,randomDriftRevision,randomOmitRevision,randomSignalsRevision,randomJointCovRevision], driveFromEntrance:true, drivePastEnds:true, layeredWallLengthM:100, driveToWallEnd:true, slamEchoOnly:false, slamRangeOnly:true, slamInitialHeading:true, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperTrainedRevision, selectableMethods:true, pairFitRevision, rightMethods:['echoSpline',...activeRightMethods], maxConcurrent: 1, sweepWorkers, retentionHours: completedTtlMs / 3600000 });
       if (path === '/api/jobs') {
         if (request.method === 'GET') { await cleanup(); return json(response, 200, { jobs: [...jobs.values()].map(view).reverse() }); }
         if (request.method === 'POST') {

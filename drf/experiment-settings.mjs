@@ -1,18 +1,18 @@
 import {upperMapRevision} from './upper-map-revision.mjs?v=20261208-upper-map-speed';
-import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261214-window&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {randomJointCovRevision, randomSignalsRevision, signalWallArm, randomOmitRevision, supportsOmitMotion, randomDriftRevision, supportsDriftMotion, randomDirectionalRevision, supportsDirectionalMotion, randomFormationRevision, randomWallReadoutRevision, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261214-hyp&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import {upperRouteRevision} from './upper-route-revision.mjs?v=20261207-spaced-fit';
-import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261214-window';
-import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261214-window';
+import {PAPER_SETTINGS,fleetMotionRevision,closeFleetMotionRevision,freeRouteRevision} from './paper-preset.mjs?v=20261214-hyp';
+import {wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261214-hyp';
 import {echoFitRevision,isSpatialInitializer,spatialInitializer} from './echospline-spatial.mjs?v=20261213-consensus';
-import {liveAPMode} from './ap-ranges.mjs?v=20261214-window';
-import {usesAP} from './slam-measurements.mjs?v=20261214-window';
-import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261214-window';
+import {liveAPMode} from './ap-ranges.mjs?v=20261214-hyp';
+import {usesAP} from './slam-measurements.mjs?v=20261214-hyp';
+import { DEFAULT_INPUT, normalizeInput } from './scenario.mjs?v=20261214-hyp';
 
-import { supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261214-window&geom=2';
+import { supportsWallMatching,wallMatchingRevision,geometrySlamRevision, freeSlamRevision, rightMethods, canonicalRightMethod, usesUpperTrainedSlam, layeredSlamMode, isSplineSlam } from './right-methods.mjs?v=20261214-hyp&geom=2';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
-export const echoRegistrationRevision='echo-window-20261214';
-export const echoRegistrationRevisions=Object.freeze([echoRegistrationRevision,'echo-register-20261214']);
+export const echoRegistrationRevision='echo-hypotheses-20261214';
+export const echoRegistrationRevisions=Object.freeze([echoRegistrationRevision,'echo-window-20261214','echo-register-20261214']);
 export const directMotionRevision='direct-motion-20261214';
 export const pairFitRevision='pair-consensus-20261213';
 export const customComparison=input=>!!(input.leftMethod && input.leftMethod!=='echoSpline') || input.rightMethod==='echoSpline';
@@ -66,6 +66,13 @@ function comparisonSettings(raw){
   return result;
 }
 
+// New job entry points reject retired sensors. Replaying saved frames uses
+// experimentSettings with the recorded sensor contract.
+export function checkLiveSlam(input){
+  if(input?.leftMethod==='spline-slam'||input?.rightMethod==='spline-slam')
+    throw new RangeError('This receiver is retired. Choose SLAM with inter-vehicle ranges.');
+}
+
 // Links to the removed upper-wall corridor route open the random route with the same seed.
 export function simulatorPageSettings(raw={}) {
   if(raw.apMode)raw={...raw,apMode:liveAPMode(raw.apMode)};
@@ -92,12 +99,14 @@ export function simulatorSettings(raw={}) {
     raw={...raw,freeRouteRevision};
   const layered=(raw.scene??'layered')==='layered';
   // Previously recorded walks do not use the through route.
-  if(layered && (raw.route!=='free'||raw.freeRouteRevision))raw={...raw,drivePastEnds:true,directMotionRevision,echoRegistrationRevision};
+  const vehicles = Number(raw.vehicles ?? DEFAULT_INPUT.vehicles);
+  // Only the ten-vehicle model improved wall F1 at both driving speeds.
+  if(layered && (raw.route!=='free'||raw.freeRouteRevision))raw={...raw,drivePastEnds:true,directMotionRevision,
+    echoRegistrationRevision:vehicles===10?echoRegistrationRevision:'echo-window-20261214'};
   const independent=layered && raw.wallSide==='upper' && raw.route!=='straight';
   const fleetRevision=raw.wallSide==='upper'?closeFleetMotionRevision:fleetMotionRevision;
   const poseRevision = raw.rightMethod === 'spline-slam' && denseEchoRecovery(Number(raw.vehicles ?? DEFAULT_INPUT.vehicles),raw.route,Number(raw.sigmaD ?? DEFAULT_INPUT.sigmaD))
     ? denseEchoPoseRevision : independentPoseRevision;
-  const vehicles = Number(raw.vehicles ?? DEFAULT_INPUT.vehicles);
   const wallRevision = raw.rightMethod === 'spline-slam' && vehicles === 10 ? randomJointCovRevision
     : signalWallArm(raw.rightMethod,vehicles) ? randomSignalsRevision
     : supportsOmitMotion(raw.rightMethod,vehicles) ? randomOmitRevision
@@ -129,12 +138,12 @@ export function experimentSettings(raw={}) {
   const geometry=raw.slamModel===geometrySlamRevision || (input.route==='free' && !physical);
   const variant=isSplineSlam(method)?(raw.slamVariant??(raw.slamModel===wallMatchingRevision?'matching':geometry?'geometry':undefined)):undefined;
   if(variant!=null){
-    if(variant==='matching'&&!supportsWallMatching({...input,rightMethod:method}))throw new RangeError('Wall matching requires three vehicles on the free upper-wall route, No Direct');
+    if(variant==='matching'&&!supportsWallMatching({...input,rightMethod:method}))throw new RangeError('Wall matching requires a recorded echo-only run with three vehicles on the free upper-wall route');
     if(!['geometry','motion','matching'].includes(variant))throw new RangeError('Unknown SLAM variant');
     input.slamVariant=variant;
   }
   if(input.apMode && (!usesAP(method,input.apMode,variant) || physical))
-    throw new RangeError('APs require Geometry only. Direct supports two entrance APs with optional 85 m + LOS.');
+    throw new RangeError('APs require Geometry only. SLAM supports two entrance APs with optional 85 m + LOS.');
   const forward=isSplineSlam(method) && input.route!=='free' && (variant || physical || bank || raw.slamForwardOnly===true || raw.trajectory==='slam-general-forward');
   if(forward){
     // The simulated route is unchanged. Only the legacy estimator constrains its direction.

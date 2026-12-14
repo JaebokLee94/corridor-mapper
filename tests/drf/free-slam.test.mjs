@@ -227,15 +227,19 @@ test('Direct motion needs no AP, preserves the survey, and produces identical on
   }
 });
 
-test('new Direct motion uses its own checkpoint in either slot and preserves older recordings',async()=>{
+test('SLAM motion uses the fleet-specific checkpoint in either slot and preserves older recordings',async()=>{
   const raw={...wide,rightMethod:'spline-slam-range',slamVariant:'motion'};
   for(const vehicles of [3,10]){
     const cfg=simulatorPageSettings({...raw,vehicles});
-    assert.equal(echoProtocol(experimentSettings(cfg)).guarded.revision,echoRegistrationRevision);
-    const priorRevision='echo-register-20261214';
-    const registered=experimentSettings({...cfg,echoRegistrationRevision:priorRevision});
-    assert.equal(echoProtocol(registered).guarded.revision,priorRevision);
-    assert.equal(simulatorPageSettings(registered).echoRegistrationRevision,'echo-window-20261214');
+    const expected=vehicles===10?echoRegistrationRevision:'echo-window-20261214';
+    assert.equal(echoProtocol(experimentSettings(cfg)).guarded.revision,expected);
+    const parameters=echoProtocol(cfg).guarded.parameters;
+    assert.equal(parameters.hypothesisCount,vehicles===10?27:undefined);
+    if(vehicles===10){
+      assert.equal(parameters.historySnapshots,8);
+      assert.equal(parameters.likelihoodKnots,51);
+      assert.equal(parameters.persistence,.72);
+    }
     const previous=experimentSettings({...cfg,echoRegistrationRevision:undefined});
     assert.equal(echoProtocol(previous).guarded.revision,directMotionRevision);
     const archived=experimentSettings({...cfg,directMotionRevision:undefined});
@@ -246,16 +250,22 @@ test('new Direct motion uses its own checkpoint in either slot and preserves old
     assert.equal(init.directMotionRevision,directMotionRevision);
     assert(!('drivePastEnds' in init || 'apMode' in init));
     assert.deepEqual(await initPacket(previous),{...await initPacket(archived),directMotionRevision});
-    assert.deepEqual(init,{...await initPacket(previous),echoRegistrationRevision});
-    const oldInit=await initPacket(registered);
-    assert.deepEqual(oldInit,{...init,echoRegistrationRevision:priorRevision});
-    assert.equal(echoProtocol(oldInit).guarded.revision,priorRevision);
+    assert.deepEqual(init,{...await initPacket(previous),echoRegistrationRevision:expected});
     const swapped=simulatorPageSettings({...raw,vehicles,leftMethod:raw.rightMethod,leftSlamVariant:'motion',
       slamVariant:'geometry',apMode:'uniform24'});
-    assert.equal(echoProtocol(experimentSettings(swapped)).echoSpline.revision,echoRegistrationRevision);
-    const registeredLeft=experimentSettings({...swapped,echoRegistrationRevision:priorRevision});
-    assert.equal(echoProtocol(registeredLeft).echoSpline.revision,priorRevision);
-    assert.deepEqual(await initPacket(comparisonLane(registeredLeft,'echoSpline').input),oldInit);
+    assert.equal(echoProtocol(experimentSettings(swapped)).echoSpline.revision,expected);
+    for(const priorRevision of ['echo-register-20261214','echo-window-20261214']){
+      const registered=experimentSettings({...cfg,echoRegistrationRevision:priorRevision});
+      assert.equal(echoProtocol(registered).guarded.revision,priorRevision);
+      assert.equal(echoProtocol(registered).guarded.parameters.hypothesisCount,undefined);
+      assert.equal(simulatorPageSettings(registered).echoRegistrationRevision,expected);
+      const oldInit=await initPacket(registered);
+      assert.deepEqual(oldInit,{...init,echoRegistrationRevision:priorRevision});
+      assert.equal(echoProtocol(oldInit).guarded.revision,priorRevision);
+      const registeredLeft=experimentSettings({...swapped,echoRegistrationRevision:priorRevision});
+      assert.equal(echoProtocol(registeredLeft).echoSpline.revision,priorRevision);
+      assert.deepEqual(await initPacket(comparisonLane(registeredLeft,'echoSpline').input),oldInit);
+    }
     const priorLeft=experimentSettings({...swapped,echoRegistrationRevision:undefined});
     assert.equal(echoProtocol(priorLeft).echoSpline.revision,directMotionRevision);
     assert.deepEqual(await initPacket(comparisonLane(swapped,'echoSpline').input),init);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {measureSlamWire,receiverWire,withSlamMeasurements} from '../../drf/slam-measurements.mjs';
 import {geometrySlamRevision} from '../../drf/right-methods.mjs';
 import {experimentSettings} from '../../drf/experiment-settings.mjs';
+import { sweepJobs } from '../../drf/sweep.mjs';
 import { benchmarkMethods, benchmarkCases, benchmarkPlan, compareWallOutputs, startDeviceBenchmark, expectedGpuStages, benchmarkDisplayRows, summarizeDeviceTrials, sampleBenchmarkFrames } from '../../drf/device-benchmark.mjs';
 
 const base = {scene:'paper-upper',wallSide:'upper',vehicles:3,snapshots:2,seed:538772167};
@@ -28,7 +29,7 @@ test('matrix freezes seed/duration, crosses 3/10 and simple/rugged, and rotates 
   const cases = benchmarkCases(base,'matrix');
   assert.deepEqual(cases.map(c=>[c.id,c.input.vehicles,c.input.seed,c.input.snapshots]),[
     ['simple-3',3,538772167,2],['simple-10',10,538772167,2],['rugged-3',3,538772167,2],['rugged-10',10,538772167,2]]);
-  for(const rightMethod of ['spline-slam','spline-slam-range']){
+  for(const rightMethod of ['spline-slam-range']){
     for(const [wallSide,route] of [['upper','free'],['upper','random'],['upper','straight'],['lower'],['both']]){
       const matrix=benchmarkCases({...base,scene:'layered',wallSide,route,speedProfile:'variable',rightMethod},'matrix');
       for(const {input} of matrix){
@@ -65,30 +66,35 @@ test('current CNN includes all three device variants and rotates their measured 
   assert.deepEqual(plan.filter(p=>p.round===2).map(p=>p.variant.id),['neural-gpu','cpu','gpu']);
 });
 
-test('benchmark shares physical measurements but passes each SLAM worker only its requested survey',async()=>{
-  assert.throws(()=>benchmarkPlan(['gbdt'],1,false),/supported methods/);
+test('benchmark excludes the retired receiver and supplies V1 and measured ranges to both SLAM variants',async()=>{
+  for(const id of ['gbdt','spline-slam']){
+    assert(!benchmarkMethods.includes(id));
+    assert.throws(()=>benchmarkPlan([id],1,false),/supported methods/);
+  }
+  for(const key of ['leftMethod','rightMethod']){
+    const retired={...base,[key]:'spline-slam'};
+    assert.throws(()=>benchmarkCases(retired),/retired/);
+    assert.throws(()=>sweepJobs(retired,[.4],[0],[1]),/retired/);
+  }
   assert.ok(benchmarkMethods.includes('pair-gbdt'));
-  for(const slamVariant of ['geometry','motion'])for(const [methods,expected] of [
-    [['spline-slam','spline-slam-range'],'spline-slam-range'],
-    [['spline-slam-range','spline-slam'],'spline-slam-range'],
-    [['spline-slam'],'spline-slam'],
-  ]){
+  const expected='spline-slam-range',methods=[expected];
+  for(const slamVariant of ['geometry','motion']){
     const f=fixture(),preparations=[];
-    const cases=benchmarkCases({...base,rightMethod:slamVariant==='motion'?'spline-slam':'wmp',slamVariant});
+    const cases=benchmarkCases({...base,rightMethod:expected,slamVariant});
     const record=await startDeviceBenchmark({cases,methods,repeats:1,warmup:false,
       prepare:async input=>{
         preparations.push(input.rightMethod);
-        const p=[[0,0],[1,2],[3,4]],ranged=input.rightMethod==='spline-slam-range';
-        const wire=scene.wire.map((w,k)=>({...w,...(ranged?{slamDirectRanges:[]}:{}),
-          ...(k===0?(ranged?{slamAnchorStart:p[0],slamAnchorHeadingRad:.3}:{slamKnownStarts:p}):{})}));
+        const p=[[0,0],[1,2],[3,4]];
+        const wire=scene.wire.map((w,k)=>({...w,slamDirectRanges:[],
+          ...(k===0?{slamAnchorStart:p[0],slamAnchorHeadingRad:.3}:{})}));
         return {...scene,truth:[{p}],wire};
       },
       makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
     assert.equal(record.status,'complete');
     for(const call of f.calls){
-      const fields=call.method==='spline-slam'?['configs','slamKnownStarts','t']:['configs','slamAnchorStart','slamDirectRanges','t'];
+      const fields=['configs','slamAnchorStart','slamDirectRanges','t'];
       assert.deepEqual(call.sensors[0],fields);
-      assert.deepEqual(call.sensors[1],call.method==='spline-slam'?['configs','t']:['configs','slamDirectRanges','t']);
+      assert.deepEqual(call.sensors[1],['configs','slamDirectRanges','t']);
     }
     assert.deepEqual(preparations,[expected]);
     assert.equal(record.cases[0].input.trajectory,'slam-layered-random');
@@ -110,11 +116,11 @@ test('benchmark runs its own methods independently of the display slots',async()
   for(const {input} of f.calls)assert(!('leftMethod' in input));
 });
 
-test('benchmark keeps separate Direct and No Direct variants across fleet sizes',async()=>{
-  const cases=benchmarkCases({...base,scene:'layered',route:'free',leftMethod:'spline-slam',
-    leftSlamVariant:'matching',rightMethod:'spline-slam-range',slamVariant:'motion'},'matrix');
+test('benchmark follows the right SLAM choice when both variants are displayed',async()=>{
+  const cases=benchmarkCases({...base,scene:'layered',route:'free',leftMethod:'spline-slam-range',
+    leftSlamVariant:'geometry',rightMethod:'spline-slam-range',slamVariant:'motion'},'matrix');
   const f=fixture();
-  const record=await startDeviceBenchmark({cases,methods:['spline-slam-range','spline-slam'],repeats:1,warmup:false,
+  const record=await startDeviceBenchmark({cases,methods:['spline-slam-range'],repeats:1,warmup:false,
     prepare:async input=>{
       const p=Array.from({length:input.vehicles},(_,k)=>[0,k]);
       return {...scene,truth:[{p},{p}],wire:scene.wire.map(w=>measureSlamWire(w,p,input,input.rightMethod))};
@@ -122,23 +128,8 @@ test('benchmark keeps separate Direct and No Direct variants across fleet sizes'
   assert.equal(record.status,'complete');
   for(const {method,input} of f.calls){
     assert(!('leftMethod' in input || 'leftSlamVariant' in input));
-    assert.equal(input.slamVariant,method==='spline-slam-range'?'motion':input.vehicles===3?'matching':'geometry');
-  }
-});
-
-test('benchmark keeps the legacy fixed2 layout exclusive to No Direct',async()=>{
-  const cases=benchmarkCases({...base,snapshots:100,scene:'layered',route:'free',rightMethod:'spline-slam',apMode:'fixed2'});
-  const f=fixture(),p=[[0,1],[0,2],[0,3]],methods=['spline-slam-range','spline-slam','echoSpline'];
-  const record=await startDeviceBenchmark({cases,methods,repeats:1,warmup:false,
-    prepare:async input=>{
-      assert.equal(input.apMode,'fixed2');
-      return {...scene,truth:[{p},{p}],wire:scene.wire.map(w=>measureSlamWire(w,p,input,input.rightMethod))};
-    },makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
-  assert.equal(record.status,'complete');
-  for(const {method,input,sensors} of f.calls){
-    assert.equal(input.apMode,method==='spline-slam'?'fixed2':undefined);
-    assert.equal(sensors[1].includes('slamAP'),method==='spline-slam');
-    assert.equal(sensors[1].includes('slamDirectRanges'),method==='spline-slam-range');
+    assert.equal(method,'spline-slam-range');
+    assert.equal(input.slamVariant,'motion');
   }
 });
 
@@ -157,13 +148,13 @@ test('replaying physical frames gives Direct the two entrance ranges and V1 alon
   assert(!('slamAP' in receiverWire(packet,direct)));
 });
 
-test('Both receivers share single AP ranges after the survey. Direct alone gets first-frame AP and vehicle ranges',async()=>{
-  const p=[[1,2],[4,6],[8,3]],direct='spline-slam-range',echo='spline-slam';
+test('only SLAM gets single AP and inter-vehicle ranges, starting on the first frame',async()=>{
+  const p=[[1,2],[4,6],[8,3]],direct='spline-slam-range';
   const packets=scene.wire.map(w=>({...w,configs:[{i:1,j:2,paths:[],pHat_i:p[0]}]}));
-  for(const rightMethod of [direct,echo]){
-    const cases=benchmarkCases({...base,snapshots:100,scene:'layered',route:'free',rightMethod,apMode:'uniform24'});
+  for(const apMode of ['single','uniform24']){
+    const cases=benchmarkCases({...base,snapshots:100,scene:'layered',route:'free',rightMethod:direct,apMode});
     const f=fixture(),received={};
-    const record=await startDeviceBenchmark({cases,methods:[echo,direct,'echoSpline'],repeats:1,warmup:false,
+    const record=await startDeviceBenchmark({cases,methods:[direct,'echoSpline'],repeats:1,warmup:false,
       prepare:async input=>({...scene,truth:[{p},{p}],wire:packets.map(w=>measureSlamWire(w,p,input,input.rightMethod))}),
       makeMethod:(method,input,domain)=>{
         const worker=f.makeMethod(method,input,domain);
@@ -171,26 +162,25 @@ test('Both receivers share single AP ranges after the survey. Direct alone gets 
       },makeEvaluator:evaluator,page:undefined}).promise;
     assert.equal(record.status,'complete',record.error);
     for(const {input,method} of f.calls)assert.equal(input.apMode,method==='echoSpline'?undefined:'single');
-    const [a,b]=received[direct],[c,d]=received[echo];
+    const [a,b]=received[direct];
     assert.deepEqual(Object.keys(a).sort(),['configs','slamAP','slamAnchorStart','slamDirectRanges','t']);
     assert.deepEqual(a.slamAnchorStart,p[0]);
     assert.deepEqual(a.configs,[{i:1,j:2,paths:[]}]);
     assert.equal(a.slamAP.ranges.length,6);
     assert(a.slamAP.ranges.every(row=>row[3]===1));
-    assert.deepEqual(c.slamKnownStarts,p);
-    assert.deepEqual(c.slamAP.ranges,[]);
-    assert.deepEqual(d.slamAP,b.slamAP);
+    assert.equal(benchmarkDisplayRows(record).find(row=>row.method===direct).apMode,'single');
     assert.equal(b.slamAP.ranges.length,6);
     assert(!('slamAnchorStart' in b));
-    assert(!('slamDirectRanges' in c || 'slamDirectRanges' in d || 'slamAnchorStart' in c));
+    assert(!('slamKnownStarts' in a || 'slamKnownStarts' in b));
     assert(received.echoSpline.every(w=>!('slamAP' in w)));
   }
 });
 
 test('benchmark projects single AP readings only to the geometry worker for mixed variants',async()=>{
-  const p=[[4,5],[1,2],[5,8]],methods=['spline-slam-range','spline-slam'];
-  for(const leftMethod of methods)for(const leftSlamVariant of ['motion','geometry']){
-    const rightMethod=methods.find(id=>id!==leftMethod),slamVariant=leftSlamVariant==='motion'?'geometry':'motion';
+  const p=[[4,5],[1,2],[5,8]],methods=['spline-slam-range'];
+  const leftMethod=methods[0],rightMethod=leftMethod;
+  for(const leftSlamVariant of ['motion','geometry']){
+    const slamVariant=leftSlamVariant==='motion'?'geometry':'motion';
     const cases=benchmarkCases({...base,scene:'layered',snapshots:100,route:'free',leftMethod,rightMethod,
       leftSlamVariant,slamVariant,apMode:'uniform24'});
     const f=fixture();
@@ -198,39 +188,26 @@ test('benchmark projects single AP readings only to the geometry worker for mixe
       prepare:async input=>({...scene,truth:[{p},{p}],wire:scene.wire.map(w=>measureSlamWire(w,p,input,input.rightMethod))}),
       makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
     assert.equal(record.status,'complete',record.error);
-    for(const {input,method,sensors} of f.calls){
-      const expected=method===leftMethod?leftSlamVariant:slamVariant;
+    for(const {input,sensors} of f.calls){
+      const expected=slamVariant;
       assert.equal(input.slamVariant,expected);
       assert.equal(sensors[1].includes('slamAP'),expected==='geometry');
     }
   }
 });
 
-test('matching stays on eligible No Direct trials when the common measurement source is Direct',async()=>{
-  const cases=benchmarkCases({...base,scene:'layered',wallSide:'upper',route:'free',rightMethod:'spline-slam',slamVariant:'matching'},'matrix');
-  const methods=['spline-slam-range','spline-slam'], f=fixture();
-  const record=await startDeviceBenchmark({cases,methods,repeats:1,warmup:false,
-    prepare:async()=>({...scene,truth:[{p:[[0,0],[1,2],[3,4]]}],wire:scene.wire.map((w,k)=>({...w,slamDirectRanges:[],...(k?{}:{slamAnchorStart:[0,0]})}))}),
-    makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
-  assert.equal(record.status,'complete');
-  assert.deepEqual(f.calls.map(c=>c.input.slamVariant),['geometry','matching','geometry','geometry','geometry','matching','geometry','geometry']);
-  for(const row of benchmarkDisplayRows(record)){
-    assert.equal(row.slamVariant,row.method==='spline-slam'&&row.caseId.endsWith('-3')?'matching':'geometry');
-  }
-});
-
 test('archived benchmark inputs preserve their recorded initial course while new cases omit it',async()=>{
   const {generateScenario}=await import('../../drf/scenario.mjs');
   const publicCases=benchmarkCases({...base,rightMethod:'wmp',trajectory:'slam-curved',slamInitialHeading:true});
-  const run=await startDeviceBenchmark({cases:publicCases,methods:['spline-slam','spline-slam-range','echoSpline'],
+  const run=await startDeviceBenchmark({cases:publicCases,methods:['spline-slam-range','echoSpline'],
     repeats:1,warmup:false,prepare:generateScenario,makeMethod:fixture().makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
   assert.equal(run.status,'complete');
   assert.equal(run.cases[0].input.trajectory,'slam-layered-random');
   assert.ok(run.cases[0].wires.every(w=>!Object.hasOwn(w,'slamAnchorHeadingRad')));
-  assert.ok(run.cases[0].wires[0].slamKnownStarts && run.cases[0].wires[0].slamAnchorStart);
+  assert.ok(!run.cases[0].wires[0].slamKnownStarts && run.cases[0].wires[0].slamAnchorStart);
   for(const [trajectory,heading] of [['slam-upper-forward',true],['slam-upper-varied',true],['slam-curved',true],['slam-curved',false]]){
     const input={...base,rightMethod:'spline-slam-range',trajectory,slamInitialHeading:heading};
-    const f=fixture(),record=await startDeviceBenchmark({cases:[{id:'recorded',input:experimentSettings(input)}],methods:['spline-slam','spline-slam-range','echoSpline'],
+    const f=fixture(),record=await startDeviceBenchmark({cases:[{id:'recorded',input:experimentSettings(input)}],methods:['spline-slam-range','echoSpline'],
       repeats:1,warmup:false,prepare:generateScenario,makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
     assert.equal(record.status,'complete');
     const [first,second]=record.cases[0].wires;
@@ -245,7 +222,7 @@ test('archived benchmark inputs preserve their recorded initial course while new
 
 test('mixed comparisons share curved paths and ordinary-only benchmarks reset a saved SLAM path',async()=>{
   for(const methods of [['spline-slam-range','echoSpline'],['echoSpline']]){
-    const cases=benchmarkCases({...base,rightMethod:'spline-slam'}),f=fixture(),measurements=[];
+    const cases=benchmarkCases({...base,rightMethod:'spline-slam-range'}),f=fixture(),measurements=[];
     const record=await startDeviceBenchmark({cases,methods,repeats:1,warmup:false,
       prepare:async input=>{measurements.push(input);return scene;},makeMethod:f.makeMethod,makeEvaluator:evaluator,page:undefined}).promise;
     assert.equal(record.status,'complete');

@@ -1,6 +1,7 @@
 import {cell,dense,edgesFor,refine} from './wide-motion.mjs?v=20261214-direct';
-import {readRanges,recoverRangeShape} from './slam-range-only.mjs?v=20261214-window&geom=2';
-import {echoRegister} from './echo-register.mjs?v=20261214-window';
+import {readRanges,recoverRangeShape} from './slam-range-only.mjs?v=20261214-hyp&geom=2';
+import {hypotheses} from './echo-hypotheses.mjs?v=20261214-hyp';
+import {echoRegister} from './echo-register.mjs?v=20261214-hyp';
 import w from './direct-motion-weights.mjs?v=20261214-direct';
 
 const clip=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -64,7 +65,8 @@ function wallMemory(){
 // and supported upper-wall polylines. O(N³ + E H² + N G H) per packet plus
 // O(G H²) per map update, O((E+N+G)H) state, E=N(N-1)/2, H<=64.
 export function makeDirectMotion({vehicles:n,rightMethod,snapshots,echoRegistrationRevision}){
-  const registration=echoRegistrationRevision==='echo-window-20261214'?echoRegister(n,true)
+  const bank=echoRegistrationRevision==='echo-hypotheses-20261214'?hypotheses(n):null;
+  const registration=(bank || echoRegistrationRevision==='echo-window-20261214')?echoRegister(n,true)
     :echoRegistrationRevision==='echo-register-20261214'?echoRegister(n):null;
   const m=n*(n-1)/2,mx=w.mx[n],map=wallMemory();
   const edge=cell(w,'edge',m),node=cell(w,'node',n),decode=cell(w,'decode',n);
@@ -114,10 +116,15 @@ export function makeDirectMotion({vehicles:n,rightMethod,snapshots,echoRegistrat
     // Distances alone cannot determine the world rotation or reflection.
     const fitted=t===1 ? refine(pairs,prior,t,.99)
       : recoverRangeShape(prior,readRanges(packet.slamDirectRanges,n,.4),2.5);
-    const poses=registration?registration.step(fitted,pairs,pooled,t):fitted;
+    let poses=registration?registration.step(fitted,pairs,pooled,t):fitted;
     const mapUpdated=t===snapshots||t%5===0;
     const output=mapUpdated&&seen?map.estimate():null;
     if(output)curves=registration?registration.curves(output):output.curves;
+    if(bank){
+      const update=bank.step(poses,pairs,t,output?curves:undefined);
+      poses=update.poses;
+      if(update.curves)curves=update.curves;
+    }
     last=t;
     return {t,curveMethod:rightMethod,candidates:[],posePopulation:'all',estimatedPoses:poses,
       curves,mapUpdated,anchorWorld:anchor.slice(),ambiguous:true};

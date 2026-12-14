@@ -49,7 +49,7 @@ test('each fixed layout preserves a stationary survey under exact independent ra
 
 test('no vehicle may provide an AP range, duplicate an edge or supply a second survey',()=>{
   const solver=makeApSlam(input);
-  assert.throws(()=>makeApSlam({...input,rightMethod:'spline-slam-range'}),/No Direct/);
+  assert.throws(()=>makeApSlam({...input,rightMethod:'spline-slam-range'}),/supported AP layout/);
   assert.throws(()=>makeApSlam({...input,apMode:'mobile'}),/layout/);
   assert.throws(()=>solver.step(frame(2)),/consecutive/);
   assert.throws(()=>solver.step(frame(1,[[0,-1,8]])),/Invalid AP/);

@@ -1,14 +1,16 @@
-import {measureSlamWire,receiverWire,usesAP} from './slam-measurements.mjs?v=20261214-window';
-import { experimentSettings, simulatorPageSettings } from './experiment-settings.mjs?v=20261214-window&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { preparePublicScenario } from './public-measure.mjs?v=20261214-window';
-import { workerMethod } from './method-client.mjs?v=20261214-window&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import {receiverWire,usesAP} from './slam-measurements.mjs?v=20261214-hyp';
+import { checkLiveSlam, experimentSettings, simulatorPageSettings } from './experiment-settings.mjs?v=20261214-hyp&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { preparePublicScenario } from './public-measure.mjs?v=20261214-hyp';
+import { workerMethod } from './method-client.mjs?v=20261214-hyp&pose=echo-gru1&wall=reflectors1&spline=consensus1';
 import { createGrid } from './field.mjs?v=20261119-cnn-stride4';
 import { createPSPTEvaluator } from './pspt-evaluate.mjs?v=20261209-shared-compute';
-import { activeRightMethods, isGatMethod, isSplineSlam } from './right-methods.mjs?v=20261214-window&geom=2';
+import { activeRightMethods, isGatMethod, isSplineSlam, slamVariantName } from './right-methods.mjs?v=20261214-hyp&geom=2';
+import { apLabel } from './ap-ranges.mjs?v=20261214-hyp';
 import { percentile } from './statistics.mjs';
 
 export const benchmarkMethods = ['echoSpline', ...activeRightMethods];
 export function benchmarkCases(base, scope = 'current') {
+  checkLiveSlam(base);
   if (scope === 'current') return [{ id: 'current', publicSettings:true, input: simulatorPageSettings(base) }];
   if (scope !== 'matrix') throw new Error('Unknown benchmark conditions');
   return ['simple', 'rugged'].flatMap(wall => [3, 10].map(vehicles => ({
@@ -152,8 +154,10 @@ export function benchmarkDisplayRows(record) {
       discreteOutputChanges:trial.discreteOutputChanges ?? 0});
   }
   for (const row of rows) {
-    if (isSplineSlam(row.method)) row.slamVariant=record.trials.find(t=>t.caseId===row.caseId && t.method===row.method)?.slamVariant
-      ?? record.cases?.find(c=>c.id===row.caseId)?.input.slamVariant;
+    if(!isSplineSlam(row.method))continue;
+    const trial=record.trials.find(t=>t.caseId===row.caseId && t.method===row.method);
+    row.slamVariant=trial?.slamVariant ?? record.cases?.find(c=>c.id===row.caseId)?.input.slamVariant;
+    if(trial?.apMode)row.apMode=trial.apMode;
   }
   return rows;
 }
@@ -165,7 +169,7 @@ export function expectedGpuStages(method, variant) {
 }
 const abortError = () => new DOMException('Benchmark cancelled', 'AbortError');
 function productionMethod(method, input, domain) {
-  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261214-window&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1', import.meta.url), { type: 'module' });
+  const worker = globalThis.__drfOffline?.worker('compare') ?? new Worker(new URL('./compare.worker.mjs?v=20261214-hyp&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1', import.meta.url), { type: 'module' });
   return workerMethod(worker, method === 'echoSpline' ? 'echoSpline' : 'guarded', input, domain);
 }
 
@@ -178,7 +182,7 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
   makeEvaluator = (scene, input) => createPSPTEvaluator(scene, createGrid(input.grid, input.grid, scene.domain)),
   page = globalThis.document, localSave = false, source = null } = {}) {
   const plan = benchmarkPlan(methods, repeats, warmup), controller = new AbortController();
-  const defaultSource = methods.includes('spline-slam-range') ? 'spline-slam-range' : methods.find(isSplineSlam) ?? 'wmp';
+  const measurementMethod = methods.find(isSplineSlam) ?? 'wmp';
   const record = { schema: 'echomap-device-benchmark-v1', started: new Date().toISOString(), status: 'running',
     protocol: { snapshots: cases.map(c => c.input.snapshots), repeats, warmup, serial: true,
       timed: 'Sum of production estimator update milliseconds; initialization, generation, evaluation and rendering excluded',
@@ -218,17 +222,18 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
     const { id: variantId, ...override } = job.variant;
     const { echoBackend, computeDevice, ...base } = condition.input;
     const requested = { ...base, ...override, rightMethod: job.method === 'echoSpline' ? 'wmp' : job.method };
-    // A Direct measurement source can serve a No Direct wall-matching trial.
-    const variant=condition.requestedVariants[job.method]??condition.requestedVariant;
+    const variant=condition.requestedVariant;
     if(!usesAP(job.method,requested.apMode,variant))delete requested.apMode;
     if(variant)requested.slamVariant=variant;
-    // Recompute method-specific calibration when both receivers share one range sequence.
+    // Recompute method-specific calibration on the shared range sequence.
     const input = condition.publicSettings ? simulatorPageSettings(requested) : requested;
     if (base.trajectory) input.trajectory=base.trajectory;
     const run = { caseId: condition.id, method: job.method, variant: job.variant, round: job.round,
       stage: job.stage, status: 'running', rows: [], visibilityEvents: [], started: new Date().toISOString() };
     if(isSplineSlam(job.method))run.slamVariant=input.slamVariant;
     if(input.apMode)run.apMode=input.apMode;
+    const methodName=isSplineSlam(job.method)
+      ? slamVariantName(job.method,run.slamVariant,run.apMode?apLabel(run.apMode):'') : job.method;
     record.trials.push(run);
     const expected = expectedGpuStages(job.method, variantId);
     const hasStages = info => !!info && !info.fallbackReason && expected.every(stage => info[stage] === true);
@@ -265,7 +270,7 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
         frames.push(frame); run.rows.push(row);
         if (variantId !== 'cpu' && !hasStages(result.device)) { run.unavailable = true; throw new Error('GPU stage was lost during an update' + (result.device?.fallbackReason ? ': ' + result.device.fallbackReason : '')); }
         emit({ phase: 'running', caseId: condition.id, method: job.method, variant: variantId, stage: job.stage, round: job.round, snapshot: snapshot.t,
-          message: condition.id + ' · ' + job.method + ' · ' + variantId + ' · ' + (job.stage === 'warmup' ? 'warmup' : 'repeat ' + (job.round + 1)) + ' · ' + snapshot.t + '/' + scene.wire.length });
+          message: condition.id + ' · ' + methodName + ' · ' + variantId + ' · ' + (job.stage === 'warmup' ? 'warmup' : 'repeat ' + (job.round + 1)) + ' · ' + snapshot.t + '/' + scene.wire.length });
       }
       const firstReference = !references.has(job.method) && variantId === 'cpu';
       if (firstReference) references.set(job.method, { frames, rows: run.rows });
@@ -318,25 +323,11 @@ export function startDeviceBenchmark({ cases, methods, repeats = 3, warmup = tru
         // Benchmark jobs select one receiver independently of the two display slots.
         const {leftMethod,leftSlamVariant,...base}=condition.input;
         const requestedVariant=base.slamVariant??leftSlamVariant;
-        const requestedVariants={};
-        if(leftSlamVariant && leftMethod!==base.rightMethod)requestedVariants[leftMethod]=leftSlamVariant;
-        const wantsAP=method=>usesAP(method,base.apMode,requestedVariants[method]??requestedVariant);
-        const apMode=methods.some(wantsAP)?base.apMode:undefined;
-        const measurementMethod=apMode && !wantsAP(defaultSource)?'spline-slam':defaultSource;
-        const measurementInput = normalize({ ...base, apMode, rightMethod: measurementMethod,
-          slamVariant:requestedVariants[measurementMethod]??requestedVariant });
-        const measuredCondition = { ...condition, input: measurementInput, requestedVariant, requestedVariants };
-        let scene = await prepare(measurementInput, (t, total) => { check(); emit({ phase: 'preparing', message: condition.id + ' · measurements ' + t + '/' + total }); });
+        const apMode=usesAP(measurementMethod,base.apMode,requestedVariant)?base.apMode:undefined;
+        const measurementInput = normalize({ ...base, apMode, rightMethod: measurementMethod, slamVariant:requestedVariant });
+        const measuredCondition = { ...condition, input: measurementInput, requestedVariant };
+        const scene = await prepare(measurementInput, (t, total) => { check(); emit({ phase: 'preparing', message: condition.id + ' · measurements ' + t + '/' + total }); });
         check();
-        if(measurementMethod==='spline-slam' && methods.includes('spline-slam-range')){
-          const wire=scene.wire.map((w,k)=>({...w,...measureSlamWire(w,scene.truth[k].p,
-            {...measurementInput,apMode:undefined},'spline-slam-range')}));
-          scene={...scene,wire};
-        }else if(measurementMethod==='spline-slam-range' && methods.includes('spline-slam')){
-          const wire=scene.wire.slice(),survey=measureSlamWire(wire[0],scene.truth[0].p,measurementInput,'spline-slam');
-          wire[0]={...wire[0],slamKnownStarts:survey.slamKnownStarts};
-          scene={...scene,wire};
-        }
         record.cases.push({ ...measuredCondition, measurementMethod, domain: scene.domain, measurementBackend: scene.measurementBackend ?? 'browser',
           wireSha256: await sha(scene.wire), wires: scene.wire, wallGeneration: scene.wallGeneration,
           evaluationTruth: { role: 'evaluation only', wallModel: scene.wallModel, walls: scene.walls, truth: scene.truth } });

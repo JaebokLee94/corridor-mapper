@@ -1,12 +1,12 @@
-import {makeGeometrySlam} from './geometry-slam.mjs?v=20261214-window&geom=2';
+import {makeGeometrySlam} from './geometry-slam.mjs?v=20261214-hyp&geom=2';
 
-import {fitDistances,readRanges} from './slam-range-only.mjs?v=20261214-window&geom=2';
-import {associations,readEchoLinks} from './slam-echo-only.mjs?v=20261214-window&geom=2';
+import {fitDistances,readRanges} from './slam-range-only.mjs?v=20261214-hyp&geom=2';
+import {associations,readEchoLinks} from './slam-echo-only.mjs?v=20261214-hyp&geom=2';
 import {solve} from './pspt-math.mjs';
 import archivedWeights from './direct-ap-weights.mjs';
 import singleWeights from './direct-ap-single-weights.mjs';
-import {usesAP} from './slam-measurements.mjs?v=20261214-window';
-import {apLayouts,apPlans} from './ap-ranges.mjs?v=20261214-window';
+import {usesAP} from './slam-measurements.mjs?v=20261214-hyp';
+import {apLayouts,apPlans} from './ap-ranges.mjs?v=20261214-hyp';
 
 // Read the fixed site from the selected survey. Never accept coordinates on the wire.
 function observations(ap,n,anchors,surveyOnly,plan,initial){
@@ -170,7 +170,7 @@ function refineWithEchoes(seed,prior,scale,edges,sites,{echoes,walls},sigma,rows
 export function makeApSlam(input){
   const direct=input.rightMethod==='spline-slam-range';
   if(!usesAP(input.rightMethod,input.apMode,input.slamVariant))
-    throw new RangeError('AP assistance requires No Direct geometry or Direct geometry with a supported two-AP plan');
+    throw new RangeError('AP assistance requires Geometry only with a supported AP layout');
   if(!Object.hasOwn(apLayouts,input.apMode))throw new RangeError('Unknown AP layout');
   const model=makeGeometrySlam(input),solver=direct?model.echo:model;
   const anchors=apLayouts[input.apMode],plan=apPlans[input.apMode];

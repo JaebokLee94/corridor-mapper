@@ -72,11 +72,13 @@ test('local service rejects foreign origins, DNS rebinding, non-JSON and private
   assert.equal(health.schema, 'echomap-server/1');
   assert.equal(health.freeRouteRevision, 'wide-bends-v1');
   assert.equal(health.drivePastEnds, true);
-  assert.equal(health.echoRegistrationRevision, 'echo-window-20261214');
-  assert.deepEqual(health.echoRegistrationRevisions, [health.echoRegistrationRevision, 'echo-register-20261214']);
+  assert.equal(health.echoRegistrationRevision, 'echo-hypotheses-20261214');
+  assert.deepEqual(health.echoRegistrationRevisions, [health.echoRegistrationRevision, 'echo-window-20261214', 'echo-register-20261214']);
   assert.equal(health.freeSlamRevision, 'free-range-20261213');
   assert.equal(health.geometrySlamRevision, 'geometry-pairs-20261213');
-  assert.equal(health.slamEchoOnly, true);
+  assert.equal(health.slamEchoOnly, false);
+  assert(!health.rightMethods.includes('spline-slam'));
+  assert.deepEqual(health.apModes,['single','shadow']);
   assert.equal(health.slamRangeOnly, true);
   assert.equal(health.slamAlgorithmRevision, 'cooperative-echo-gaps-20261207');
   for(const id of ['wmp','spline-cnn-fast'])assert.ok(health.rightMethods.includes(id),`Advertised method: ${id}`);
@@ -137,10 +139,10 @@ test('job finishes without any browser/event consumer; late reconnect recovers i
   assert.match(first, new RegExp(`id: ${state.seq}`)); assert.match(first, /event: notice/); abort.abort();
 });
 
-test('both trained SLAM variants survive server normalization, worker setup and replay in both sensor modes',async t=>{
+test('both trained SLAM variants survive server normalization, worker setup and replay on both routes',async t=>{
   const {base}=await ready(t);
-  for(const rightMethod of ['spline-slam','spline-slam-range'])for(const slamVariant of ['geometry','motion']){
-    const route=rightMethod==='spline-slam'?'random':'free';
+  const rightMethod='spline-slam-range';
+  for(const route of ['random','free'])for(const slamVariant of ['geometry','motion']){
     const request=simulatorPageSettings({...input,scene:'layered',wallSide:'upper',route,vehicles:3,specular:true,
       rightMethod,slamVariant,speedProfile:'variable',slamForwardOnly:true,slamInitialHeading:true});
     // Direct API submissions without the page's variant metadata use the same free-drive default.
@@ -161,9 +163,22 @@ test('both trained SLAM variants survive server normalization, worker setup and 
     assert.match(protocol.guarded.name,slamVariant==='geometry'?/Geometry only/:/Motion prior/);
     assert.equal(protocol.guarded.parameters.forwardOnly,slamVariant==='motion');
     assert.equal(protocol.guarded.parameters.knownInitialHeading,false);
-    assert.equal(protocol.guarded.parameters.useDirectRanges,rightMethod==='spline-slam-range');
+    assert.equal(protocol.guarded.parameters.useDirectRanges,true);
     assert.equal(messages.filter(m=>m.type==='frame').length,request.snapshots);
   }
+});
+
+test('new comparison and sweep jobs reject retired receiver IDs on either side',async t=>{
+  const {base}=await ready(t);
+  for(const side of ['rightMethod','leftMethod']){
+    const retired={...input,[side]:'spline-slam'};
+    for(const body of [{input:retired},{mode:'sweep',jobs:[input,retired]}]){
+      const response=await post(base,'/api/jobs',body);
+      assert.equal(response.status,400);
+      assert.match((await response.json()).error,/retired/);
+    }
+  }
+  assert.deepEqual((await (await fetch(base+'/api/jobs')).json()).jobs,[]);
 });
 
 test('new server jobs reject retired AP bursts before scheduling',async t=>{

@@ -3,25 +3,25 @@ import {upperPairRecipe} from './echo-pair-selection/upper-pair-info.mjs?v=20261
 import {UpperWallTracker} from './upper-wmp.mjs?v=20261212-measured-patches';
 import {UpperPatchEvidence,upperPatchRows} from './upper-wmp-evidence.mjs?v=20261213-wide-fit';
 import wideMap from './models/wide-map.mjs?v=20261213-wide-fit';
-import {wallConfiguration} from './map-calibration.mjs?v=20261214-window';
+import {wallConfiguration} from './map-calibration.mjs?v=20261214-hyp';
 import {knownSplineRecipe,configureKnownSpline,compactWall} from './known-spline.mjs?v=20261213-consensus';
-import {signalWallArm, supportsDriftMotion, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261214-window&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
-import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261214-window';
+import {signalWallArm, supportsDriftMotion, randomWallReadoutFor, randomPoseReadoutRevision, denseEchoPoseRevision, denseEchoRecovery, nearEchoRevision, supportsNearEcho, independentPoseRevision, usesTemporalRangeFit, usesIndependentPoseRevision, supportsIndependentPose} from './near-echo-revision.mjs?v=20261214-hyp&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {usesSpacedFleet,usesCloseFleet} from './paper-preset.mjs?v=20261214-hyp';
 import {upperRouteRevision,upperEstimatorRevision,previousUpperEstimatorRevision,usesUpperRouteModel} from './upper-route-revision.mjs?v=20261208-echo-lateral';
 import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lateral';
-import {makeApSlam} from './ap-slam.mjs?v=20261214-window';
-import {apLayouts,apLabel,apPlans} from './ap-ranges.mjs?v=20261214-window';
-import {receiverWire,usesAP} from './slam-measurements.mjs?v=20261214-window';
+import {makeApSlam} from './ap-slam.mjs?v=20261214-hyp';
+import {apLayouts,apLabel,apPlans} from './ap-ranges.mjs?v=20261214-hyp';
+import {receiverWire,usesAP} from './slam-measurements.mjs?v=20261214-hyp';
 import {ReportRefinement} from './range-recovery/report-refinement.mjs?v=20261205-v1-heading';
 import {JointRangeRecovery} from './joint-range-recovery.mjs?v=20261208-upper-map-speed';
 import {createRecoveryPose,recoveryMapPolicy} from './range-recovery-policy.mjs?v=20261204-survey-remap';
 import {spatialInitializer,previousSpatialInitializer,isSpatialInitializer,physicalDesign,matchBudget} from './echospline-spatial.mjs?v=20261213-consensus';
 import { trajectoryMarginM } from './trajectory-domain.mjs';
-import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261214-window&geom=2';
-import {geometryProtocol,makeGeometrySlam} from './geometry-slam.mjs?v=20261214-window&geom=2';
-import {comparisonLane,customComparison,pairFitRevision,directMotionRevision,echoRegistrationRevision,echoRegistrationRevisions,slamReceiverSettings} from './experiment-settings.mjs?v=20261214-window&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
-import { isGeometrySlam, slamVariantName, isFreeSlam, rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-window&geom=2';
-import { createUpperTrained } from './upper-trained/index.mjs?v=20261214-window&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
+import {freeProtocol,makeFreeSlam} from './free-slam.mjs?v=20261214-hyp&geom=2';
+import {geometryProtocol,makeGeometrySlam} from './geometry-slam.mjs?v=20261214-hyp&geom=2';
+import {comparisonLane,customComparison,pairFitRevision,directMotionRevision,echoRegistrationRevision,echoRegistrationRevisions,slamReceiverSettings} from './experiment-settings.mjs?v=20261214-hyp&bank=8&accuracy=20261212&pose=echo-gru1&wall=reflectors1&spline=consensus1';
+import { isGeometrySlam, slamVariantName, isFreeSlam, rightMethods, canonicalRightMethod, echoFamilyDefaults, isGatMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-hyp&geom=2';
+import { createUpperTrained } from './upper-trained/index.mjs?v=20261214-hyp&accuracy=20261212&pose=echo-gru1&wall=reflectors1';
 import { modelData, neuralRuntime } from './model-runtime.mjs?v=20261207-general-wall100';
 import { splineCnnProposal } from './echospline-cnn.mjs?v=20261119-cnn-stride4&accuracy=20261212';
 import { createSplineCnnGpu } from './spline-cnn-gpu.mjs?v=20261119-cnn-stride4';
@@ -29,15 +29,15 @@ import { correctFit, residualValue } from './echospline-gbdt.mjs?v=20261204-deri
 import { GatGpr } from './gat-gpr.mjs?v=20261207-general-wall100';
 import { EchoArcCNN } from './echoarc-cnn.mjs?v=20261119-cnn-stride4';
 import { createSplineGpu } from './spline-gpu.mjs?v=20261119-cnn-stride4';
-import { EchoSpline } from './echospline.mjs?v=20261214-window';
+import { EchoSpline } from './echospline.mjs?v=20261214-hyp';
 import { GapRangeEvidence } from './bridge-evidence.mjs?v=20261112-chain-tips';
-import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261214-window';
+import { PSPT, validateMeasuredSnapshot } from './pspt.mjs?v=20261214-hyp';
 import { protocolForFleet, selectGuarded, wmpFrame } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { computationDevice } from './compute-device.mjs?v=20261207-general-wall100';
 
-import {makeDirectMotion} from './direct-motion.mjs?v=20261214-window';
+import {makeDirectMotion} from './direct-motion.mjs?v=20261214-hyp';
 import {makeWideMotion} from './wide-motion.mjs?v=20261214-direct';
-import {calibrationFor,createMapCorrection,wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261214-window';
+import {calibrationFor,createMapCorrection,wall100Revision,wideFitRevision} from './map-calibration.mjs?v=20261214-hyp';
 
 const paperSettings = new Map([
   [3, {threshold:6, parameters:{K:8, ext:1.1}}],
@@ -55,7 +55,7 @@ function upperSlamProtocol(input) {
     revision,threshold:null,mapUpdateStride:8,
     description:general?rightMethods[input.rightMethod].description:direct?'Estimates vehicle positions and the upper wall from V1’s initial position and heading, reflected ranges and vehicle-pair distances.':
       'Estimates vehicle positions and the upper wall from surveyed starting positions and reflected ranges.',
-    training:general?(direct?'Direct receiver trained on 512 entrance-to-exit upper-wall routes on the H200, selected on 48 separate development routes.':'Echo-only receiver trained on 512 upper-wall routes, combined with a joint receiver trained on 4,096 routes on the H200. Development selected a 20% joint weight for both fleets.'):revision===upperForwardRevision?'H200, 512 training scenes with smooth left-to-right routes and one upper wall.':'H200, 512 training scenes with varied trajectories and one upper wall. The ten-vehicle No Direct wall readout used 256 of these scenes.',
+    training:general?(direct?'SLAM receiver trained on 512 entrance-to-exit upper-wall routes on the H200, selected on 48 separate development routes.':'Echo-only receiver trained on 512 upper-wall routes, combined with a joint receiver trained on 4,096 routes on the H200. Development selected a 20% joint weight for both fleets.'):revision===upperForwardRevision?'H200, 512 training scenes with smooth left-to-right routes and one upper wall.':'H200, 512 training scenes with varied trajectories and one upper wall. The ten-vehicle No Direct wall readout used 256 of these scenes.',
     parameters:{modelRevision:revision,referenceVehicle:1,useOdometry:false,useDirectRanges:direct,
       knownStartVehicles:direct?'reference-only':'all',knownInitialHeading:direct && !general,...(general?{forwardOnly:true}:{}),
       ...(direct?{knownStartVehicle:1,...(!general?{headingVehicle:1,headingUpdates:1}:{})}:{}),
@@ -116,7 +116,7 @@ function baseProtocol(input={}) {
         ...(directRanges?{knownStartVehicle:1,gauge:heading?'V1 initial course known; reflection about its course remains ambiguous':'unknown absolute orientation and reflection'}:{}),useDirectRanges:directRanges,useOdometry:false,
         ...(heading?{knownInitialHeading:true,headingVehicle:1,headingUpdates:1,
           reportedPoseUpdate:'initial V1 course and the first 16 range-change intervals update a common position offset',
-          reportedWallUpdate:'ordinary Direct range-only wall estimate'}:{}),
+          reportedWallUpdate:'ordinary range-only SLAM wall estimate'}:{}),
         poseInputs:directRanges?'anchor-echoes-and-direct-ranges':'starts-and-echoes',
         inputs:heading?'one initial V1 position and course, identified pairs, reflected path lengths and direct inter-vehicle distances':directRanges?'one initial V1 position, identified pairs, reflected path lengths, direct inter-vehicle distances':'one survey of initial vehicle positions, identified pairs and reflected path lengths',
         ...(input.slamForwardOnly?{forwardOnly:true,knownInitialHeading:false}:{}),modelRevision:reportRevision,mapHead,bundlePose,pairedWalls,supplementalProfile:!!recovery.profileFactory,
@@ -173,7 +173,7 @@ export function echoProtocol(input={}) {
     const echoRefit = input.echoPoseRevision === nearEchoRevision && supportsNearEcho(input, wallMode);
     const randomFleet = directRefit && wallMode === 'random' && input.vehicles === 10;
     protocol.guarded={...protocol.guarded,revision:echoRefit?nearEchoRevision:directRefit?nearDirectRevision:spaced?upperEstimatorRevision:refitted?previousUpperEstimatorRevision:independent?'independent-upper-20261207':generalForwardRevision,
-      training:echoRefit?'A graph recurrent model fitted on 480 variable-speed seeds and 96 separate standard-speed seeds on H200 estimates lateral motion from surveyed starts and wall reflections. The same weights serve both upper-wall curved routes.':randomFleet?'Causal temporal convolution trained on 480 paired upper-wall fleet geometries on the H200. The random ten-vehicle configuration was selected on separate development data.':directRefit?'Direct pose correction fitted on 48 near-wall seeds on the H200. The curved and straight readouts were selected on 16 separate development seeds, shared across fleet sizes.':spaced?'Model selected for the spaced upper-wall routes with 3 and 10 vehicles on the H200. Training and development used separate scenes.':refitted?'H200 training on 192 seeds per upper-wall route, selected on 24 separate seeds per route with 3 and 10 vehicles.':independent?'Shared range model trained on 256 independent seeds per upper route on the H200. Model selection used 32 other seeds.':wallMode?'Range models trained on diverse 100 m routes on the H200.':'Shared forward increment fit on four 100 m corridor configurations.',
+      training:echoRefit?'A graph recurrent model fitted on 480 variable-speed seeds and 96 separate standard-speed seeds on H200 estimates lateral motion from surveyed starts and wall reflections. The same weights serve both upper-wall curved routes.':randomFleet?'Causal temporal convolution trained on 480 paired upper-wall fleet geometries on the H200. The random ten-vehicle configuration was selected on separate development data.':directRefit?'Inter-vehicle range correction fitted on 48 near-wall seeds on the H200. The curved and straight readouts were selected on 16 separate development seeds, shared across fleet sizes.':spaced?'Model selected for the spaced upper-wall routes with 3 and 10 vehicles on the H200. Training and development used separate scenes.':refitted?'H200 training on 192 seeds per upper-wall route, selected on 24 separate seeds per route with 3 and 10 vehicles.':independent?'Shared range model trained on 256 independent seeds per upper route on the H200. Model selection used 32 other seeds.':wallMode?'Range models trained on diverse 100 m routes on the H200.':'Shared forward increment fit on four 100 m corridor configurations.',
       description:rightMethods[input.rightMethod].description,parameters:{
         useOdometry:false,useDirectRanges:direct,referenceVehicle:1,knownStartVehicles:direct?'reference-only':'all',
         knownInitialHeading:false,forwardOnly:true,poseInputs:p.poseInputs,
@@ -208,7 +208,7 @@ export function echoProtocol(input={}) {
           protocol.guarded.training += ' The reporting GRU was trained on 512 independent H200 seeds and selected on 64 separate development seeds.';
         }
         if (direct && input.independentPoseRevision === independentPoseRevision) {
-          protocol.guarded.training+=' Direct registration and wall residuals fitted on 192 additional H200 seeds, with 16 development seeds and native route speeds.';
+          protocol.guarded.training+=' Range registration and wall residuals fitted on 192 additional H200 seeds, with 16 development seeds and native route speeds.';
           protocol.guarded.parameters.poseUpdate='MDS registration and causal recurrent correction followed by a joint fit of direct ranges, reflected paths and wall heights';
           protocol.guarded.parameters.wallReadout='Joint wall adjustment and spatial residuals from accumulated echoes and estimated vehicle positions';
         }
@@ -219,7 +219,7 @@ export function echoProtocol(input={}) {
             protocol.guarded.parameters.randomWallReadoutRevision = input.randomWallReadoutRevision;
             protocol.guarded.parameters.randomWallReadout = readout;
             if (direct && input.vehicles === 10)
-              protocol.guarded.parameters.wallReadout = 'Within shared coverage, use 25% of the Direct wall height and 75% of an echo map initialized from first-frame Direct position estimates';
+              protocol.guarded.parameters.wallReadout = 'Within shared coverage, use 25% of the SLAM wall height and 75% of an echo map initialized from first-frame SLAM position estimates';
             if (readout.startsWith('field-')) {
               protocol.guarded.parameters.wallReadout += '. Refine wall heights using the reported poses, reflected ranges and a second physical EchoSpline fit.';
               protocol.guarded.training += ' Spatial wall corrections were trained on 512 random-curve seeds, with 48 separate development seeds.';
@@ -371,21 +371,30 @@ export function echoProtocol(input={}) {
     const id=input.rightMethod,direct=id==='spline-slam-range';
     const current=direct && input.directMotionRevision===directMotionRevision;
     const registered=current && echoRegistrationRevisions.includes(input.echoRegistrationRevision);
-    const windowed=registered && input.echoRegistrationRevision===echoRegistrationRevision;
+    const bank=registered && input.echoRegistrationRevision===echoRegistrationRevision;
+    const windowed=bank || (registered && input.echoRegistrationRevision==='echo-window-20261214');
     protocol.guarded={id,revision:registered?input.echoRegistrationRevision:current?directMotionRevision:wideFitRevision,name:slamVariantName(id,'motion'),slamVariant:'motion',
-      curves:true,threshold:null,mapUpdateStride:5,description:windowed
+      curves:true,threshold:null,mapUpdateStride:5,description:bank
+        ?'After aligning up to 16 recent scans, the model scores 27 fleet pose hypotheses against reflected ranges. A causal GRU calibrates the pose correction and the wall estimate.'
+        :windowed
         ?'A learned motion prior and up to 16 recent reflection profiles jointly refine fleet poses and realign the wall map.'
         :registered
         ?'A learned motion prior and repeated wall echoes constrain fleet translation and rotation.'
         :'Range-based recurrent estimates with a learned motion prior.',
-      training:windowed?'The rolling model was trained on 15,872 scenes from 3,968 seeds with Standard and Strong speeds and fleets of 3 and 10. Accuracy can fall on other drives or steeper walls.':
-        current?'Direct motion and wall model trained on 1,984 seeds with Standard and Strong speeds, 3 and 10 vehicles. Accuracy can fall on other drives or steeper walls.':
+      training:bank?'The hypothesis filter and wall model were trained on 15,872 scenes from 3,968 seeds with Standard and Strong speeds and fleets of 3 and 10. Accuracy can fall on other drives or steeper walls.':
+        windowed?'The rolling model was trained on 15,872 scenes from 3,968 seeds with Standard and Strong speeds and fleets of 3 and 10. Accuracy can fall on other drives or steeper walls.':
+        current?'Motion and wall model trained on 1,984 seeds with Standard and Strong speeds, 3 and 10 vehicles. Accuracy can fall on other drives or steeper walls.':
         'Two-layer GRU trained on 384 upper-wall seeds with both speeds, 3 and 10 vehicles and both measurement modes. Map fusion chosen on 24 separate seeds.',
       parameters:{referenceVehicle:1,knownStartVehicles:direct?'reference-only':'all',...(direct?{knownStartVehicle:1}:{}),
         knownInitialHeading:false,useDirectRanges:direct,useOdometry:false,forwardOnly:false,
         poseInputs:direct?'anchor-echoes-and-direct-ranges':'starts-and-echoes',
         mapUpdateStride:5,trainingSnapshots:100,trainingRangeNoiseM:.4,
-        ...(windowed?{
+        ...(bank?{
+          hypothesisCount:27,historySnapshots:8,likelihoodKnots:51,persistence:.72,
+          offsetsXM:[-2.5,0,2.5],offsetsYM:[-1,0,1],offsetsYawRad:[-.08,0,.08],
+          poseUpdate:'The motion prior uses V1’s initial position, elapsed time, learned mean progress, direct ranges and echoes. A robust reflected range likelihood scores 27 rigid offsets against a 51-knot wall from the previous eight scans. Each update retains 72% of the previous hypothesis weights and mixes in a 28% uniform prior. A causal GRU refines the fleet pose without APs.',
+          wallReadout:'A spatial GRU combines corrected echo profiles with the 16-scan estimate every five snapshots and on the final frame. Previously reported poses stay unchanged.'
+        }:windowed?{
           poseUpdate:'The motion prior uses V1’s initial position, elapsed time, learned mean progress, direct ranges and echoes. The latest 16 reflection profiles refine fleet translation and rotation without APs. Previously reported positions stay unchanged.',
           wallReadout:'Recent echoes are projected again with the revised poses. The wall map updates every five snapshots and on the final frame.'
         }:registered?{
@@ -412,7 +421,7 @@ export function echoProtocol(input={}) {
         !Object.hasOwn(apLayouts,mode))throw new RangeError('Unsupported AP receiver');
     g.revision+=direct?'-direct-ap-1':'-ap-3';
     const plan=apPlans[mode];
-    g.name+=' + '+apLabel(mode);
+    g.name=direct?slamVariantName(g.id,g.slamVariant,apLabel(mode)):g.name+' + '+apLabel(mode);
     g.description='Initial survey, reflected paths and one-way ranges to fixed APs with known coordinates.';
     Object.assign(g.parameters,{apMode:mode,poseInputs:'starts-echoes-ap',
       poseUpdate:'Echo registration, continuity and AP range residuals with four damped Gauss-Newton steps',

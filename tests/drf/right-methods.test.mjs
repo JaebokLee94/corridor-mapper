@@ -19,7 +19,7 @@ test('saved SLAM results distinguish their recorded position sensors',()=>{
   assert.equal(recordedMethodName({id:'spline-slam-range',parameters:{poseInputs:'anchor-echoes-and-direct-ranges'}}),rightMethods['spline-slam-range'].name);
 });
 
-for(const [full,short] of [['EchoSpline-GBDT','ES-GBDT'],['EchoSpline-CNN (Rugged Wall Recovery)','EchoSpline-CNN']])
+for(const [full,short] of [['SLAM (Geometry only · 2 APs)','SLAM · 2 APs'],['EchoSpline-GBDT','ES-GBDT'],['EchoSpline-CNN (Rugged Wall Recovery)','EchoSpline-CNN']])
 test(`a wrapped ${full} label keeps its accessible name and expands again when it fits`,()=>{
   const doc=new JSDOM('<table><tr><th></th></tr></table>').window.document;
   const heading=doc.querySelector('th');
@@ -52,16 +52,18 @@ test('the map heading owns the ordered selector; its form still saves/defaults t
   const help=doc.getElementById(select.getAttribute('aria-describedby'));
   assert.match(help.textContent,/does not learn vehicle trajectories/);
   assert.match(help.textContent,/trained on vehicle movement patterns/);
-  assert.doesNotMatch(doc.body.textContent,/no training/i);
+  assert.doesNotMatch(doc.body.textContent,/no training|No Direct|1 reading each/i);
+  assert.equal(select.querySelector('[value="spline-slam"]'),null);
+  assert.equal(select.querySelector('[value="spline-slam-range"]').text,'SLAM (Geometry only · 2 APs)');
   assert.deepEqual(Object.keys(rightMethods),['gat','gat-range-fit','wmp','spline-cnn','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees','spline-slam','spline-slam-range','arc']);
-  assert.deepEqual(Array.from(select.options).filter(o=>!o.hidden).map(o=>o.value),['echoSpline','gat','gat-range-fit','wmp','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees','spline-slam','spline-slam-range','spline-slam:motion','spline-slam-range:motion']);
-  assert.deepEqual(activeRightMethods,Object.keys(rightMethods).filter(id=>id!=='spline-cnn'));
+  assert.deepEqual(Array.from(select.options).filter(o=>!o.hidden).map(o=>o.value),['echoSpline','gat','gat-range-fit','wmp','spline-cnn-fast','pair-ridge','pair-gbdt','pair-extra-trees','spline-slam-range','spline-slam-range:motion']);
+  assert.deepEqual(activeRightMethods,Object.keys(rightMethods).filter(id=>!['spline-cnn','spline-slam'].includes(id)));
   assert.equal(rightMethods['spline-cnn'].name,'이전 EchoSpline-CNN');
   assert.equal(rightMethods['spline-cnn'].deprecated,true);
   assert.equal(experimentSettings({rightMethod:'wmf'}).rightMethod,undefined);
   for(const option of select.options){
     const [method,variant]=option.value.split(':');
-    assert.equal(option.text,method==='echoSpline'?'EchoSpline':isSplineSlam(method)?slamVariantName(method,variant):method==='spline-cnn-fast'?'EchoSpline-CNN (Rugged Wall Recovery)':rightMethods[method].name);
+    assert.equal(option.text,method==='echoSpline'?'EchoSpline':isSplineSlam(method)?slamVariantName(method,variant,'2 APs'):method==='spline-cnn-fast'?'EchoSpline-CNN (Rugged Wall Recovery)':rightMethods[method].name);
   }
   assert.equal(select.value,'wmp');assert.equal(doc.querySelector('#showInterpolation').checked,true);
   assert.equal(select.querySelector('option[value="gbdt"]'),null);
