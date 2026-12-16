@@ -13,7 +13,7 @@ import { createGrid, createField } from '../../drf/field.mjs';
 import { createEvaluator, outerPeak, percentile } from '../../drf/evaluate.mjs';
 
 const sourcePaths = ['drf/rng.mjs', 'drf/poly.mjs', 'drf/wall.mjs', 'drf/specular.mjs', 'drf/diffuse.mjs',
-  'drf/scenario.mjs', 'drf/wire.mjs', 'drf/field.mjs', 'drf/evaluate.mjs', 'drf/sweep.mjs', 'wall_metrics.js'];
+  'drf/scenario.mjs', 'drf/wire.mjs', 'drf/field.mjs', 'drf/evaluate.mjs', 'drf/sweep.mjs', 'legacy/wall_metrics.js'];
 const root = new URL('../../', import.meta.url), sha = data => createHash('sha256').update(data).digest('hex');
 const sourceHashes = async () => Object.fromEntries(await Promise.all(sourcePaths.map(async path => [path, sha(await readFile(new URL(path, root)))])));
 const fieldHash = frame => createHash('sha256').update(new Uint8Array(frame.Dbar.buffer, frame.Dbar.byteOffset, frame.Dbar.byteLength))

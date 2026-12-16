@@ -6,7 +6,7 @@
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
 const assert=require('node:assert/strict'),crypto=require('node:crypto');
 const Env=require('../echo_environment'),{Experiment}=require('../tsri_experiment');
-const root=path.resolve(__dirname,'..'),baseline='e7e55a4e94b1d807a11f12b6700fd61bb12f6765';
+const root=path.resolve(__dirname,'..'),baseline='bb6f0a31486501e77c39053b51b0a56c4a153c14';
 const source=cp.execFileSync('git',['show',baseline+':echo_environment.js'],{cwd:root,encoding:'utf8'});
 const legacyModule={exports:{}};
 new Function('require','module','exports',source)(name=>require(path.join(root,name)),legacyModule,legacyModule.exports);

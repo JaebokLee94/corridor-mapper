@@ -5,7 +5,7 @@
  * Input: emitted truth through t and the field at t. Output: corridor proxy and metrics.
  * The outer-peak readout uses a corridor prior; it is not a final wall extractor.
  */
-import '../wall_metrics.js';
+import '../legacy/wall_metrics.js';
 import { evaluate as wallPoint } from './wall.mjs?v=20261002-layered29';
 const metrics = globalThis.WallMetrics;
 export const percentile = (values, p) => {

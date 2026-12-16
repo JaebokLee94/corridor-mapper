@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: actions/configure-pages@v5
-      - run: node build-pages.mjs
+      - run: node tools/build-pages.mjs
       - uses: actions/upload-pages-artifact@v4
         id: upload
         with:

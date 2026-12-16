@@ -40,7 +40,7 @@ export const runtimeFiles = [
   ...['candidates','choose','models','models-20261204','policy','selector'].map(f=>'drf/echo-pair-selection/'+f+'.mjs'),
   'drf/models/LICENSE.txt',
   ...originalMathFiles, ...originalDiagnosticFiles, ...originalCacheFiles, ...originalComputeFiles,
-  'drf.html', 'wall_metrics.js', 'surf/map.mjs', 'surf/exports.mjs',
+  'drf.html', 'legacy/wall_metrics.js', 'legacy/surf/map.mjs', 'legacy/surf/exports.mjs',
   'favicon.ico', 'assets/echomap-icon.svg', 'assets/echomap-icon-32.png', 'assets/echomap-touch-icon.png',
   ...[
     'app.mjs', 'method-client.mjs', 'server-client.mjs', 'simulation-codec.mjs', 'display-field.mjs', 'viewport-readout.mjs', 'run.worker.mjs', 'run-engine.mjs', 'baseline.mjs', 'comparison.mjs', 'legacy-run-protocol.mjs', 'compare.worker.mjs', 'diffuse.mjs', 'eval.worker.mjs', 'statistics.mjs', 'reflection-diagnostics.mjs', 'field.mjs',

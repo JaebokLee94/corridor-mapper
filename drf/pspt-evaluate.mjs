@@ -7,7 +7,7 @@ import { centreSpline, patchPoints } from './centre-spline.mjs';
 import { wallXRange, clipWallPath } from './wall-extent.mjs';
 import { percentile } from './statistics.mjs';
 import { createReflectionDiagnostics } from './reflection-diagnostics.mjs';
-import '../wall_metrics.js';
+import '../legacy/wall_metrics.js';
 const metrics = globalThis.WallMetrics, tolerance = 0.4, sampleStep = 0.05;
 const fraction = (a, b) => b ? a / b : null;
 

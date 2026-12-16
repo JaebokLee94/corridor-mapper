@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { runExperiment, aggregateRuns, sweepJobs } from '../../drf/sweep.mjs';
 
 const sourcePaths = ['drf/rng.mjs', 'drf/poly.mjs', 'drf/wall.mjs', 'drf/specular.mjs', 'drf/diffuse.mjs',
-  'drf/scenario.mjs', 'drf/wire.mjs', 'drf/field.mjs', 'drf/evaluate.mjs', 'drf/sweep.mjs', 'wall_metrics.js'];
+  'drf/scenario.mjs', 'drf/wire.mjs', 'drf/field.mjs', 'drf/evaluate.mjs', 'drf/sweep.mjs', 'legacy/wall_metrics.js'];
 const root = new URL('../../', import.meta.url);
 const output = new URL('./validation-results.json', import.meta.url);
 const sha = data => createHash('sha256').update(data).digest('hex');

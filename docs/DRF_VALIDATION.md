@@ -14,7 +14,7 @@
 
 새로고침할 때 Web Crypto로 uint32 seed를 한 번 생성하고 입력칸과 URL에 함께 반영한다. URL에 남은 seed와 우연히 같으면 다음 uint32 값으로 바꾼다. 직접 seed를 입력한 뒤 실행하면 입력한 값을 그대로 사용한다. 같은 실험의 재현은 기록된 seed의 수동 입력과 동일한 나머지 설정을 사용한다. URL 열기나 새로고침 자체를 고정 seed 재현 절차로 해석하지 않는다.
 
-[layered80-validation.json](tests/drf/layered80-validation.json)은 최종 통합 source의 양쪽 벽 80 m / 120회 재실행을 기록한다. Node v26.7.0 / darwin arm64, seed 1, 150×150 격자에서 3대60회 Q=2348, 3대120회 Q=3866, 20대120회 Q=269374를 확인했다. 각각의 실행 시간은 0.901 s, 1.745 s, 95.082 s였다. 20대120회의 측정 생성은 58.259 s, field p50/p95=264.711/418.176 ms였다. 채택 조건의 seed 0–1999에서는 2,000개 벽이 2,000번 시도로 통과했고 640,000개 표본의 2차 미분 표준편차는 0.0589366755 m⁻¹이었다. 보고서의 수치 source 10개 SHA가 현재 파일과 일치하며 실행 전후 source가 같았다. 이 전체 120회 보고서는 wallSide=both 조건이며 한쪽 구성의 전체 주행 수치나 정확도를 검증하지 않는다. Browser Worker의 시간과 RAM, 실제 file:// 화면 검증으로 확대하지 않는다.
+[layered80-validation.json](../tests/drf/layered80-validation.json)은 최종 통합 source의 양쪽 벽 80 m / 120회 재실행을 기록한다. Node v26.7.0 / darwin arm64, seed 1, 150×150 격자에서 3대60회 Q=2348, 3대120회 Q=3866, 20대120회 Q=269374를 확인했다. 각각의 실행 시간은 0.901 s, 1.745 s, 95.082 s였다. 20대120회의 측정 생성은 58.259 s, field p50/p95=264.711/418.176 ms였다. 채택 조건의 seed 0–1999에서는 2,000개 벽이 2,000번 시도로 통과했고 640,000개 표본의 2차 미분 표준편차는 0.0589366755 m⁻¹이었다. 보고서의 수치 source 10개 SHA가 현재 파일과 일치하며 실행 전후 source가 같았다. 이 전체 120회 보고서는 wallSide=both 조건이며 한쪽 구성의 전체 주행 수치나 정확도를 검증하지 않는다. Browser Worker의 시간과 RAM, 실제 file:// 화면 검증으로 확대하지 않는다.
 
 최종 통합 뒤 `npm test`는 135/135 통과, 실패 0, 22.358 s였다. 벽 구성별 생성, 반복 및 측정 정보 경계, 단위 검사와 한쪽 구성의 초기 2 snapshots 연결을 포함한다. 전체 120회 수치 보고서의 양쪽 벽 범위와 구분한다.
 
@@ -22,7 +22,7 @@
 
 ## 2026-10-02 독립 요철 2층 B-spline 검증, 이전 60 m / 80회 조건
 
-이 절의 [layered-validation.json](tests/drf/layered-validation.json)은 60 m 벽 / 80회 주행 당시의 코드 SHA, 입력, 환경과 제한을 기록한다. 당시 재현 명령은 `node --test tests/drf/two-layer-wall.test.mjs tests/drf/layered-scenario.test.mjs`와 `node tests/drf/run-layered.mjs`이다. 현재 같은 명령을 실행하면 80 m / 120회 및 선택한 벽 구성의 조건을 사용하므로 이 절의 수치와 직접 비교하지 않는다. 과거 160회 JSON은 변경하지 않았다.
+이 절의 [layered-validation.json](../tests/drf/layered-validation.json)은 60 m 벽 / 80회 주행 당시의 코드 SHA, 입력, 환경과 제한을 기록한다. 당시 재현 명령은 `node --test tests/drf/two-layer-wall.test.mjs tests/drf/layered-scenario.test.mjs`와 `node tests/drf/run-layered.mjs`이다. 현재 같은 명령을 실행하면 80 m / 120회 및 선택한 벽 구성의 조건을 사용하므로 이 절의 수치와 직접 비교하지 않는다. 과거 160회 JSON은 변경하지 않았다.
 
 - 자동 검사 130/130 통과, 실패 0, 6.726530459 s. 마지막 CSS 여백 조정은 별도 표시/배포 검사로 확인한다.
 - 기각 전 2,000 seed, 480,000 표본에서 std(y'')=0.0590893834 m⁻¹, 예측 0.0588960949와 0.328% 차이. 곡률 RMS=0.0516353493 m⁻¹. 독립 위/아래 요철, full support, C2 연속성, exact cubic extrema/최소 폭, 중심차분, RNG 주소를 검사했다.
@@ -113,7 +113,7 @@ HTTP(S)에서는 기존 module 앱과 module Worker를 사용하고, `file://`�
 | 10 | 0.3 | p95 | 0.499864 | 0.338000 | 0.236600 | 0.439400 |
 | 10 | 0.3 | offwall | 0.044149 | 0.018000 | 0.012600 | 0.023400 |
 
-상세 input/summary/timing, 최종 D̄/β̂ 체크섬, Q, 실행 전후 source SHA는 [validation-results.json](tests/drf/validation-results.json)에 저장했다. 참조 수용 실패는 CLI 종료 상태 2이며 실행 오류/소스 변경은 1이다. 작은 seed smoke 실행은 수용 통과로 인정하지 않는다.
+상세 input/summary/timing, 최종 D̄/β̂ 체크섬, Q, 실행 전후 source SHA는 [validation-results.json](../tests/drf/validation-results.json)에 저장했다. 참조 수용 실패는 CLI 종료 상태 2이며 실행 오류/소스 변경은 1이다. 작은 seed smoke 실행은 수용 통과로 인정하지 않는다.
 
 ## 해석과 미완료 항목
 
@@ -126,7 +126,7 @@ HTTP(S)에서는 기존 module 앱과 module Worker를 사용하고, `file://`�
 
 ## 브라우저와 내보내기
 
-- 이전 실제 scenario/field/eval/sweep Worker와 Node 대조: 짧은 3 snapshot / 100² 세 조건과 60 snapshot / 150² 네 조건, 총 7조건의 D̄/β̂ 바이트 및 Q/개수는 정확히 같다. Float64 평가 summary는 10⁻¹²×max(1, |참조값|) 허용오차로 비교했고 Theorem 평균 두 조건에서 최대 1.33e-15 차이를 기록했다. [검사 기록](tests/drf/browser-parity-result.json).
+- 이전 실제 scenario/field/eval/sweep Worker와 Node 대조: 짧은 3 snapshot / 100² 세 조건과 60 snapshot / 150² 네 조건, 총 7조건의 D̄/β̂ 바이트 및 Q/개수는 정확히 같다. Float64 평가 summary는 10⁻¹²×max(1, |참조값|) 허용오차로 비교했고 Theorem 평균 두 조건에서 최대 1.33e-15 차이를 기록했다. [검사 기록](../tests/drf/browser-parity-result.json).
 - model8 배포 당시 HTTP module의 실제 기본 60 snapshot 실행은 Q=2904, D̄/β̂ Float32 SHA=991070913d2413f391b6d6417326dd9764053ce1111bb0061874050ea524c926이며 브라우저 경고/오류 0이었다. 실제 JSON 다운로드의 첫 configuration에 `diffuseSampling.beforeThinning=[62,58]`, `afterThinning=[62,58]`을 확인했다. 앱뿐 아니라 Worker와 변경 module의 import URL에도 같은 버전을 사용해 이전 캐시의 진단 없는 truth가 재사용되는 문제를 수정했다.
 - 같은 코드/설정과 JS engine/libm에서의 truth/wire bit 재실행과 서로 다른 engine의 비교를 구분한다. 실제 같은 브라우저의 기본 60 snapshot 재실행 두 JSON의 measurement/truth는 정확히 같았다. HTTP export와 Node 대조에서는 수치 요소 256개에 차이가 있었으며 최대 절대 차이 7.105427357601002e-15, 최대 상대 차이 4.756225964505287e-16이었다. Shape와 비수치 값은 모두 같았다. 기본 D̄/β̂ Float32 hash는 991070913d2413f391b6d6417326dd9764053ce1111bb0061874050ea524c926로 같았다. Cross-engine truth/wire 전체를 bit 동일하다고 보고하지 않는다.
 - 단일 실행, 한 step, 계속 실행, 완료 snapshot slider, 과거 prefix 조회, 표시값/색 범위/레이어/확대/전체 보기, 진단 선택, 취소 및 재설정 확인.
@@ -138,7 +138,7 @@ model8 배포 당시 자동 검사는 113/113 통과(16.108287 s), 실패 0이�
 
 이전 검사에서는 legacy DOM smoke 8개가 통과했다(uiErrors=[]). jsdom 파일 읽기 문제는 기존 버전을 임시 폴더에서 로드해 검사했으며 저장소 의존성은 변경하지 않았다. UI의 별도 네 seed run summary는 중앙 오차/P95/off-wall 및 나머지 값이 Node와 같고 Theorem 평균만 최대1.33e-15 차이였다. Sweep 즉시 취소는0/4, 단일 취소는 완료1 snapshot만 보존, 두 noise=0 입력은 실행을 차단했다.
 
-UI 추가 조작 결과는 [ui-validation.json](tests/drf/ui-validation.json)과 실행 출력으로 보충한다. 방법/단위/복잡도는 [DRF_METHOD.md](DRF_METHOD.md)에 기록한다.
+UI 추가 조작 결과는 [ui-validation.json](../tests/drf/ui-validation.json)과 실행 출력으로 보충한다. 방법/단위/복잡도는 [DRF_METHOD.md](DRF_METHOD.md)에 기록한다.
 
 ## 참고 HTML 배치 적용
 
@@ -156,7 +156,7 @@ RAW, D̄/β̂, 시간별 평가, Sweep, 히스토그램, profile 및 산점도�
 
 직전 clay/RAW 표시 버전의 HTTP module 기본 60 snapshot 실행은 Q=2904, 정반사 369 / diffuse 2535, D̄/β̂ Float32 SHA-256 991070913d2413f391b6d6417326dd9764053ce1111bb0061874050ea524c926로 이전 버전과 같았다. 당시 브라우저 경고/오류 기록은 비어 있었으며 `처음으로` 실제 클릭 후 1/60, 전체 기록 보존과 자동 camera 복원을 확인했다. 첫 실행 전에는 평가용 참벽만 미리 표시하며 가짜 필드나 측정값을 생성하지 않는다. 새 truth-side 변경 후 브라우저 확인과는 구분한다.
 
-2026-10-01의 이전 classic bundle HTTP harness도 같은 기본 필드 SHA와 Q를 확인했고, classic Sweep은 60 snapshots / 150² 격자, σ_d=0.1 m, 거칠기 2°, seed=1의 단일 조건이 1/1 완료되었다. 표시값은 중앙 오차 0.140 m, P95 0.829 m, off-wall 11.2%였다. 직전 clay 버전 생성물은 source 22개로 빌드하고 VM 검사로 확인했다. 이전 classic 브라우저 실행 증거는 [density-validation.json](tests/drf/density-validation.json)의 `previousLayoutEvidence.previousClassicRuntimeEvidence`로 분리했으며 `file://` 화면 검증은 남아 있다.
+2026-10-01의 이전 classic bundle HTTP harness도 같은 기본 필드 SHA와 Q를 확인했고, classic Sweep은 60 snapshots / 150² 격자, σ_d=0.1 m, 거칠기 2°, seed=1의 단일 조건이 1/1 완료되었다. 표시값은 중앙 오차 0.140 m, P95 0.829 m, off-wall 11.2%였다. 직전 clay 버전 생성물은 source 22개로 빌드하고 VM 검사로 확인했다. 이전 classic 브라우저 실행 증거는 [density-validation.json](../tests/drf/density-validation.json)의 `previousLayoutEvidence.previousClassicRuntimeEvidence`로 분리했으며 `file://` 화면 검증은 남아 있다.
 
 ### 이전 표시 버전의 측정 기록
 
@@ -170,11 +170,11 @@ RAW, D̄/β̂, 시간별 평가, Sweep, 히스토그램, profile 및 산점도�
 - 1366 × 768: canvas 668.109 × 259.797 px, plot 608 × 198 px, x/y 9.743590 px/m.
 - 390 × 844: canvas 364 × 160.875 px, plot 304 × 99 px, x/y 4.871795 px/m. 모바일 document 가로 넘침 0, DOM 글자 16 px 이상과 일반 컨트롤 44 px 이상 유지.
 
-이전 schema 4 검사에서 1920 × 930으로 새로 열었을 때와 모바일로 줄였다가 돌아왔을 때의 RAW panel 폭은 모두 951.656 px로 같았다. 그 크기별 범위, 설정 가시성, 라벨 잘림 및 재크기 조정 결과는 [density-validation.json](tests/drf/density-validation.json)의 `previousLayoutEvidence`에 이전 schema 4로 보존했다. 숨겨진 GT가 camera에 영향을 주지 않는지, 0값 투명도, 선택 지표의 큰 그래프, 두 표시축의 좌표 왕복, RAW 등척과 panel 크기, 내부 격자, PNG의 필드/단위/표시축 문구를 자동 검사했다. 이전 UI 변경에서는 수치/평가 모듈과 44개 보호 파일을 수정하지 않았다. 이 기록은 현재 축소 사이드바와 전체 필드 보기의 새 치수를 의미하지 않는다. Clay UI는 유지한다. CSS/모듈 URL의 버전을 바꾸어 이전 렌더의 캐시 재사용을 막는다.
+이전 schema 4 검사에서 1920 × 930으로 새로 열었을 때와 모바일로 줄였다가 돌아왔을 때의 RAW panel 폭은 모두 951.656 px로 같았다. 그 크기별 범위, 설정 가시성, 라벨 잘림 및 재크기 조정 결과는 [density-validation.json](../tests/drf/density-validation.json)의 `previousLayoutEvidence`에 이전 schema 4로 보존했다. 숨겨진 GT가 camera에 영향을 주지 않는지, 0값 투명도, 선택 지표의 큰 그래프, 두 표시축의 좌표 왕복, RAW 등척과 panel 크기, 내부 격자, PNG의 필드/단위/표시축 문구를 자동 검사했다. 이전 UI 변경에서는 수치/평가 모듈과 44개 보호 파일을 수정하지 않았다. 이 기록은 현재 축소 사이드바와 전체 필드 보기의 새 치수를 의미하지 않는다. Clay UI는 유지한다. CSS/모듈 URL의 버전을 바꾸어 이전 렌더의 캐시 재사용을 막는다.
 
 ### 이전 schema 5 표시와 버튼 검사
 
-[density-validation.json](tests/drf/density-validation.json)의 schema 5는 이전 실제 HTTP 화면 검사이며 schema 4 전체는 `previousLayoutEvidence`에 보존한다. 당시 1920 × 930과 1920 × 1080에서 사이드바는 342 px이고 clientHeight/scrollHeight는 각각 876/876 px, 1026/1026 px이었다. 설정 컨트롤 28개와 네 canvas가 모두 첫 화면에 보였다. 설정 글자는 최소 14 px, 컨트롤 높이는 최소 28 px이었다. 사후 평가 라벨 6개는 13 px, 높이 15.59375 px, line-height 15.6 px로 한 줄이며 잘림이 없었다. 당시 모바일 390 × 844의 document 가로 넘침은 0, DOM 글자는 최소 16 px, 컨트롤 높이는 최소 44 px이었다.
+[density-validation.json](../tests/drf/density-validation.json)의 schema 5는 이전 실제 HTTP 화면 검사이며 schema 4 전체는 `previousLayoutEvidence`에 보존한다. 당시 1920 × 930과 1920 × 1080에서 사이드바는 342 px이고 clientHeight/scrollHeight는 각각 876/876 px, 1026/1026 px이었다. 설정 컨트롤 28개와 네 canvas가 모두 첫 화면에 보였다. 설정 글자는 최소 14 px, 컨트롤 높이는 최소 28 px이었다. 사후 평가 라벨 6개는 13 px, 높이 15.59375 px, line-height 15.6 px로 한 줄이며 잘림이 없었다. 당시 모바일 390 × 844의 document 가로 넘침은 0, DOM 글자는 최소 16 px, 컨트롤 높이는 최소 44 px이었다.
 
 - 1920 × 930: RAW panel 1156.8125 × 485.625 px, canvas 1154.8125 × 418.125 px, plot 1095 × 356 px, x/y 동일 17.5390038034 px/m.
 - 1920 × 1080: RAW panel 1458.953125 × 583.90625 px, canvas 1456.953125 × 516.40625 px, plot 1397 × 454 px, x/y 동일 22.367156535811 px/m.
@@ -188,7 +188,7 @@ RAW, D̄/β̂, 시간별 평가, Sweep, 히스토그램, profile 및 산점도�
 
 기존 3대 제한을 확장하고 실제 20대 궤적과 190쌍을 생성한다. 기존 1–3번 궤적과 공통 쌍의 RNG 주소를 보존한다. 추가 차량은 고정 x0∈[1,14] m 슬롯을 사용하며 60개 시점에서 벽 내부에 머문다. 차량의 차폭과 접속 스케줄은 모델에 포함하지 않는다.
 
-[fleet-validation.json](tests/drf/fleet-validation.json)의 이전 Node 20대 전체 실행은 60/60, 187,631개 경로, 모든 field 값 유한, 최종 SHA `3b3897843980dd07c6ac99c0a407ec0677f1750f73328fde6703c7d132c6c254`를 확인했다. 단일 seed 완료 검사이며 20대 성능의 모집단 통계가 아니다. 계산 시간과 단일 process의 표본 메모리는 HTTP 화면 및 Worker 메모리와 구분한다.
+[fleet-validation.json](../tests/drf/fleet-validation.json)의 이전 Node 20대 전체 실행은 60/60, 187,631개 경로, 모든 field 값 유한, 최종 SHA `3b3897843980dd07c6ac99c0a407ec0677f1750f73328fde6703c7d132c6c254`를 확인했다. 단일 seed 완료 검사이며 20대 성능의 모집단 통계가 아니다. 계산 시간과 단일 process의 표본 메모리는 HTTP 화면 및 Worker 메모리와 구분한다.
 
 기본 3대 160회 통계도 새 source로 다시 실행했다. 46.974087 s, 실행 오류 0, sourcesStable=true이며 이전 160개의 input/summary/final과 aggregate/comparisons/failures는 정확히 같다. 참조 수용 조건은 84/96 통과, 기존 12개 미충족이다.
 
@@ -204,7 +204,7 @@ RAW, D̄/β̂, 시간별 평가, Sweep, 히스토그램, profile 및 산점도�
 
 자동 검사 115/115 통과, 실패 0, 11.806166 s였다. VM에서 기록 없는 idle/준비 중과 done/paused/running/cancelled, 재생 rAF와 진행 중 field 요청 상태 보존을 확인했다. 실제 RAW/등척 Dbar/채움 betaHat 객체에서는 축소 버튼, 휠, 이동, 양방향 화면 크기 변경과 표시 범위 변경을 검사했다.
 
-HTTP 실제 화면에서 기본 60 snapshot의 Q=2904와 최종 Float32 SHA는 그대로였다. 세 지도를 확대하고 이동한 뒤 `처음으로`를 눌렀을 때 60/60과 상태, 기록 및 수치는 그대로이고 세 camera가 기본 보기로 복원됐다. 59/60을 따로 선택한 검사도 그 시점을 유지했다. 반복 축소 버튼과 세 지도의 휠 축소는 초기 배율에서 멈췄다. Console warning/error는 0개였다. 상세 기록은 [view-reset-validation.json](tests/drf/view-reset-validation.json)이다.
+HTTP 실제 화면에서 기본 60 snapshot의 Q=2904와 최종 Float32 SHA는 그대로였다. 세 지도를 확대하고 이동한 뒤 `처음으로`를 눌렀을 때 60/60과 상태, 기록 및 수치는 그대로이고 세 camera가 기본 보기로 복원됐다. 59/60을 따로 선택한 검사도 그 시점을 유지했다. 반복 축소 버튼과 세 지도의 휠 축소는 초기 배율에서 멈췄다. Console warning/error는 0개였다. 상세 기록은 [view-reset-validation.json](../tests/drf/view-reset-validation.json)이다.
 
 수치 source 11개와 기존 160회 reference 보고서의 SHA가 일치하므로 수치 실험은 다시 실행하지 않았다. 기존 참조 수용 조건 12개 미충족도 그대로이다. offline 22개 source bundle을 다시 생성하고 검사했으며 실제 file 화면 검증으로 확대하지 않는다.
 
@@ -212,7 +212,7 @@ HTTP 실제 화면에서 기본 60 snapshot의 Q=2904와 최종 Float32 SHA는 �
 
 기본/최대 snapshot 수를 80으로 늘렸다. 차량은 원래 0.75 m/snapshot 식을 계속 사용하며 벽 길이, 계산 영역과 산란/누적식은 유지한다. x=60 m는 닫힌 끝벽이 없는 열린 출구이며 20대의 t=80 참 x 범위는 61–74 m이다. 이동량을 실제 속도로 해석할 물리 dt는 없다. 두 Float32 field history는 기본 80×150²에서 14.4 MB, 최대 80×200²에서 25.6 MB이며 T*G 상한은 3.2×10⁶이다. Truth/wire와 Worker 복사본 비용은 이 값에 포함하지 않는다.
 
-[endpoint-validation.json](tests/drf/endpoint-validation.json)은 2/3대와 seed 1–5의 10개 paired 조건을 기록한다. 같은 80개 wire를 순서대로 누적하고 60/80번째 결과를 비교한다. x=55–60 m의 벽별 51표본에 현재까지의 hit가 1 m 이내로 들어온 비율은 양벽 모두 0%에서 100%로 증가했다. 기본 3대/seed 1의 끝단 아래/위 벽 proxy P95는 5.852/5.174 m에서 0.0589/0.1354 m로 감소했다. 반면 내부 x=10–50 m P95는 0.829에서 0.937 m로 증가했고 2대의 끝단 proxy에는 모호성이 남는다. 관측률 개선을 전체 정확도나 최종 추출기 성능 개선으로 주장하지 않는다. 누락 proxy는 문자열 `Infinity`로 보존한다. GT와 이 진단은 평가에만 사용한다.
+[endpoint-validation.json](../tests/drf/endpoint-validation.json)은 2/3대와 seed 1–5의 10개 paired 조건을 기록한다. 같은 80개 wire를 순서대로 누적하고 60/80번째 결과를 비교한다. x=55–60 m의 벽별 51표본에 현재까지의 hit가 1 m 이내로 들어온 비율은 양벽 모두 0%에서 100%로 증가했다. 기본 3대/seed 1의 끝단 아래/위 벽 proxy P95는 5.852/5.174 m에서 0.0589/0.1354 m로 감소했다. 반면 내부 x=10–50 m P95는 0.829에서 0.937 m로 증가했고 2대의 끝단 proxy에는 모호성이 남는다. 관측률 개선을 전체 정확도나 최종 추출기 성능 개선으로 주장하지 않는다. 누락 proxy는 문자열 `Infinity`로 보존한다. GT와 이 진단은 평가에만 사용한다.
 
 독립 60/80 생성의 첫 60개 truth/wire가 같고, 60번째 field SHA는 기존 `991070913d2413f391b6d6417326dd9764053ce1111bb0061874050ea524c926`와 같다. 미래 truth를 추가해도 실제 60번째 frame의 평가 출력 전체는 같았다. 현재 80번째 기본 Node/HTTP 결과는 Q=3609, Float32 field SHA `99ed8989b86da39ddd824608f05bf6178ca2efc06b07e50de69b858246755049`로 일치한다.
 
@@ -220,13 +220,13 @@ HTTP 실제 화면에서 기본 60 snapshot의 Q=2904와 최종 Float32 SHA는 �
 
 작은 그래프 틀의 첫 페인트는 RAW가 CSS 초기 크기에서 최종 등척 크기로 조정되기 전에 보이던 화면이다. `#mapCanvas[data-view]` 준비 전 dashboard의 그래프 틀을 숨겨 최종 camera와 표시 크기 계산 뒤 공개한다. 우측 성능창의 실행 상태와 측정 생성 시간은 로딩/오류 안내를 위해 계속 표시한다. RAW 자동 범위에는 현재/과거 측정 pHat만 합치며 미래는 제외한다. 기본 축소 하한에서 휠 축소를 하면 해당 지도만 기본 보기로 돌아가고, 하단 Dbar/β̂의 −/＋/처음으로는 각 지도를 독립 조작하며 snapshot과 기록을 유지한다.
 
-상단 행의 RAW 오른쪽에 300 px 성능창을 배치하고 왼쪽은 설정만 남겼다. 하단 세 그래프는 전체 폭에 맞춘다. 실제 HTTP 1920×930에서 성능창 clientHeight/scrollHeight는 484/484 px, 사이드바는 876/876 px이고 평가 라벨의 두 줄 표시가 없었다. 실제 기본 80/80 실행, 하단 독립 조작과 휠 하한 복원의 상태 보존, 모바일 버튼 44 px 및 콘솔 경고/오류 0개는 [view-controls-validation.json](tests/drf/view-controls-validation.json)의 `finalEndpointAndPerformanceLayout`에 기록했다. 같은 파일의 초기 116개 검사와 이전 배치 기록은 당시 증거로 유지한다. 이 기록은 로컬 HTTP/Node 검증이며 공개 배포 완료와 실제 file 화면 실행의 검증은 별도로 판정한다.
+상단 행의 RAW 오른쪽에 300 px 성능창을 배치하고 왼쪽은 설정만 남겼다. 하단 세 그래프는 전체 폭에 맞춘다. 실제 HTTP 1920×930에서 성능창 clientHeight/scrollHeight는 484/484 px, 사이드바는 876/876 px이고 평가 라벨의 두 줄 표시가 없었다. 실제 기본 80/80 실행, 하단 독립 조작과 휠 하한 복원의 상태 보존, 모바일 버튼 44 px 및 콘솔 경고/오류 0개는 [view-controls-validation.json](../tests/drf/view-controls-validation.json)의 `finalEndpointAndPerformanceLayout`에 기록했다. 같은 파일의 초기 116개 검사와 이전 배치 기록은 당시 증거로 유지한다. 이 기록은 로컬 HTTP/Node 검증이며 공개 배포 완료와 실제 file 화면 실행의 검증은 별도로 판정한다.
 
 ## 그래프 간격 고정
 
 카드 크기를 축척에 맞춰 줄이던 RAW renderer의 style 변경을 제거하고 CSS가 프레임 전체를 채우도록 수정했다. x/y 등척은 카드 내부 camera에서 유지한다. 상단 RAW/성능창과 하단 세 그래프의 양끝과 바닥을 맞추고, 카드와 진단 그래프 사이의 상하좌우 간격은 10 px이다.
 
-`npm test`는 116/116 통과, 실패 0, 3.691665959 s이며 크기 helper 삭제로 이전 단위 검사 1개를 제거했다. 실제 renderer 검사는 프레임과 본문 style 불변성을 포함한다. 마지막 CSS 변경 뒤 표시 검사 3개도 통과했다. [uniform-spacing-validation.json](tests/drf/uniform-spacing-validation.json)은 실행 전/80회 완료/확대와 1920×930, 1920×1080, 1440×900 및 모바일 세로 배치의 실제 10 px 간격을 기록한다. HTTP 80회 완료의 Q=3609와 최종 필드 SHA는 유지됐고 수치 source 11개도 같은 기존 160회 보고서 SHA를 유지하므로 160회를 다시 실행하지 않았다.
+`npm test`는 116/116 통과, 실패 0, 3.691665959 s이며 크기 helper 삭제로 이전 단위 검사 1개를 제거했다. 실제 renderer 검사는 프레임과 본문 style 불변성을 포함한다. 마지막 CSS 변경 뒤 표시 검사 3개도 통과했다. [uniform-spacing-validation.json](../tests/drf/uniform-spacing-validation.json)은 실행 전/80회 완료/확대와 1920×930, 1920×1080, 1440×900 및 모바일 세로 배치의 실제 10 px 간격을 기록한다. HTTP 80회 완료의 Q=3609와 최종 필드 SHA는 유지됐고 수치 source 11개도 같은 기존 160회 보고서 SHA를 유지하므로 160회를 다시 실행하지 않았다.
 
 ## 기존 60회 링크의 전체 주행 수정
 

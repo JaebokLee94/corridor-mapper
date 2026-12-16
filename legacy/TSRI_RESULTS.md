@@ -56,7 +56,7 @@ jsdom은 DOM 실행 검사이며 실제 브라우저의 화면 배치, 다운로
 
 ## 재현 파일
 
-- [시뮬레이터](index.html)
+- [시뮬레이터](legacy.html)
 - [수식 / 가정 / 복잡도 / 평가 범위](TSRI_METHOD.md)
 - [120개 실행의 설정, 원자료, CI와 소스 SHA-256](tsri_validation.json)
 - 실행: `node benchmark_tsri.js 10 100 tsri_validation.json`

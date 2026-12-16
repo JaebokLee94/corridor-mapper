@@ -349,7 +349,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     options[key.slice(2)] = value;
   }
   const service = await createSimulationServer({ root: options.root, cacheDirectory: options['cache-dir'], ...(options.workers ? { sweepWorkers: Number(options.workers) } : {}) });
-  console.log(`EchoMap local computation: ${await service.listen(Number(options.port ?? 9174))}/drf.html`);
+  console.log(`EchoMap local computation: ${await service.listen(Number(options.port ?? 9174))}/drf.html?compute=server`);
   let exiting = false;
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, async () => { if (exiting) return; exiting = true; await service.close(); process.exit(0); });
 }

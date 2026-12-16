@@ -1,7 +1,7 @@
 'use strict';
 const {JSDOM}=require('jsdom'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),cp=require('node:child_process');
 const Env=require('../echo_environment'),root=path.resolve(__dirname,'..');
-const original=cp.execFileSync('git',['show','5b03dc7:index.html'],{cwd:root,encoding:'utf8',maxBuffer:5e6});
+const original=cp.execFileSync('git',['show','1b3f9bf:index.html'],{cwd:root,encoding:'utf8',maxBuffer:5e6});
 const inline=original.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
 function context(){return new Proxy({measureText:s=>({width:String(s).length*6}),createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)})},{get(o,k){return k in o?o[k]:()=>{};}});}
 const plain=v=>JSON.parse(JSON.stringify(v));let frames=0,changedFrames=0;const counts={old:0,corrected:0};
@@ -23,4 +23,4 @@ for(const config of [{scenario:'corridor',seed:42,useDiffusePaths:false},{scenar
  dom.window.close();
 }
 assert.ok(changedFrames>0,'The corrected physical generator must not retain the old invalid paths');
-console.log(JSON.stringify({passed:true,reference:'5b03dc7',scenarios:3,frames,changedFrames,counts,checks:['exact walls','exact true vehicle poses','intentional range/path changes after reflection correction']}));
+console.log(JSON.stringify({passed:true,reference:'1b3f9bf',scenarios:3,frames,changedFrames,counts,checks:['exact walls','exact true vehicle poses','intentional range/path changes after reflection correction']}));

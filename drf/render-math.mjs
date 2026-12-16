@@ -1,5 +1,5 @@
 // Exact LaTeX expressions used in canvas labels and the PNG export.
-// Compiled to self-contained SVG paths by build-latex.mjs.
+// Compiled to self-contained SVG paths by tools/build-latex.mjs.
 export const CANVAS_TEX = [
   String.raw`x\,[\mathrm{m}]`,
   String.raw`y\,[\mathrm{m}]`,

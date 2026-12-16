@@ -1,6 +1,6 @@
 {
   "schema": "echomap-drf-provenance/1",
-  "baseCommit": "751f34e3d8d7ee1317554672152d6a2563ce2e0c",
+  "baseCommit": "071f5146c4626d36909f094c9497cc9338b9c8fd",
   "coreHash": "55dd2ae14b5a696eb563242066417426d4a33c7a648fecb9c689e82a0cbb7cf6",
   "coreFiles": {
     "drf/field.mjs": "2f978fcc973d544d1d69083a418bd0006b90b76ba008da7255e5698927f8c6f3",
@@ -57,7 +57,7 @@
     "maxIncidenceDeg": 45,
     "minimumEvidenceSnapshots": 2,
     "referenceGuardSha256": "5e30bb7c381232016c316f72f77636f86052970e54dc6628ea45c99f2b6b6bec",
-    "validation": "PSPT_VALIDATION.md"
+    "validation": "docs/PSPT_VALIDATION.md"
   },
   "comparison": {
     "release": "compute-20261105",

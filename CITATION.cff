@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+type: software
+title: "EchoMap: Wall mapping and cooperative SLAM"
+message: "If you use EchoMap in research, cite this repository and record the commit hash and access date."
+authors:
+  - family-names: Lee
+    given-names: Jaebok
+    affiliation: Wireless Systems Laboratory, Hanyang University
+repository-code: https://github.com/JaebokLee94/corridor-mapper
+url: https://github.com/JaebokLee94/corridor-mapper
+license: CC-BY-NC-ND-4.0

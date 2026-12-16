@@ -1,10 +1,10 @@
 import { constants, copyFileSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { runtimeFiles } from './tools/pages-manifest.mjs';
+import { runtimeFiles } from './pages-manifest.mjs';
 
 // Public runtime only: keep historical research sources out of the Pages artifact.
-const root = new URL('./', import.meta.url), output = new URL('_site/', root);
+const root = new URL('../', import.meta.url), output = new URL('_site/', root);
 rmSync(output, { recursive: true, force: true });
 for (const path of runtimeFiles) {
   const target = new URL(path, output);

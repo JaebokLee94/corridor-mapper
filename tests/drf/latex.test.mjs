@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { compileTex } from '../../build-latex.mjs';
+import { compileTex } from '../../tools/build-latex.mjs';
 import { LATEX_ASSETS } from '../../drf/latex-assets.mjs';
 import { measureTex, drawTex, prepareCanvasMath } from '../../drf/latex.mjs';
 
@@ -42,7 +42,7 @@ test('canvas uses loaded SVGs at the requested baseline and preserves export col
     set src(value) { sources.push(value); queueMicrotask(() => this.onload()); }
   };
   try {
-    const tex = raw`Q_t`, ctx = { fillStyle: '#123456', drawImage: (...args) => calls.push(args) };
+    const tex = raw`\sigma_d\,[\mathrm{m}]`, ctx = { fillStyle: '#123456', drawImage: (...args) => calls.push(args) };
     const box = measureTex(tex, 20);
     drawTex(ctx, tex, 80, 40, { size: 20, align: 'center' });
     assert.equal(calls.length, 0, 'An unloaded image must not be drawn');

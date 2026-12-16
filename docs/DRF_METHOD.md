@@ -215,13 +215,13 @@ Runner는 browser sweep과 같은 `runExperiment`/`aggregateRuns`를 사용한�
 
 `drf/provenance.json`은 기준 Git commit, field/wire source hash와 core 묶음 hash를 기록한다. 배포 여부는 별도 증거로 확인한다. JSON은 input, measurement, result, evaluation, truth를 분리한다. CSV는 snapshot별 지표를 기록한다. PNG 버튼은 선택한 필드를 CSS 크기의 300/96 배로 다시 그린 뒤 `surf/exports.mjs`의 `png300dpi`를 적용한다. PNG의 pHYs 목표는 11811 px/m이며 metadata가 선명한 label이나 모든 chart의 내보내기를 자동 보장하지 않는다. 현재 clay UI는 Dbar의 warm 순차색과 β̂의 blue 순차색, 흰 plot 배경과 RAW/하단 필드의 기본 등척을 유지한다. 읽을 수 있는 label, 선 굵기, 선택한 표시축과 ±1 SD error bar는 실제 화면과 저장본에서 검사한다.
 
-직전 표시 수정 후 자동 검사는 113/113 통과, 실패 0, 14.65061275 s였다. 실행 전/측정 준비 중 `처음으로`의 camera 복원과 설정/기록/worker 보존, 처리 중 결과 도착 뒤 첫 snapshot 선택 유지도 VM 회귀 검사에 포함한다. 수치 소스 11개의 SHA가 기존 160회 통계 보고서와 일치하므로 그 표시 수정에서는 160회를 다시 실행하지 않았다. 원본 22개 offline bundle과 44개 보호 파일 검사도 통과했다. 이전 schema 5 실제 화면 기록은 [density-validation.json](tests/drf/density-validation.json)의 schema 5이며, 이전 schema 4는 `previousLayoutEvidence`에 보존한다.
+직전 표시 수정 후 자동 검사는 113/113 통과, 실패 0, 14.65061275 s였다. 실행 전/측정 준비 중 `처음으로`의 camera 복원과 설정/기록/worker 보존, 처리 중 결과 도착 뒤 첫 snapshot 선택 유지도 VM 회귀 검사에 포함한다. 수치 소스 11개의 SHA가 기존 160회 통계 보고서와 일치하므로 그 표시 수정에서는 160회를 다시 실행하지 않았다. 원본 22개 offline bundle과 44개 보호 파일 검사도 통과했다. 이전 schema 5 실제 화면 기록은 [density-validation.json](../tests/drf/density-validation.json)의 schema 5이며, 이전 schema 4는 `previousLayoutEvidence`에 보존한다.
 
 ## 이전 20대 규모 확장 검증
 
 차량 수 입력은 정수 2–20을 허용한다. 실제 생성기와 field 연결을 검사하는 `node --test tests/drf/fleet.test.mjs`는 190개 유일 차량 쌍, 쌍 간 공유 pHat, 기존 3대/5대 공통 쌍의 truth와 wire 일치, 미래 snapshot 설정 독립성과 유한 필드를 확인한다.
 
-이전 20대, 60 snapshot, 150×150, seed 1의 Node 전체 실행은 187,631개 경로를 모두 채택했다. 생성 17.186 s, 전체 31.949 s, field snapshot p50/p95 217.028/232.608 ms였다. 모든 frame과 evaluation을 보존한 단일 Node process의 snapshot별 표본 RSS 최대값은 330,694,656 byte였다. 이는 browser Worker 복제 메모리나 정확한 process 최대 RSS를 측정한 값이 아니다. 최종 필드 SHA는 `3b3897843980dd07c6ac99c0a407ec0677f1750f73328fde6703c7d132c6c254`이다. 조건과 결과는 [fleet-validation.json](tests/drf/fleet-validation.json)에 기록한다.
+이전 20대, 60 snapshot, 150×150, seed 1의 Node 전체 실행은 187,631개 경로를 모두 채택했다. 생성 17.186 s, 전체 31.949 s, field snapshot p50/p95 217.028/232.608 ms였다. 모든 frame과 evaluation을 보존한 단일 Node process의 snapshot별 표본 RSS 최대값은 330,694,656 byte였다. 이는 browser Worker 복제 메모리나 정확한 process 최대 RSS를 측정한 값이 아니다. 최종 필드 SHA는 `3b3897843980dd07c6ac99c0a407ec0677f1750f73328fde6703c7d132c6c254`이다. 조건과 결과는 [fleet-validation.json](../tests/drf/fleet-validation.json)에 기록한다.
 
 새 생성기 source로 기본 3대 160회를 다시 실행했다. 완료 160/160, 실행 오류 0, 46.974087 s이며 기존 160개 input/summary/final 체크섬, aggregate와 실패 행이 정확히 같았다. 84/96 수용 조건 통과와 12개 미충족은 유지된다. 새 report의 실행 전후 수치 source SHA가 일치한다.
 
@@ -237,25 +237,25 @@ RAW 타원은 전체 측정 중 일정 stride로 최대 600개만 그린다. 현
 
 자동 검사 115/115 통과, 실패 0, 11.806166 s였다. VM에서 기록 없는 idle/준비 중과 done/paused/running/cancelled, 재생 rAF와 진행 중 field 요청 상태 보존을 확인했다. 실제 RAW/등척 Dbar/채움 betaHat 객체에서는 축소 버튼, 휠, 이동, 양방향 화면 크기 변경과 표시 범위 변경을 검사했다.
 
-HTTP 실제 화면에서 기본 60 snapshot의 Q=2904와 최종 Float32 SHA는 그대로였다. 세 지도를 확대하고 이동한 뒤 `처음으로`를 눌렀을 때 60/60과 상태, 기록 및 수치는 그대로이고 세 camera가 기본 보기로 복원됐다. 59/60을 따로 선택한 검사도 그 시점을 유지했다. 반복 축소 버튼과 세 지도의 휠 축소는 초기 배율에서 멈췄다. Console warning/error는 0개였다. 상세 기록은 [view-reset-validation.json](tests/drf/view-reset-validation.json)이다.
+HTTP 실제 화면에서 기본 60 snapshot의 Q=2904와 최종 Float32 SHA는 그대로였다. 세 지도를 확대하고 이동한 뒤 `처음으로`를 눌렀을 때 60/60과 상태, 기록 및 수치는 그대로이고 세 camera가 기본 보기로 복원됐다. 59/60을 따로 선택한 검사도 그 시점을 유지했다. 반복 축소 버튼과 세 지도의 휠 축소는 초기 배율에서 멈췄다. Console warning/error는 0개였다. 상세 기록은 [view-reset-validation.json](../tests/drf/view-reset-validation.json)이다.
 
 수치 source 11개와 기존 160회 reference 보고서의 SHA가 일치하므로 수치 실험은 다시 실행하지 않았다. 기존 참조 수용 조건 12개 미충족도 그대로이다. offline 22개 source bundle을 다시 생성하고 검사했으며 실제 file 화면 검증으로 확대하지 않는다.
 
 ## 2026-10-02 주행 연장과 화면 조작 검증
 
-기본/최대 snapshot 수를 80으로 늘리고 원래 0.75 m/snapshot 궤적, 벽 길이와 누적식을 유지했다. [run-endpoint.mjs](tests/drf/run-endpoint.mjs)는 2/3대와 seed 1–5의 10개 조건을 같은 80개 measurement wire로 인과적으로 누적하며 60번째와 80번째 결과를 비교한다. 끝단 x=55–60 m의 벽별 51개 평가 표본에서 현재까지 방출된 hit와 1 m 이내인 비율을 관측률로 정의한다. Proxy 오차는 해당 구간의 격자 13열에서 절대 y 오차로 측정하고 0.4 m 기준 recall을 함께 기록한다. 추출 누락은 Infinity 실패로 보존한다. 모든 GT, 관측 mask와 끝단 진단은 평가에만 사용한다.
+기본/최대 snapshot 수를 80으로 늘리고 원래 0.75 m/snapshot 궤적, 벽 길이와 누적식을 유지했다. [run-endpoint.mjs](../tests/drf/run-endpoint.mjs)는 2/3대와 seed 1–5의 10개 조건을 같은 80개 measurement wire로 인과적으로 누적하며 60번째와 80번째 결과를 비교한다. 끝단 x=55–60 m의 벽별 51개 평가 표본에서 현재까지 방출된 hit와 1 m 이내인 비율을 관측률로 정의한다. Proxy 오차는 해당 구간의 격자 13열에서 절대 y 오차로 측정하고 0.4 m 기준 recall을 함께 기록한다. 추출 누락은 Infinity 실패로 보존한다. 모든 GT, 관측 mask와 끝단 진단은 평가에만 사용한다.
 
-[endpoint-validation.json](tests/drf/endpoint-validation.json)의 10개 조건에서 양벽 끝단 관측률은 0%에서 100%로 증가했다. 기본 3대/seed 1의 아래/위 벽 proxy P95는 5.852/5.174 m에서 0.0589/0.1354 m로 감소했고, Q는 2904에서 3609로 증가했다. 같은 조건의 내부 x=10–50 m P95는 0.829에서 0.937 m로 증가했다. 2대에서는 관측률 100%에도 proxy 모호성이 남으므로 전체 정확도 개선이나 최종 wall extractor 성능을 주장하지 않는다. 독립 60/80 생성의 첫 60개 truth/wire와 기존 최종 필드 SHA가 같고, 미래 truth 추가가 실제 60번째 평가 출력에 영향을 주지 않는 것도 검사했다.
+[endpoint-validation.json](../tests/drf/endpoint-validation.json)의 10개 조건에서 양벽 끝단 관측률은 0%에서 100%로 증가했다. 기본 3대/seed 1의 아래/위 벽 proxy P95는 5.852/5.174 m에서 0.0589/0.1354 m로 감소했고, Q는 2904에서 3609로 증가했다. 같은 조건의 내부 x=10–50 m P95는 0.829에서 0.937 m로 증가했다. 2대에서는 관측률 100%에도 proxy 모호성이 남으므로 전체 정확도 개선이나 최종 wall extractor 성능을 주장하지 않는다. 독립 60/80 생성의 첫 60개 truth/wire와 기존 최종 필드 SHA가 같고, 미래 truth 추가가 실제 60번째 평가 출력에 영향을 주지 않는 것도 검사했다.
 
-주행 연장과 성능창 이동 당시 `npm test`는 117/117 통과, 실패 0, 17.856888625 s이다. 새 source로 명시적 60 snapshot 조건의 160회 참조 실험도 다시 실행했다. 완료 160/160, 실행 오류 0, sourcesStable=true, 47.503462416 s이며 이전 input/summary/final, aggregate와 comparisons가 모두 같다. 참조 수용 조건은 84/96 통과, 기존 12개 미충족을 유지한다. 현재 보고서는 [validation-results.json](tests/drf/validation-results.json)이다.
+주행 연장과 성능창 이동 당시 `npm test`는 117/117 통과, 실패 0, 17.856888625 s이다. 새 source로 명시적 60 snapshot 조건의 160회 참조 실험도 다시 실행했다. 완료 160/160, 실행 오류 0, sourcesStable=true, 47.503462416 s이며 이전 input/summary/final, aggregate와 comparisons가 모두 같다. 참조 수용 조건은 84/96 통과, 기존 12개 미충족을 유지한다. 현재 보고서는 [validation-results.json](../tests/drf/validation-results.json)이다.
 
-HTTP 1920×930 화면 검사에서 우측 성능창의 clientHeight/scrollHeight는 484/484 px, 설정 사이드바는 876/876 px이고 평가 라벨은 한 줄이다. 기본 80/80 실행의 Q=3609와 Float32 field SHA `99ed8989b86da39ddd824608f05bf6178ca2efc06b07e50de69b858246755049`는 Node와 일치했다. 휠 축소 하한에서 해당 지도 기본 보기로 복원하고 하단 지도별 −/＋/처음으로가 현재 snapshot과 기록을 유지한다. [view-controls-validation.json](tests/drf/view-controls-validation.json)의 `finalEndpointAndPerformanceLayout`에 최종 117개 검사와 새 성능창 검사를 기록했으며 초기 116개 검사와 이전 배치 증거는 따로 유지한다. 이 절은 로컬 HTTP/Node 검증이며 공개 배포 완료나 실제 file 화면 실행을 의미하지 않는다.
+HTTP 1920×930 화면 검사에서 우측 성능창의 clientHeight/scrollHeight는 484/484 px, 설정 사이드바는 876/876 px이고 평가 라벨은 한 줄이다. 기본 80/80 실행의 Q=3609와 Float32 field SHA `99ed8989b86da39ddd824608f05bf6178ca2efc06b07e50de69b858246755049`는 Node와 일치했다. 휠 축소 하한에서 해당 지도 기본 보기로 복원하고 하단 지도별 −/＋/처음으로가 현재 snapshot과 기록을 유지한다. [view-controls-validation.json](../tests/drf/view-controls-validation.json)의 `finalEndpointAndPerformanceLayout`에 최종 117개 검사와 새 성능창 검사를 기록했으며 초기 116개 검사와 이전 배치 증거는 따로 유지한다. 이 절은 로컬 HTTP/Node 검증이며 공개 배포 완료나 실제 file 화면 실행을 의미하지 않는다.
 
 ## 그래프 간격 고정
 
 RAW가 물리적 종횡비에 맞춰 바깥 카드까지 줄이던 크기 조정식을 제거했다. CSS grid가 카드의 전체 크기를 정하고 등척 camera는 그 내부에서만 계산한다. 상단 RAW와 성능창의 바닥/양끝을 하단 세 그래프에 맞추고 가로/세로 카드 간격을 모두 10 px로 유지한다. 진단 그래프 사이도 10 px이다.
 
-이 수정 후 `npm test`는 116/116 통과, 실패 0, 3.691665959 s였다. 제거한 크기 helper의 단위 검사 1개를 삭제하고 실제 renderer 검사에서 카드/본문 style을 변경하지 않는지 확인한다. 마지막 CSS 간격 변경 뒤 관련 표시 검사 3개도 통과했다. HTTP의 실행 전/80회 완료/확대 상태와 1920×930, 1920×1080, 1440×900, 모바일 세로 배치에서 간격 10 px를 확인했다. 실제 80회 필드와 Q는 이전 결과와 같고 추정기 source 11개는 변경하지 않았다. [uniform-spacing-validation.json](tests/drf/uniform-spacing-validation.json)에 로컬 증거를 기록한다.
+이 수정 후 `npm test`는 116/116 통과, 실패 0, 3.691665959 s였다. 제거한 크기 helper의 단위 검사 1개를 삭제하고 실제 renderer 검사에서 카드/본문 style을 변경하지 않는지 확인한다. 마지막 CSS 간격 변경 뒤 관련 표시 검사 3개도 통과했다. HTTP의 실행 전/80회 완료/확대 상태와 1920×930, 1920×1080, 1440×900, 모바일 세로 배치에서 간격 10 px를 확인했다. 실제 80회 필드와 Q는 이전 결과와 같고 추정기 source 11개는 변경하지 않았다. [uniform-spacing-validation.json](../tests/drf/uniform-spacing-validation.json)에 로컬 증거를 기록한다.
 
 표시 레이어 체크는 그리기만 제어한다. 장면의 정적 벽 extent 또는 명시적 전체 domain만 camera 및 기본 축소 하한에 사용한다. 현재/과거 차량 좌표와 벽 후보점은 표시 범위에 합치지 않으므로 차량이 오른쪽으로 화면 밖에 나가도 자동 시점은 유지된다. 이 표시 extent는 추정기 입력에는 포함하지 않는다. 따라서 참 벽을 숨기거나 차량·궤적을 숨겨도 확대/이동 상태가 바뀌지 않는다.
 

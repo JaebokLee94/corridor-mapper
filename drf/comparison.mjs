@@ -1,6 +1,6 @@
 /** Both methods consume identical causal wire; the display field is independent.
  * Fixed exploratory tuning thresholds; never selected using the displayed scene.
- * Provenance and selection losses: THRESHOLD_PROTOCOL.md. No error certificate.
+ * Provenance and selection losses: docs/THRESHOLD_PROTOCOL.md. No error certificate.
  */
 import { completeWallGaps } from './bridge-curves.mjs?v=20261112-chain-tips';
 import { GapRangeEvidence } from './bridge-evidence.mjs?v=20261112-chain-tips';
@@ -30,7 +30,7 @@ function upperWallGuarded(vehicles, ell, p_miss, threshold) {
     tuning:Object.freeze({id:`wmp-upper-${vehicles}v-20261112`, vehicles, role:'development',
       screeningScenes:40, scenes:60, testScenes:100, snapshots:100, sigmaP:0, sigmaD:0.4,
       wallSide:'upper', selection:'Maximum mean final raw Map F1 at 0.4 m', certified:false,
-      source:'THRESHOLD_PROTOCOL.md'})});
+      source:'docs/THRESHOLD_PROTOCOL.md'})});
 }
 const tenVehicleProtocol = Object.freeze({guarded:upperWallGuarded(10,1.25,0.25,4.5), baseline:METHOD_PROTOCOL.baseline});
 const threeVehicleProtocol = Object.freeze({
@@ -40,7 +40,7 @@ const threeVehicleProtocol = Object.freeze({
     tuning:Object.freeze({id:'wmf-topology-3v-20261112', role:'development', vehicles:3,
       scenes:120, snapshots:120, sigmaP:.1, sigmaD:.1, certified:false,
       selection:'Highest mean final Map F1 with no increase in closed openings or wrong branch connections.',
-      source:'THRESHOLD_PROTOCOL.md'}),
+      source:'docs/THRESHOLD_PROTOCOL.md'}),
   }),
 });
 export const protocolForFleet = vehicles => vehicles === 3 ? threeVehicleProtocol : vehicles === 10 ? tenVehicleProtocol : METHOD_PROTOCOL;

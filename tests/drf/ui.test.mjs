@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DrfMap, linkMapCameras, mapToScreen, mapToWorld, zoomMap, drawMetricHistory, drawSweep, drawHistogram, drawProfile, drawCounts } from '../../drf/render.mjs';
 import { measureTex } from '../../drf/latex.mjs';
-import { SurfaceMap } from '../../surf/map.mjs';
+import { SurfaceMap } from '../../legacy/surf/map.mjs';
 import { generateSnapshot, normalizeInput } from '../../drf/scenario.mjs';
 import { createWalls, sampleWalls } from '../../drf/wall.mjs';
 
@@ -34,7 +34,7 @@ test('DRF DOM contract and readable stylesheet', () => {
   assert.match(selector,/<option value="upper-free" selected>/);
   assert.doesNotMatch(html,/random \((free|legacy)\)/);
   assert.match(html,/name="snapshots"[^>]*max="120"[^>]*value="100"/);
-  for (const path of ['../../drf/style.css','../../surf/style.css']) {
+  for (const path of ['../../drf/style.css','../../legacy/surf/style.css']) {
     const css=readFileSync(new URL(path,import.meta.url),'utf8');
     for (const match of css.matchAll(/font-size:\s*(\d+)px/g)) {
       assert.ok(Number(match[1])>=(path.includes('/drf/') ? 12 : 16),`${path}: ${match[0]}`);

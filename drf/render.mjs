@@ -3,7 +3,7 @@ import {confirmedExtensions} from './checked-centre.mjs?v=20261112-chain-tips';
 import { centreSpline } from './centre-spline.mjs';
 import { wallXRange, clipWallPath } from './wall-extent.mjs';
 import { centreMetricNames, interpolationResult, interpolationPair } from './interpolation-panel.mjs?v=20261214-drive';
-import { boundsOf } from "../surf/map.mjs";
+import { boundsOf } from "../legacy/surf/map.mjs";
 import { drawTex, measureTex, prepareCanvasMath } from "./latex.mjs";
 
 // Display affine transform only: each axis retains metres; inference never sees pixels.

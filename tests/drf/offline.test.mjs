@@ -41,7 +41,7 @@ test('offline bundle is current and its classic Blob workers preserve the field'
   });
   vm.runInContext(artifact.slice(0, split), context);
   const runtime = context.__drfOffline;
-  for (const path of ['drf/app.mjs', 'drf/render.mjs', 'drf/field.worker.mjs', 'drf/sweep.mjs', 'drf/pspt.mjs', 'drf/pspt.worker.mjs', 'drf/pspt-math.mjs', 'drf/pspt-ridges.mjs', 'build-drf-offline.mjs', 'drf/models/spline-cnn-fast.mjs',
+  for (const path of ['drf/app.mjs', 'drf/render.mjs', 'drf/field.worker.mjs', 'drf/sweep.mjs', 'drf/pspt.mjs', 'drf/pspt.worker.mjs', 'drf/pspt-math.mjs', 'drf/pspt-ridges.mjs', 'tools/build-drf-offline.mjs', 'drf/models/spline-cnn-fast.mjs',
     'drf/upper-trained/general/independent-echo/receiver.mjs','drf/upper-trained/general/independent-echo/tcn-weights.mjs',
     'drf/upper-trained/general/spaced-direct/independent/index.mjs','drf/upper-trained/general/spaced-direct/independent/temporal-weights.mjs'])
     assert.ok(runtime.sourceHashes[path], `Recorded source: ${path}`);

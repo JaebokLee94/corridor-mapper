@@ -4,13 +4,13 @@ import { createHash } from 'node:crypto';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = dirname(fileURLToPath(import.meta.url)), inputs = new Map();
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'), inputs = new Map();
 function read(path) {
   const key = relative(root, resolve(root, path)).replaceAll('\\', '/');
   if (!inputs.has(key)) inputs.set(key, readFileSync(resolve(root, key), 'utf8'));
   return inputs.get(key);
 }
-read('build-drf-offline.mjs');
+read('tools/build-drf-offline.mjs');
 const workerConstructor = "new Worker(new URL('./sweep.worker.mjs?v=20261214-drive&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&spans=1', import.meta.url), { type: 'module' })";
 // Store each motion checkpoint once across the app and classic Blob workers.
 const checkpoints=['wide-motion','direct-motion','echo-register','echo-window','echo-hypotheses',

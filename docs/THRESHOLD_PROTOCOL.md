@@ -2,7 +2,7 @@
 
 **Original threshold source: `tuning-200-20261020`. Reference PSPT revision: `guarded45-shared-pose-bounded-clusters-20261104`.**
 
-This document distinguishes threshold selection, historical evaluation and the current interactive experiment. The live straight-route profiles are in [`drf/echo-comparison.mjs`](drf/echo-comparison.mjs). Other fleet profiles and the score rule are in [`drf/comparison.mjs`](drf/comparison.mjs). The [machine-readable tuning record](validation/threshold-tuning-20261020.json) contains the selected source aggregates, generator settings, condition counts and SHA-256 hashes of the original analysis/plan files. The full external raw tuning archive is not included.
+This document distinguishes threshold selection, historical evaluation and the current interactive experiment. The live straight-route profiles are in [`drf/echo-comparison.mjs`](../drf/echo-comparison.mjs). Other fleet profiles and the score rule are in [`drf/comparison.mjs`](../drf/comparison.mjs). The [machine-readable tuning record](../validation/threshold-tuning-20261020.json) contains the selected source aggregates, generator settings, condition counts and SHA-256 hashes of the original analysis/plan files. The full external raw tuning archive is not included.
 
 ## Operating points
 
@@ -48,7 +48,7 @@ Echo grouping also changes from single-link clustering to a bounded-diameter rul
 
 The frozen `new PSPT()` reference retains `independent-pairs` refinement and `single-link` clustering. `MethodComparison` explicitly selects `shared-pose` and `bounded-span`. The November 4 revision inherited the October threshold. The November 12 fleet-specific settings are listed above. No displayed truth enters either estimator or selects its threshold.
 
-The reported seed and three additional diagnostic seeds use identical settings within each before/after pair. [Inputs, wire hashes and scalar results](validation/pspt-repair-20261104.json) are recorded separately.
+The reported seed and three additional diagnostic seeds use identical settings within each before/after pair. [Inputs, wire hashes and scalar results](../validation/pspt-repair-20261104.json) are recorded separately.
 
 | Seed | Observed recall, before → after | Surface F1, before → after |
 |:--|--:|--:|

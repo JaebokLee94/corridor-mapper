@@ -87,7 +87,7 @@ There were **25 first-support errors among 1,499 first-supported candidates**, a
 
 For accepted candidates only, the mean of per-case median delays is 2.39 snapshots after birth and 1.32 snapshots after the first own-patch range-gate match. Candidates never accepted are excluded from these delay summaries and remain in pending/contradicted counts according to their current status. No physical snapshot period was defined, so these are not delays in seconds.
 
-![Python-reference results with seed-level uncertainty](assets/pspt-benchmark.png)
+![Python-reference results with seed-level uncertainty](../assets/pspt-benchmark.png)
 
 *Synthetic Python-reference study. These values do not establish JavaScript parity, browser throughput, real-radar accuracy, or superiority to other published systems.*
 
@@ -126,7 +126,7 @@ The next research step is stronger absolute predictive-fit and ambiguity testing
 
 The Python reference's median/p95 step times in the one-seed, 40-snapshot scaling test were 0.088/0.164 s for 3 vehicles, 0.537/0.879 s for 10, and 1.696/4.511 s for 20. These timings exclude measurement generation, evaluation, and storage. They are host-dependent measurements, not browser benchmarks or a real-time deadline guarantee.
 
-A JavaScript/Node.js v26.7.0 test with 20 vehicles and 40 snapshots at 0.1 m position/range noise completed with finite states and positive covariance eigenvalues: 0.988 s median and 2.322 s p95 per PSPT step, 47.93 s total. This was a host-dependent Node test, not a browser frame-rate measurement. [Scaling record](validation/2026-10-03/pspt-port-stress.json). The [failed zero-range-noise stress](validation/2026-10-03/pspt-port-stress-20vehicles-zero-range-noise.json) is retained; it motivated the positive-range-noise input restriction.
+A JavaScript/Node.js v26.7.0 test with 20 vehicles and 40 snapshots at 0.1 m position/range noise completed with finite states and positive covariance eigenvalues: 0.988 s median and 2.322 s p95 per PSPT step, 47.93 s total. This was a host-dependent Node test, not a browser frame-rate measurement. [Scaling record](../validation/2026-10-03/pspt-port-stress.json). The [failed zero-range-noise stress](../validation/2026-10-03/pspt-port-stress-20vehicles-zero-range-noise.json) is retained; it motivated the positive-range-noise input restriction.
 
 Cost grows with the number of vehicle pairs, range observations, grid cells, and active candidate groups. It includes grid accumulation, ridge extraction, nonlinear birth fitting, patch prediction, competition between groups, and dense shared-pose covariance updates. Explaining-away can be quadratic in active groups; a dense covariance solve can be cubic in the number of matched pairs. The Python reference also retains growing candidate histories and has a full-SVD allocation in birth fitting. A simple linear root-search estimate omits these costs.
 
@@ -139,14 +139,14 @@ npm ci
 npm run build:drf-offline
 npm test
 PSPT_FULL_PARITY=1 npm run test:pspt
-node build-pages.mjs
+npm run build:pages
 ```
 
 The integration revision passed **161 automated tests on macOS/arm64, Node.js 26.7.0**, with full Python checkpoint comparison enabled. Three measured-only cases were replayed for 120 snapshots each. At checkpoints 1, 5, 15, 30, 60, and 120, all 20,394 discrete entries matched exactly; 18,540 floating entries had a maximum absolute difference of 3.77 × 10⁻¹³ (angles compared modulo 2π). The seven historical DRF fixtures also retained exact field hashes and numerical results.
 
-The HTTP browser UI completed upper-only, lower-only, and two-wall 120-snapshot runs. View reset retained the selected snapshot and completed results. At a 1920 × 980 viewport, the default sidebar fit without vertical scrolling. The zero-range-noise setting was visibly rejected before computation. [Browser smoke record](validation/2026-10-03/browser-smoke.json). Direct `file://` visual testing was unavailable because the browser automation URL policy blocks that protocol; the committed classic-worker bundle was executed and compared in isolation instead.
+The HTTP browser UI completed upper-only, lower-only, and two-wall 120-snapshot runs. View reset retained the selected snapshot and completed results. At a 1920 × 980 viewport, the default sidebar fit without vertical scrolling. The zero-range-noise setting was visibly rejected before computation. [Browser smoke record](../validation/2026-10-03/browser-smoke.json). Direct `file://` visual testing was unavailable because the browser automation URL policy blocks that protocol; the committed classic-worker bundle was executed and compared in isolation instead.
 
-Machine-readable records: [JavaScript parity](validation/2026-10-03/pspt-port-parity.json), [JavaScript and offline boundary audit](validation/2026-10-03/js-leakage-results.json), and [Python holdout summary](validation/2026-10-03/python-holdout-summary.json) ([CSV](validation/2026-10-03/python-holdout-summary.csv)). The npm parity command checks the committed measurement fixture; it does not regenerate the separate Python study.
+Machine-readable records: [JavaScript parity](../validation/2026-10-03/pspt-port-parity.json), [JavaScript and offline boundary audit](../validation/2026-10-03/js-leakage-results.json), and [Python holdout summary](../validation/2026-10-03/python-holdout-summary.json) ([CSV](../validation/2026-10-03/python-holdout-summary.csv)). The npm parity command checks the committed measurement fixture; it does not regenerate the separate Python study.
 
 The separate Python study used Python 3.14.3, NumPy 2.5.0, and SciPy 1.18.0 on macOS arm64. Its locked `guarded_pspt.py` SHA-256 is `5e30bb7c381232016c316f72f77636f86052970e54dc6628ea45c99f2b6b6bec`; the companion `corrected_pspt.py` SHA-256 is `401ca3b4c29d8efb868ccdde1146ba0f5048547f76ef745d7327983d1b335216`.
 

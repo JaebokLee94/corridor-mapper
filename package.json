@@ -2,23 +2,24 @@
   "name": "corridor-mapper-surf-web",
   "version": "1.0.0",
   "description": "EchoMap: online wall mapping and paired surface hypothesis testing from collaborative bistatic range measurements",
-  "main": "benchmark_tsri.js",
+  "main": "legacy/benchmark_tsri.js",
   "directories": {
     "doc": "docs",
     "test": "tests"
   },
   "scripts": {
-    "build": "node build.mjs",
-    "build:drf-offline": "node build-drf-offline.mjs",
+    "build": "cd legacy && node build.mjs",
+    "build:pages": "node tools/build-pages.mjs",
+    "build:drf-offline": "node tools/build-drf-offline.mjs",
     "build:truth-bank": "node tools/build-truth-bank.mjs",
     "bench:truth-cache": "node tools/benchmark-truth-cache.mjs",
-    "test": "node --test tests/*.test.js tests/surf/*.test.mjs tests/drf/*.test.mjs",
-    "test:legacy-dom": "node tests/jsdom_smoke.js",
+    "test": "node --test legacy/tests/*.test.js legacy/tests/surf/*.test.mjs tests/drf/*.test.mjs",
+    "test:legacy-dom": "node legacy/tests/jsdom_smoke.js",
     "validate:drf": "node tests/drf/run-reference.mjs --seed-count 10 --workers 3",
     "test:pspt": "node --test tests/drf/pspt*.test.mjs",
     "start:compute": "node tools/simulation-server.mjs",
     "bench:drf": "node tests/drf/background-performance.mjs",
-    "build:latex": "node build-latex.mjs"
+    "build:latex": "node tools/build-latex.mjs"
   },
   "repository": {
     "type": "git",

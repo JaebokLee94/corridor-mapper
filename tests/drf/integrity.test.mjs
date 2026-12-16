@@ -13,7 +13,23 @@ test('approved display changes preserve all 43 other protected source/artifact f
   // Python bytecode is ignored, runtime-specific output, not a protected source.
   assert.equal(Object.keys(baseline.sha256).length, 46);
   for (const path of Object.keys(baseline.sha256)) assert.doesNotMatch(path, /(^|\/)__pycache__\/|\.pyc$/);
-  for (const [path, hash] of Object.entries(baseline.sha256)) if (!allowed.has(path)) assert.equal(sha(read(path)), hash, path);
+  // The archived hashes predate the change of commit IDs. Only reverse the
+  // two literal Git references in the replay scripts before checking their bytes.
+  const replayRefs = {
+    'tests/environment_compatibility.js': ['1b3f9bf', '5b03dc7', 2],
+    'tests/validate_reflection.js': ['bb6f0a31486501e77c39053b51b0a56c4a153c14', 'e7e55a4e94b1d807a11f12b6700fd61bb12f6765', 1],
+  };
+  for (const [path, hash] of Object.entries(baseline.sha256)) {
+    if (allowed.has(path)) continue;
+    let bytes = read('legacy/' + path);
+    if (replayRefs[path]) {
+      const [current, original, count] = replayRefs[path];
+      const parts = bytes.toString('latin1').split(current);
+      assert.equal(parts.length - 1, count, path);
+      bytes = Buffer.from(parts.join(original), 'latin1');
+    }
+    assert.equal(sha(bytes), hash, path);
+  }
 });
 test('displayed DRF core hash covers actual field, reuse cache and wire sources', () => {
   const provenance = JSON.parse(read('drf/provenance.json')), hash = createHash('sha256');
@@ -57,11 +73,11 @@ test('straight-route runs instantiate the published fleet settings and keep them
 
 test('historical 160-run evidence matches archived numerical sources and unchanged estimator sources', () => {
   const report = JSON.parse(read('tests/drf/validation-results.json'));
-  // Exact bytes from Git commit 7ab64cf915b9a4f95a8e1265eaa2d9c419f5c5ec.
+  // Exact bytes from Git commit dfd6cb2729aa5189d0f6adc14f4e48ac8fdd0667.
   // These historical fixtures do not validate the new two-layer wall model.
   const archived = new Set(['drf/wall.mjs', 'drf/scenario.mjs', 'drf/sweep.mjs', 'drf/evaluate.mjs', 'drf/specular.mjs', 'drf/field.mjs']);
   for (const [path, hash] of Object.entries(report.integrity.initialSHA256)) {
-    const source = archived.has(path) ? `tests/drf/legacy-source/${path.slice(4)}` : path;
+    const source = path === 'wall_metrics.js' ? 'legacy/wall_metrics.js' : archived.has(path) ? `tests/drf/legacy-source/${path.slice(4)}` : path;
     assert.equal(sha(read(source)), hash, source);
     assert.equal(report.integrity.finalSHA256[path], hash, path);
   }

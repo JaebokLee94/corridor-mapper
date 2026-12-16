@@ -1,6 +1,10 @@
-# EchoMap — TSRI-S Solver Comparison
+# EchoMap legacy experiments
 
-[시뮬레이터 열기](https://woqhrl9494-cell.github.io/corridor-mapper/)
+[현재 시뮬레이터](https://jaeboklee94.github.io/corridor-mapper/drf.html) · [실험 가이드](../docs/guide.md)
+
+이 폴더에는 이전 버전의 실험 코드와 검증 자료를 보관한다. 아래 명령은 저장소 루트에서 `cd legacy`를 실행한 뒤 사용한다. SURF의 시작 파일은 `index.html`, TSRI-S의 시작 파일은 `legacy.html`이다. 두 화면은 GitHub Pages에 배포하지 않는다.
+
+## TSRI-S Solver Comparison
 
 기존 동굴과 차량 운동을 유지하고, 선분별 정확한 정반사 거리에서 TSRI-S 접점 역산을 비교한다.
 
@@ -10,7 +14,7 @@
 - 여러 seed 반복 비교, seed 수준 95% CI, CSV / JSON 내보내기
 - 기존 벽과 차량 운동의 원본 일치 검사, 반사 법칙 / 가시성 검사, 미래 관측과 oracle 입력 차단 검사
 
-`index.html`을 직접 열거나, 이 폴더에서 `python3 -m http.server 8877`을 실행한다. 외부 연산 서비스나 MATLAB은 필요하지 않다.
+`legacy.html`을 직접 열거나, 이 폴더에서 `python3 -m http.server 8877`을 실행한다. 외부 연산 서비스나 MATLAB은 필요하지 않다.
 
 [수식과 구현 범위](TSRI_METHOD.md), [정반사 생성부 수정과 검증](REFLECTION_VALIDATION.md). 이전 근사 생성기로 실행한 [풀이기 비교](TSRI_RESULTS.md)와 [원자료](tsri_validation.json)는 과거 기록이다.
 
@@ -25,7 +29,6 @@
 
 **Interactive bistatic-radar wall mapping with a Grid Direct baseline and a causal local-mode ridge estimator.**
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-007AFF?style=for-the-badge)](https://woqhrl9494-cell.github.io/corridor-mapper/)
 ![Vanilla JS](https://img.shields.io/badge/Vanilla%20JavaScript-34C759?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-CC%20BY--NC--ND%204.0-8E8E93?style=for-the-badge)
 
@@ -33,9 +36,9 @@
 
 </div>
 
-## Live simulator
+## Historical simulator
 
-Open [woqhrl9494-cell.github.io/corridor-mapper](https://woqhrl9494-cell.github.io/corridor-mapper/), then press **Start simulation** or **Step x1**.
+The following notes describe the earlier Grid Direct experiment shown in the animation.
 
 The page runs two estimators from the same noisy bistatic measurements:
 
