@@ -43,7 +43,13 @@ Let $p_i$ and $p_j$ be the vehicle positions and $q(u)$ a curve tracing the wall
 
 $$L_{ij}(u) = \lVert q(u)-p_i\rVert_2 + \lVert q(u)-p_j\rVert_2, \quad L_{ij}(u^\ast)=d, \quad L'_{ij}(u^\ast)=0.$$
 
-Geometrically, the range ellipse touches the wall with a shared tangent. In the [default upper-wall experiment][mapping], EchoSpline uses this geometry in three steps.
+<p align="center">
+  <a href="assets/echo-geometry.png">
+    <img src="assets/echo-geometry.png" width="480" alt="The transmitter and receiver sit at the foci of a range ellipse. At the reflection point, the ellipse and the wall share a tangent. The rays make equal angles with the normal.">
+  </a>
+</p>
+
+The wall and range ellipse share a tangent at the reflection point. In the [default upper-wall experiment][mapping], EchoSpline uses this geometry in three steps.
 
 1. **Estimate contacts.** For each vehicle pair, [compare tangent lines](drf/echospline.mjs#L178-L242) across returns up to eight snapshots apart. At time $t$, only measurements through $t$ are available.
 2. **Fit the curve.** Initialize a cubic B-spline with 2 m knot spacing. Predict reflected path lengths on the curve, [match returns to predictions](drf/partial-range-assignment.mjs) and refine the coefficients. Each return can match at most one prediction.
@@ -62,9 +68,17 @@ Each row averages **Map F₁ at snapshot 100** over the same 12 seeds (101–112
 
 **How to read the score.** Precision measures the fraction of estimated length within 0.4 m of the true wall. Recall measures the fraction of the entire wall within 0.4 m of the estimate, including sections that produced no echoes. Map F₁ is their harmonic mean. In [snapshot 20 of the replay](docs/guide.md#reproduce-the-illustrated-run), EchoSpline has 100% precision but covers only 29.4% of the wall, giving 45.5% F₁.
 
-**Where the ranking changes.** In [seed 107 with 0.20 m position noise][exception], WM-P reaches 72.7% with interpolation and EchoSpline reaches 66.0%. Replay the final snapshot and toggle **WM-P interpolation** to inspect the patches behind that score.
-
 Enabling position noise also changes the spline initialization and WM-P patch correction. The difference between rows includes both effects. These seeds may overlap with earlier development sets.
+
+**Where the ranking changes.** At snapshot 100 of [seed 107 with 0.20 m position noise][exception], WM-P reaches 72.7% with interpolation and EchoSpline reaches 66.0%.
+
+<p align="center">
+  <a href="assets/wall-comparison.png">
+    <img src="assets/wall-comparison.png" width="480" alt="Seed 107 at snapshot 100. The dashed line is the true wall. EchoSpline bends away from it at the right end, while WM-P stops near x = 84 m.">
+  </a>
+</p>
+
+Near the right edge, EchoSpline bends below the true wall while WM-P leaves the region beyond $x \approx 84$ m unmapped. [Follow the scores over all 100 snapshots](docs/guide.md#score-history-for-seed-107) or open **Map layers** and toggle **WM-P interpolation** in the simulator to inspect the underlying patches.
 
 [Per-seed CSV](validation/paired-wall-map-20261216.csv) · [Reproduce the comparison](docs/guide.md#reproduce-the-paired-comparison) · [Scoring implementation](drf/pspt-evaluate.mjs#L82-L104)
 

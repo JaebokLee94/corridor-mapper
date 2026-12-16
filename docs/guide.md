@@ -109,6 +109,18 @@ JS
 
 **Scope.** Both methods receive reported vehicle positions. Range noise has a standard deviation of 0.40 m. The simulator merges nearby returns at 0.60 m resolution. The exact-position configuration enables the upper-wall tangent fit for EchoSpline and a learned patch correction for WM-P. At 0.20 m position noise per axis, [the simulator selects different settings](../drf/experiment-settings.mjs#L201-L217) for both. Differences between rows therefore include the change in estimator settings. The seeds serve as reproducible examples and may overlap with earlier development sets.
 
+### Score history for seed 107
+
+The [wall comparison](../README.md#paired-simulation-results) shows the final snapshot. Here is how the same two maps scored throughout the run with 0.20 m position noise per axis and **Extended centre spline** interpolation for WM-P.
+
+<p align="center">
+  <a href="../assets/score-history.png">
+    <img src="../assets/score-history.png" width="480" alt="Map F₁ over 100 snapshots for seed 107. EchoSpline falls from 73.9% at snapshot 99 to 66.0% at snapshot 100. WM-P stays at 72.7% across those two snapshots.">
+  </a>
+</p>
+
+Move the slider from snapshot 99 to 100. EchoSpline drops from 73.9% to 66.0% while WM-P stays at 72.7% to one decimal place. The [per-seed CSV](../validation/paired-wall-map-20261216.csv) records only the final scores.
+
 ## Run and share an experiment
 
 - **Run comparison** starts the current settings. **New map & run** draws a new seed and new wall geometry. To compare methods, keep the scene fixed and use the two menus above the maps.
