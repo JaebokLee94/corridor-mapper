@@ -140,7 +140,7 @@ function baseProtocol(input={}) {
         ...(usesTrajectory?{modelRevision,parameters:{...measuredDomain,
           ...(rangeFit?{postprocessing:'four measured ranges, GAT-initialized local tangent, DBSCAN and GPR',contactWindow:4,maxGpPoints:1500,gpPointSelection:'seed 911, uniform without replacement above the cap'}:{}),
           ...(rightMethods[input.rightMethod].pairSelector?{maxSelectedPairs:10,selectionInterval:10,trainedFleets:[3,5,7,10]}:{})}}:{}),
-        training:wallModel?'Distilled CNN with a spatial-fit height-residual model trained on 240 wall and fleet scenes':retrainedPair?'Pair-subset scorer refit on 128 fleet scenes from 16 seed groups, using only current and past measurements':rightMethods[input.rightMethod].pairSelector?'Frozen pair-subset scorer trained on 48 training wall scenes from eight seed groups, with 3, 5, 7 and 10 vehicles; features use current and past observations only':input.rightMethod==='spline-cnn'?'Frozen upper-wall checkpoint refined on 4,736 independent walls with 3- and 10-vehicle measured prefixes':input.rightMethod==='spline-cnn-fast'?'이전 EchoSpline-CNN을 교사로 증류한 고정 체크포인트':'Frozen three-vehicle upper-wall checkpoint',
+        training:wallModel?'Distilled CNN with a spatial-fit height-residual model trained on 240 wall and fleet scenes':retrainedPair?'Pair-subset scorer refit on 128 fleet scenes from 16 seed groups, using only current and past measurements':rightMethods[input.rightMethod].pairSelector?'Frozen pair-subset scorer trained on 48 training wall scenes from eight seed groups, with 3, 5, 7 and 10 vehicles; features use current and past observations only':input.rightMethod==='spline-cnn'?'Frozen upper-wall checkpoint refined on 4,736 independent walls with 3- and 10-vehicle measured prefixes':input.rightMethod==='spline-cnn-fast'?'Frozen checkpoint distilled from the legacy EchoSpline-CNN':'Frozen three-vehicle upper-wall checkpoint',
         revision:rangeFit?'20261115-trajectory-2-range-fit-20261204':usesTrajectory?modelRevision+'-trajectory-2'+(derived?'-'+(legacySpatial&&!pairMethod?'common-tangent-7-linear-lag1':splineRevision):''):modelRevision}};
 }
 
@@ -340,7 +340,7 @@ export function echoProtocol(input={}) {
   if (usesTemporalGat(input)) {
     const gp=wide?wideMap.settings[input.rightMethod]:null;
     protocol.guarded = {...protocol.guarded, revision:wide?input.wideFitRevision:input.upperMapRevision,
-      ...(wide && input.rightMethod==='gat'?{description:'Temporal graph attention estimates reflection points from measured echo tracks. Gaussian process regression fits a wall through the binned points.'}:{}),
+      ...(wide && input.rightMethod==='gat'?{description:rightMethods.gat.description}:{}),
       training:wide?'Temporal graph attention fine-tuned on 96 random upper-wall seeds across both speeds and fleet sizes. A separate 24 seeds selected GPR parameters.':'Temporal graph attention fitted on 32 independent upper-wall seeds across three routes, using a shared H200 checkpoint.',
       parameters:{windowLags:[0,1,2,4,8,14,22], coordinateFrame:'current measured ellipse midpoint',
         supportBinM:gp?.bin??1.5, gpLengthM:gp?.length??6, gpNoise:gp?.noise??.12, maxGapM:gp?.maxGap??10, ...(gp?{uncertaintyCut:gp.cut}:{}),

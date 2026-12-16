@@ -76,7 +76,7 @@ test('sweep PNG names absent results and rejects an empty sweep instead of expor
 });
 
 test('sweep PNG identifies previous and current CNN headings without changing saved protocol names',async()=>{
-  for(const [id,name,expected] of [['spline-cnn','EchoSpline-CNN','이전 EchoSpline-CNN'],['spline-cnn-fast','EchoSpline-CNN 고속 (실험)','EchoSpline-CNN']]){
+  for(const [id,name,expected] of [['spline-cnn','EchoSpline-CNN','EchoSpline-CNN (legacy)'],['spline-cnn-fast','EchoSpline-CNN 고속 (실험)','EchoSpline-CNN']]){
     const env=canvasEnvironment();
     try{
       const protocol=Object.freeze({id,name});

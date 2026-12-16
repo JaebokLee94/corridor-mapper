@@ -1,8 +1,7 @@
 {
   "name": "corridor-mapper-surf-web",
   "version": "1.0.0",
-  "description": "EchoMap: online wall mapping and paired surface hypothesis testing from collaborative bistatic range measurements",
-  "main": "legacy/benchmark_tsri.js",
+  "description": "EchoMap is a browser simulator for curved wall mapping and cooperative SLAM using radio echoes between moving vehicles.",
   "directories": {
     "doc": "docs",
     "test": "tests"
@@ -25,8 +24,15 @@
     "type": "git",
     "url": "git+https://github.com/JaebokLee94/corridor-mapper.git"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": [
+    "echomap",
+    "wall-mapping",
+    "cooperative-slam",
+    "bistatic-ranging",
+    "multipath",
+    "webgpu"
+  ],
+  "author": "Jaebok Lee",
   "license": "CC-BY-NC-ND-4.0",
   "type": "commonjs",
   "bugs": {

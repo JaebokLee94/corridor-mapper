@@ -1,4 +1,4 @@
-name: Deploy DRF
+name: Deploy EchoMap
 on:
   push:
     branches: [main]

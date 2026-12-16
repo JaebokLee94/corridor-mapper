@@ -9,3 +9,20 @@ authors:
 repository-code: https://github.com/JaebokLee94/corridor-mapper
 url: https://github.com/JaebokLee94/corridor-mapper
 license: CC-BY-NC-ND-4.0
+references:
+  - type: conference-paper
+    title: "From Echoes to Maps: Collaborative Learning of Unstructured Spaces with Multipaths and Graph Neural Network"
+    authors:
+      - family-names: Jung
+        given-names: Hongseok
+      - family-names: Zhang
+        given-names: Siwei
+      - family-names: Park
+        given-names: Hyunwoo
+      - family-names: Kim
+        given-names: Sunwoo
+    collection-title: "ICASSP 2026 - 2026 IEEE International Conference on Acoustics, Speech and Signal Processing (ICASSP)"
+    year: 2026
+    start: 22112
+    end: 22116
+    doi: "10.1109/ICASSP55912.2026.11463412"

@@ -37,7 +37,7 @@ export function createDiagnosticView({ elements, drawHistogram, drawCounts, draw
       const diag = active.diagnostics, t = context?.t ?? active.t;
       elements.diagnosticScope.textContent = `Histogram and counts: all vehicle pairs through snapshot ${t}. Profile: selected pair at snapshot ${t}.`;
       setMathText(elements.diagnosticSummary, [
-        `diffuse / configuration ${number(diag.diffusePerConfig, 1)} · duplicate ranges ${diag.duplicateFraction == null ? '—' : number(100 * diag.duplicateFraction, 1) + '%'} · Theorem 2: mean ${number(diag.theoremMean)}, median ${number(diag.theoremMedian)}, `,
+        `diffuse / configuration ${number(diag.diffusePerConfig, 1)} · duplicate ranges ${diag.duplicateFraction == null ? '—' : number(100 * diag.duplicateFraction, 1) + '%'} · normalised path-length difference · mean ${number(diag.theoremMean)}, median ${number(diag.theoremMedian)}, `,
         { tex: 'n' }, ` = ${diag.ratios?.length ?? 0}, negative = ${diag.theoremNegative ?? 0} · fold prediction ${number(diag.foldPrediction)} m`,
         ...(active.input.roughness === 0 ? ['. Zero roughness: the diffuse ratio test is not applicable.']
           : !diag.ratios?.length ? ['. No eligible samples for the ratio test.'] : []),

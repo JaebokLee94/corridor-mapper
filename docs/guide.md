@@ -14,7 +14,7 @@ The two maps share a simulated scene. At snapshot $t$, each method can use only 
 
 ## Choose the inputs
 
-Both menus let you choose a method. The public site starts with **EchoSpline** on the left and **WM-P** on the right. A new visit uses 10 vehicles on GitHub Pages and 3 on localhost. A shared link can specify a different fleet.
+Both menus let you choose a method. The public site starts with **EchoSpline** on the left and **WM-P** on the right. A new visit loads seed **42** with 10 vehicles on GitHub Pages and 3 on localhost. A shared link can specify a different fleet.
 
 The default scene has a 100 m upper wall, random routes with **Strong** speed variation, 100 snapshots and specular reflections. Position and range noise have standard deviations of 0 m and 0.40 m, respectively. The simulator merges nearby returns at a resolution of 0.6 m. You can change the seed, wall geometry, scattering, noise, fleet size (2–10) and duration (1–120 snapshots). Some methods require a particular scene.
 
@@ -53,6 +53,10 @@ With just one known starting point, distances alone leave global rotation and re
 
 ## Read the map and metrics
 
+In the two-map view, the left estimate is blue and the right estimate is orange. The dashed wall is the simulation reference. Dotted segments indicate interpolation. When vehicles cluster, the map keeps their markers and omits labels that would overlap. Open **Map layers** to inspect held and rejected patches.
+
+The two workers can finish snapshots at different times. The note above the scores lists both snapshot numbers while they differ. For a paired comparison, wait for both methods to finish and move the slider to a common snapshot. The timers include evaluation and waiting. Check the CPU or WebGPU labels and select the same computation device before comparing times.
+
 - **Map F₁** is the harmonic mean of map precision and whole-wall recall. Precision measures the fraction of estimated length within 0.4 m of the true wall, after clipping to the wall's horizontal extent. Recall measures the fraction of all true-wall samples within 0.4 m of the estimate, including unobserved sections. An empty estimate scores zero against a nonempty wall. This score cannot establish whether a passage is open.
 - **Position RMSE** takes the square root of the mean squared 2D position error across all vehicles at the displayed snapshot. **Trajectory RMSE** averages those squared errors across all vehicles and all snapshots up to that point before taking the square root. Both use metres in the simulator's original coordinates, without post-hoc alignment.
 - **Centre precision** counts the fraction of supported centres within 0.4 m of a true wall. It is undefined for an empty estimate. **Observed recall** uses only wall samples within 1 m of a generated reflection point so far and tests their proximity to supported patches at 0.4 m. **Raw surface F₁** combines sampled-patch precision with observed recall.
@@ -63,7 +67,7 @@ A dashed line marks evaluation truth. Dotted spans indicate interpolation. For W
 
 ## Reproduce the illustrated run
 
-Open [the example in the README](../README.md#watch-a-wall-take-shape) and choose **Open this scene**. The illustration uses the CPU version of EchoSpline at [commit 0241c07](https://github.com/JaebokLee94/corridor-mapper/commit/0241c0780b5d9c4be52674730a1258ec62e85e2d), Node.js 26.7.0, seed 42 and the public scene settings above. The animation shows every second snapshot from 2 through 100. The static image shows snapshot 40. Both redraw the simulated data with equal scales in metres. Ellipses show the current ranges and the vehicle tracks show the history so far.
+Open [the example in the README](../README.md#watch-a-wall-take-shape) and choose **Open this scene**. The illustration uses the CPU version of EchoSpline at [commit 0241c07](https://github.com/JaebokLee94/corridor-mapper/commit/0241c0780b5d9c4be52674730a1258ec62e85e2d), Node.js 26.7.0, seed 42 and the public scene settings above. The animation shows every second snapshot from 2 through 100. The static image shows snapshot 100. Both redraw the simulated data with equal scales in metres. Ellipses show the current ranges and the vehicle tracks show the history so far.
 
 | Snapshot | Map precision | Whole-wall recall | Map F₁ |
 | ---: | ---: | ---: | ---: |
@@ -109,22 +113,71 @@ JS
 
 **Scope.** Both methods receive reported vehicle positions. Range noise has a standard deviation of 0.40 m. The simulator merges nearby returns at 0.60 m resolution. The exact-position configuration enables the upper-wall tangent fit for EchoSpline and a learned patch correction for WM-P. At 0.20 m position noise per axis, [the simulator selects different settings](../drf/experiment-settings.mjs#L201-L217) for both. Differences between rows therefore include the change in estimator settings. The seeds serve as reproducible examples and may overlap with earlier development sets.
 
-### Score history for seed 107
+### Score history for seed 104
 
-The [wall comparison](../README.md#paired-simulation-results) shows the final snapshot. Here is how the same two maps scored throughout the run with 0.20 m position noise per axis and **Extended centre spline** interpolation for WM-P.
+[Run the illustrated comparison](https://jaeboklee94.github.io/corridor-mapper/drf.html?interpolation=checked#v1=%7B%22seed%22%3A104%2C%22vehicles%22%3A10%2C%22snapshots%22%3A100%2C%22wallSide%22%3A%22upper%22%2C%22route%22%3A%22free%22%2C%22speedProfile%22%3A%22variable%22%2C%22roughness%22%3A0%2C%22lambda0%22%3A0%2C%22resolution%22%3A0.6%2C%22sigmaD%22%3A0.4%2C%22sigmaP%22%3A0.2%2C%22splineInitializer%22%3A%22spatial-tangent-20261204%22%2C%22rightMethod%22%3A%22wmp%22%2C%22computeDevice%22%3A%22cpu%22%7D) with position SD 0.20 m per axis, range SD 0.40 m and **Extended centre spline** for WM-P. Both curves show the map available at each snapshot, scored against the entire wall.
 
 <p align="center">
-  <a href="../assets/score-history.png">
-    <img src="../assets/score-history.png" width="480" alt="Map F₁ over 100 snapshots for seed 107. EchoSpline falls from 73.9% at snapshot 99 to 66.0% at snapshot 100. WM-P stays at 72.7% across those two snapshots.">
+  <a href="../assets/score-history-104.png">
+    <img src="../assets/score-history-104.png" width="480" alt="Seed 104. WM-P leads at snapshot 70. EchoSpline overtakes it at snapshot 75 and ends at 100.0% Map F₁ versus 76.4% for WM-P.">
   </a>
 </p>
 
-Move the slider from snapshot 99 to 100. EchoSpline drops from 73.9% to 66.0% while WM-P stays at 72.7% to one decimal place. The [per-seed CSV](../validation/paired-wall-map-20261216.csv) records only the final scores.
+At snapshot 70, WM-P leads 74.2% to 66.0%. EchoSpline moves ahead at snapshot 75. It first reaches 100% at snapshot 87, dips below that threshold, then scores 100% from snapshot 94 onwards. The [final map](../README.md#a-bend-recovered-from-noisy-positions) illustrates a particularly strong run. The position-noise table includes all 12 runs, including seed 107 where WM-P finishes ahead.
+
+## Range noise and map coverage
+
+The [range-noise study](../validation/paired-map-420001-420012.csv) uses 12 fixed seeds (420001–420012), separate from the position study. We fixed the range before scoring and used every seed. We cannot verify disjointness from every historical training or tuning set. These comparisons are exploratory.
+
+Each simulated scene has 10 vehicles, 45 possible pairs, exact reported positions, a 100 m upper wall, random routes, variable speeds, specular echoes and 0.60 m return resolution. All methods see the same measurement sequence within each condition. For snapshot $t$, [the CPU script](../tools/paired-map.mjs) replays only snapshots 1 through $t$. The evaluator then scores the resulting wall. Each cell gives mean ± sample SD of Map F₁ (%) over 12 seeds at 0.4 m tolerance.
+
+| Range SD | Snapshot | EchoSpline | WM-P with spline | GAT + GPR |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.40 m | 25 | 57.1 ± 8.0 | 37.6 ± 6.6 | 47.5 ± 5.5 |
+| | 50 | 81.4 ± 7.4 | 64.1 ± 7.5 | 73.3 ± 10.7 |
+| | 100 | 99.2 ± 1.3 | 85.8 ± 7.8 | 90.2 ± 6.0 |
+| 0.80 m | 25 | 45.0 ± 8.3 | 34.1 ± 5.0 | 12.5 ± 6.6 |
+| | 50 | 63.2 ± 11.9 | 58.8 ± 7.4 | 12.4 ± 8.3 |
+| | 100 | 93.7 ± 11.1 | 75.0 ± 8.7 | 10.3 ± 12.4 |
+
+**Baseline provenance.** [Jung et al., ICASSP 2026](https://doi.org/10.1109/ICASSP55912.2026.11463412) describe graph-based reflection-point estimation. EchoMap implements its own GAT + GPR baseline and scores it against the full simulated wall. The values above come from this repository. At 0.40 m the [temporal model](../drf/echo-comparison.mjs#L340-L348) was fine-tuned on 96 simulated seeds, with GPR settings selected on a separate 24. At 0.80 m the [model selection logic](../drf/echo-comparison.mjs#L649-L662) uses a different GAT model. The [simulator settings](../drf/experiment-settings.mjs#L201-L217) also change the EchoSpline fit and WM-P patch processing. A controlled noise ablation would require keeping each estimator fixed.
+
+### Scoring tolerance and paired tests
+
+Re-scoring each final map at three tolerances leaves the estimate unchanged. The entries are mean Map F₁ (%) at snapshot 100. At the default tolerance, 7 of 12 EchoSpline runs reach 100% with range SD 0.40 m, compared with 3 of 12 at 0.80 m.
+
+| Range SD | Tolerance | EchoSpline | WM-P with spline | GAT + GPR |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.40 m | 0.20 m | 97.82 | 74.51 | 68.58 |
+| | 0.40 m | 99.24 | 85.83 | 90.20 |
+| | 1.00 m | 99.83 | 91.90 | 99.42 |
+| 0.80 m | 0.20 m | 86.95 | 55.98 | 4.68 |
+| | 0.40 m | 93.70 | 74.98 | 10.33 |
+| | 1.00 m | 97.01 | 89.74 | 40.57 |
+
+For each seed we subtract the WM-P **Extended centre spline** score from EchoSpline’s score at snapshot 100 and 0.4 m tolerance. The [statistics script](../tools/paired-map-stats.mjs) computes a pointwise 95% interval for the mean paired difference in percentage points using $\bar d \pm 2.201 s_d/\sqrt{12}$. It enumerates all sign assignments for a two-sided Wilcoxon signed-rank test and applies Holm correction to the two conditions within each study.
+
+| Study | SD | EchoSpline wins | Difference [95% CI] | W | Raw p | Holm p |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Range | 0.40 m | 12/12 | +13.4 [8.6, 18.3] | 0 | 0.00049 | 0.00098 |
+| Range | 0.80 m | 11/12 | +18.7 [9.6, 27.9] | 6 | 0.00684 | 0.00684 |
+| Position | 0.00 m | 12/12 | +17.1 [11.0, 23.1] | 0 | 0.00049 | 0.00098 |
+| Position | 0.20 m | 11/12 | +16.8 [10.7, 22.9] | 2 | 0.00146 | 0.00146 |
+
+The t intervals assume independent, approximately normal paired differences. The signed-rank test assumes symmetry under the null. Twelve seeds, ceiling effects and occasional large errors limit these assumptions. We reuse seeds across settings and do not pool snapshots, tolerances or conditions as independent trials.
+
+To regenerate the range study and recompute both sets of statistics, run these commands from the repository root with Node.js 26.7.0 on CPU. The first writes a new CSV, the last reads both committed CSVs. Record the commit, runtime and platform when comparing results.
+
+```sh
+node tools/paired-map.mjs > paired-replay.csv
+diff -u validation/paired-map-420001-420012.csv paired-replay.csv
+node tools/paired-map-stats.mjs
+```
 
 ## Run and share an experiment
 
 - **Run comparison** starts the current settings. **New map & run** draws a new seed and new wall geometry. To compare methods, keep the scene fixed and use the two menus above the maps.
-- Use the slider or arrow keys to inspect completed snapshots. Press Space outside an input to replay. Select **Equal metres** to preserve the physical aspect ratio.
+- Use the slider or arrow keys to inspect completed snapshots. Press Space outside an input to replay. The default **Equal metres** gives both axes the same scale. **Fill panel** stretches the axes independently.
 - Sweeps vary range noise, roughness and seed. The error bars show one sample standard deviation across seeds. Undefined precision stays missing.
 - **Share experiment** creates a settings link. Opening it starts from the current software revision. Save the comparison JSON for measurements, truth, protocol and results. CSV exports give per-method metrics as fractions. PNG exports capture the selected measurement field at 300 dpi.
 

@@ -42,7 +42,7 @@ function attachProtocolView(context) {
   vm.runInContext(section('function renderThresholdProtocol','const fmt ='),context);
 }
 
-test('shared URLs preserve the exact seed and snapshot count across reloads; only unseeded visits randomise',()=>{
+test('shared URLs preserve the exact seed and snapshot count across reloads; fresh visits replay the README seed',()=>{
   const initial={...DEFAULT_INPUT,scene:'layered',seed:0xffffffff,vehicles:7,snapshots:80};
   for (const hostname of ['127.0.0.1','localhost','[::1]','jaeboklee94.github.io']) for (const hash of ['',`#v1=${encodeURIComponent(JSON.stringify(initial))}`,'#v1=invalid']) {
     const location={hash,hostname},filled=[],notices=[];let calls=0;
@@ -53,8 +53,8 @@ test('shared URLs preserve the exact seed and snapshot count across reloads; onl
     vm.runInContext(section('const pageDefaults =','(globalThis.__drfOffline ?'),context);
     const value=filled.at(-1),restored=JSON.parse(decodeURIComponent(location.hash.slice(4)));
     assert.deepEqual(restored,value);
-    assert.equal(calls,hash ? 0 : 1);
-    assert.equal(value.seed,hash.includes('invalid') ? DEFAULT_INPUT.seed : hash ? initial.seed : 1234567);
+    assert.equal(calls,0);
+    assert.equal(value.seed,hash && !hash.includes('invalid') ? initial.seed : 42);
     assert.equal(value.snapshots,hash && !hash.includes('invalid') ? 80 : PAPER_SETTINGS.snapshots);
     if(!hash){
       assert.equal(value.route,'free');
@@ -69,21 +69,21 @@ test('shared URLs preserve the exact seed and snapshot count across reloads; onl
   }
 });
 
-test('bare visits accept the entire uint32 seed range while explicit seeds and reloads remain stable',()=>{
+test('reloading the example keeps its seed and shared URLs accept the full uint32 range',()=>{
   const startup=section('const pageDefaults =','(globalThis.__drfOffline ?');
-  for(const draw of [0,1,10,11,4294967290,0xffffffff]) {
+  {
     const location={hash:''},filled=[];let calls=0;
     const context={location,$:()=>({}),DEFAULT_INPUT,PAPER_SETTINGS,spatialInitializer,normalizeInput,matchMedia:()=>({matches:false}),
-      crypto:{getRandomValues:array=>{calls++;array[0]=draw;return array;}},
+      crypto:{getRandomValues:array=>{calls++;return array;}},
       fillSettings:input=>{filled.push({...input});return input;},notice:message=>assert.fail(message),
       history:{replaceState:(_,__,url)=>{location.hash=url;}},
       prepare:()=>assert.fail('Arrival must not start a run'),runSweep:()=>assert.fail('Arrival must not start a sweep'),
       createWorker:()=>assert.fail('Arrival must not create a worker')};
     vm.runInNewContext(startup,context);
     const value=filled.at(-1);
-    assert.equal(value.seed,draw);assert.equal(calls,1);
+    assert.equal(value.seed,42);assert.equal(calls,0);
     vm.runInNewContext(startup,{...context});
-    assert.deepEqual(filled.at(-1),value);assert.equal(calls,1,'Reload preserves the chosen seed');
+    assert.deepEqual(filled.at(-1),value);assert.equal(calls,0,'Reload preserves the chosen seed');
   }
   for(const seed of [0,1,10,11,0xffffffff]) {
     const input={...DEFAULT_INPUT,seed},filled=[];
@@ -770,7 +770,7 @@ test('old CNN URLs migrate once to the current model and extended drive, preserv
     assert.deepEqual({...window.settings()},restored);
     assert.equal($('rightMethod').selectedOptions[0].textContent,'EchoSpline-CNN (Rugged Wall Recovery)');
     assert.equal(protocols.at(-1).guarded.id,'spline-cnn-fast');
-    assert.equal(notices.length,1);assert.match(notices[0],/이전 EchoSpline-CNN.*현재 EchoSpline-CNN/);
+    assert.equal(notices.length,1);assert.match(notices[0],/now uses the current EchoSpline-CNN/);
     window.eval(section('const pageDefaults =','(globalThis.__drfOffline ?'));
     assert.equal(notices.length,1,'An already migrated URL needs no further migration notice');
     assert.deepEqual(JSON.parse(decodeURIComponent(window.location.hash.slice(4))),restored);
@@ -897,7 +897,7 @@ test('saved sweep chart and table labels distinguish previous and current CNN wi
       drawSweep:(canvas,rows)=>drawn.push({canvas,rows}),
       setMathText:(node,parts)=>{node.textContent=parts.map(part=>typeof part==='string'?part:part.tex).join('');}});
     vm.runInContext(section('function renderSweep()', 'async function runSweep('),context);
-    for(const [id,name,expected] of [['spline-cnn','EchoSpline-CNN','이전 EchoSpline-CNN'],['spline-cnn-fast','EchoSpline-CNN 고속 (실험)','EchoSpline-CNN']]){
+    for(const [id,name,expected] of [['spline-cnn','EchoSpline-CNN','EchoSpline-CNN (legacy)'],['spline-cnn-fast','EchoSpline-CNN 고속 (실험)','EchoSpline-CNN']]){
       const protocol=Object.freeze({echoSpline:Object.freeze({name:'EchoSpline'}),guarded:Object.freeze({id,name})});
       const summary={precision:.8,recall:.7,p95:.3,offwall:.1};
       const runs=[{input:{seed:42,sigmaD:.4,roughness:0},protocol,methods:{echoSpline:{summary},guarded:{summary}}}];
@@ -1537,8 +1537,19 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
     for(const view of [maps.densityMap,maps.contrastMap]){
       assert.deepEqual(view.state.cameraBounds,fleetBounds);
       assert.equal(view.state.preferredYSpan,undefined,'do not inherit the upper maps’ minimum height');
-      assert.equal(view.state.aspectMode,'fill');
+      assert.equal(view.state.aspectMode,'equal');
     }
+    $('aspectMode').value='fill';
+    $('showDecisions').checked=true;
+    context.renderSelected();
+    for(const view of [maps.map,maps.baselineMap]){
+      assert.equal(view.state.fillPanel,true);
+      assert.equal(view.state.layers.showDecisions,true);
+      assert.equal(view.state.secondary,view===maps.baselineMap);
+    }
+    $('showDecisions').checked=false;
+    $('aspectMode').value='equal';
+    context.renderSelected();
     delete state.scenario.fleetCameraBounds;
     const recordedKey=maps.map.state.sceneKey;
     state.scenario.input.drivePastEnds=true;
@@ -1624,8 +1635,8 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
             assert.equal($('echoOnlyMethod'),null);
             assert.equal($('directRangeMethod').text,slamVariantName('spline-slam-range','geometry','2 APs'));
             const shown=(method==='compare'?maps.baselineMap:maps.map).state;
-            assert.equal(shown.fillPanel,true);
-            if(method==='compare')assert.equal(maps.map.state.fillPanel,true,'EchoSpline and SLAM use matching comparison axes');
+            assert.equal(shown.fillPanel,false);
+            if(method==='compare')assert.equal(maps.map.state.fillPanel,false,'EchoSpline and SLAM use matching comparison axes');
             for(const heatmap of [maps.densityMap,maps.contrastMap])assert.ok(!heatmap.state.fillPanel);
             assert.equal(shown.slamOverlay.t,t);
             assert.equal($('poseRmseValue').textContent,'—');
@@ -1754,11 +1765,11 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
     for(const method of ['compare','guarded']){
       state.method=method;context.renderSelected();
       const title=$(method==='guarded'?'primaryMapName':'secondaryMapName');
-      assert.equal(title.textContent,'이전 EchoSpline-CNN');assert.equal(title.hidden,false);
+      assert.equal(title.textContent,'EchoSpline-CNN (legacy)');assert.equal(title.hidden,false);
       assert.equal($('rightMethod').hidden,true);assert.equal($('previousCnnNote').hidden,false);
-      assert.equal($('methodBaseline').title,'이전 EchoSpline-CNN');
+      assert.equal($('methodBaseline').title,'EchoSpline-CNN (legacy)');
     }
-    assert.match($('previousCnnNote').textContent,/이전 EchoSpline-CNN의 저장 결과/);
+    assert.match($('previousCnnNote').textContent,/saved results use the legacy EchoSpline-CNN/);
     assert.equal(state.protocol,savedProtocol);assert.equal(state.scenario.input,savedInput);assert.equal(state.frames,frames);
     assert.equal(JSON.stringify({savedInput,savedProtocol}),saved);
     state.protocol=null;state.method='compare';

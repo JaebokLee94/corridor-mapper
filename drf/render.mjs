@@ -238,7 +238,8 @@ export class DrfMap {
     if (palette.key!==this.paletteKey) this.buildHeat(palette);
     const ctx=plotContext(target,width,height,ratio), css=getComputedStyle(document.documentElement), token=(name,fallback) => css.getPropertyValue(`--color-${name}`).trim() || fallback;
     const ink=token("ink"),muted=token("ink-muted"),line=token("line"),evalColor=token("eval"),reflectionColor=token("reflection"),background=token("plot-bg");
-    const trackColor=token("track","#1c5cab"),ellipseColor=token("ellipse","#1d9b79"),proxyColor=token("proxy","#b8237a"),truthColor=token("truth",ink);
+    const wallColor=token(this.state.secondary ? 'baseline' : 'accent');
+    const trackColor=token("track",muted),ellipseColor=token("ellipse",muted),truthColor=token("truth",ink);
     ctx.fillStyle=background; ctx.fillRect(0,0,width,height);
     ctx.font=uiFont(14);
     // Geometry maps need room for signed tick labels and the rotated y title.
@@ -277,7 +278,7 @@ export class DrfMap {
         }
       }
       if (this.state.fillPanel) {
-        // SLAM uses the whole panel for the same wall and vehicle extents on both maps.
+        // Fill panel uses independent scales for the shared wall and vehicle extents.
         scaleX=box.w/span;
       } else {
         // Equal-scale comparisons give up extra vertical margin before reducing the width.
@@ -298,7 +299,7 @@ export class DrfMap {
     // Fixed world grid: zoom changes its pixel spacing, never its 10 m interval.
     const xs=metreTicks(lo[0],hi[0]),ys=metreTicks(lo[1],hi[1]);
     if (target===this.canvas) {
-      // Align the overlay timer with the plotted frame when equal-scale fitting narrows it.
+      // Align the heading with the plotted frame in a single-map view.
       if(geometry)this.canvas.closest?.('.map-pane')?.style?.setProperty?.('--plot-right-inset',(width-box.x-box.w)+'px');
       this.box=box;
       this.canvas.dataset.view=JSON.stringify({xmin:lo[0],xmax:hi[0],ymin:lo[1],ymax:hi[1],pixelsPerMetreX:c.scaleX,pixelsPerMetreY:c.scaleY,aspectMode:this.state.aspectMode ?? 'fill',plotWidth:box.w,plotHeight:box.h,auto:this.auto});
@@ -378,18 +379,18 @@ export class DrfMap {
     if (layers.showTruth) for (const wall of walls) path(wall,truthColor,geometry ? 1.75 : 2,[7,5]);
     if (layers.showObserved) for (const p of observed) square(p,9,evalColor);
     if (layers.showProxy) {
-      for (const p of proxy) if(insideWallRange(p)) marker(p,{r:2.75,fill:proxyColor,ring:1.25});
+      for (const p of proxy) if(insideWallRange(p)) marker(p,{r:2.75,fill:wallColor,ring:1.25});
       for (const c of candidates) {
-        const supported=c.status==='supported',pending=c.status==='pending',color=supported?'#009e73':pending?'#777777':'#c54b28';
-        if(!supported && !insideWallRange(c.center))continue;
-        if (supported) {
+        if (c.status==='supported') {
           if(useCentres)continue;
           const points=[],tx=Math.cos(c.phi),ty=Math.sin(c.phi);
           for (let k=0;k<=20;k++) { const u=-c.ell+2*c.ell*k/20,b=.5*c.kappa*u*u*c.sg;
             points.push([c.center[0]+u*tx-b*ty,c.center[1]+u*ty+b*tx]); }
           supportedPatches.push(points);
-        } else if (pending) marker(c.center,{r:2.5,stroke:color,lineWidth:1.25});
-        else { const [x,y]=screen(c.center);ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.moveTo(x-2,y-2);ctx.lineTo(x+2,y+2);ctx.moveTo(x-2,y+2);ctx.lineTo(x+2,y-2);ctx.stroke(); }
+        } else if (layers.showDecisions && insideWallRange(c.center)) {
+          if (c.status==='pending') marker(c.center,{r:2.5,stroke:muted,lineWidth:1.25});
+          else { const [x,y]=screen(c.center);ctx.beginPath();ctx.strokeStyle=muted;ctx.lineWidth=1.25;ctx.moveTo(x-2,y-2);ctx.lineTo(x+2,y+2);ctx.moveTo(x-2,y+2);ctx.lineTo(x+2,y-2);ctx.stroke(); }
+        }
       }
     }
     if (layers.showSpecular || layers.showDiffuse) for (const config of truth?.configs ?? []) {
@@ -398,15 +399,20 @@ export class DrfMap {
     }
     const vehicleLabels=(entries,points)=>{
       const labels=[];
+      // A short label near the last vehicle can otherwise hide a wall endpoint.
+      const tips=geometry ? supportedPatches.flatMap(line=>line.length?[screen(line[0]),screen(line.at(-1))]:[]) : [];
       ctx.font=uiFont(14,600);
       for (const [text,[x,y],color] of entries) {
+        if (x<box.x || x>box.x+box.w || y<box.y || y>box.y+box.h) continue;
         const tw=ctx.measureText(text).width;
-        const side=tw/2+16,candidates=[[x,y-15],[x,y+27],[x-side,y+6],[x+side,y+6],[x-side,y-18],[x-side,y+30],[x+side,y-18],[x+side,y+30]];
-        for (let offset=39;offset<=box.h;offset+=24) candidates.push([x,y-offset],[x,y+offset+12],[x-side,y-offset],[x-side,y+offset+12],[x+side,y-offset],[x+side,y+offset+12]);
+        // Keep leaders local when several vehicles reach the edge of the plot together.
+        const side=tw/2+16,candidates=[[x,y-15],[x,y+27],[x-side,y+6],[x+side,y+6],
+          [x-side,y-21],[x-side,y+33],[x+side,y-21],[x+side,y+33]];
         const position=candidates.find(([lx,ly])=> {
           const left=lx-tw/2-6,right=lx+tw/2+6,top=ly-18,bottom=ly+6;
           return left>=box.x+2 && right<=box.x+box.w-2 && top>=box.y+2 && bottom<=box.y+box.h-2
-            && !labels.some(a=>left<a.right && right>a.left && top<a.bottom && bottom>a.top)
+            && !labels.some(a=>left<a.right+3 && right>a.left-3 && top<a.bottom+3 && bottom>a.top-3)
+            && !tips.some(([u,v])=>left<u+4 && right>u-4 && top<v+4 && bottom>v-4)
             && !points.some(([, [vx,vy]])=>left<vx+7 && right>vx-7 && top<vy+7 && bottom>vy-7);
         });
         // Keep every vehicle dot/track; omit only a number that has no room in the plot.
@@ -435,39 +441,38 @@ export class DrfMap {
       // A casing separates tracks from ellipses and heat cells.
       const color=geometry ? trackColor : token("field-track",ink),casing=geometry ? background : token("field-casing",background);
       for (const points of tracks.values()) {
-        path(points,casing,geometry ? 5.5 : 4.5,[],geometry ? .9 : .7);path(points,color,geometry ? 2.5 : 1.75);
+        path(points,casing,4.5,[],.7);path(points,color,1.75,[],geometry ? .8 : 1);
         if (points.length>1) square(points[0],geometry ? 7 : 6,color);
       }
       const positions=[...current].map(([id,p])=>[id,marker(p,{r:geometry ? 5.5 : 4.5,fill:color,ring:2,ringColor:casing})]);
       vehicleLabels(positions.map(([id,p])=>['V'+id,p]),positions);
     }
-    // Paint every casing first so overlapping patch casings cannot erase green
+    // Paint every casing first so overlapping patch casings cannot erase earlier
     // support. Flat caps preserve endpoint gaps instead of extending each line.
-    const interpolatedColor = token('interpolated', '#38a67d');
     if (layers.showProxy && this.state.interpolation !== 'off') for (const bridge of (useCentres ? this.centreGeometry.links : this.state.bridges) ?? []) {
       const points = this.state.interpolation === 'hermite' ? bridge.curve : bridge.points;
       for (const piece of clipWallPath(points ?? [],wallRange)) {
         path(piece, background, 5.5, [], 1, 'butt');
-        path(piece, interpolatedColor, 3.5, [3.5, 2.5], 1, 'butt');
+        path(piece, wallColor, 3.5, [3.5, 2.5], 1, 'butt');
       }
     }
     if (layers.showProxy) for (const link of this.state.interpolatedCurves ?? []) {
       for (const piece of clipWallPath(link,wallRange)) {
         path(piece,background,5.5,[],1,'butt');
-        path(piece,interpolatedColor,3.5,[3.5,2.5],1,'butt');
+        path(piece,wallColor,3.5,[3.5,2.5],1,'butt');
       }
     }
     const visiblePatches=supportedPatches.flatMap(points=>clipWallPath(points,wallRange));
     for (const points of visiblePatches) path(points,background,8,[],1,'butt');
-    for (const points of visiblePatches) path(points,'#009e73',5,[],1,'butt');
+    for (const points of visiblePatches) path(points,wallColor,5,[],1,'butt');
     if(useCentres) {
       const knots=new Set(this.centreGeometry.links.flatMap(link=>[link.points[0],link.points.at(-1)]));
-      for(const p of knots)if(insideWallRange(p))marker(p,{r:2.8,fill:'#009e73',ring:1,ringColor:background});
+      for(const p of knots)if(insideWallRange(p))marker(p,{r:2.8,fill:wallColor,ring:1,ringColor:background});
     }
     if (slam || aps?.length) {
       const estimates=slam && layers.showVehicles?slam.estimated:[];
       const actual=slam && layers.showSlamTruth?slam.reference:[];
-      const color=token('slam-estimate','#98510a'),entries=[],points=[];
+      const color=token('slam-estimate',ink),entries=[],points=[];
       if(slam && layers.showSlamTruth)for(const line of slam.referenceTracks)path(line,trackColor,2.5,[],.8);
       if(slam && layers.showVehicles)for(const line of slam.tracks)path(line,color,2,[6,4],.95);
       for(let i=0;i<Math.min(actual.length,estimates.length);i++)path([actual[i],estimates[i]],muted,1,[3,3],.8);
@@ -761,7 +766,7 @@ export function drawComparisonHistory(canvas,evaluations,selection='mapF1',snaps
   const axes=chartAxes(surface,{xLabel:tight && !short ? 'Snapshot' : '',yLabel,xmin:0,xmax,ymin,ymax,compact:true,xTicks,yTicks,hideXZero:true,showYLabel:!pose,tight,topInset:zoom ? 15 : tight ? 9 : 16,bottomInset:short ? 18 : tight ? 30 : 26});
   // Keep the interpolated trace visible when both histories coincide.
   for (const i of single ? [1,0] : [0,1]){
-    const secondary=i || (pose && rightSolo);
+    const secondary=i || rightSolo;
     const color=surface.color(secondary ? 'baseline' : 'accent');
     chartLine(surface,axes,series[i],color,secondary ? [6,4] : [],false,false,true);
     if (zoom && series[i].includes(zoom.peak)) {
