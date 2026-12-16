@@ -10,18 +10,18 @@ import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-
 import { wallXRange } from './wall-extent.mjs';
 import { renderMath } from './latex.mjs';
 import { setMathText } from './dom-math.mjs';
-import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261207-upper-forward&figures=104';
+import { createDiagnosticView } from './diagnostic-ui.mjs?v=20261207-upper-forward';
 import { sweepCsv } from './sweep-export.mjs?v=20261214-drive';
 import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261214-drive';
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261209-shared-compute';
 import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261214-drive&labels=1';
-import { rightMethods, slamVariantName, geometrySlamRevision, driveSlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-drive&vehicle=1&geom=2&labels=1&spans=1&figures=104';
+import { rightMethods, slamVariantName, geometrySlamRevision, driveSlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-drive&vehicle=1&geom=2&labels=1&spans=1';
 import { echoProtocol } from './echo-comparison.mjs?v=20261214-drive&vehicle=1&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&spans=1';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
 import { LEGACY_RUN_PROTOCOL } from './legacy-run-protocol.mjs';
 import { startSweep, parseValues, sweepJobs, aggregateRuns } from './sweep.mjs?v=20261214-drive&vehicle=1&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&spans=1';
-import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261214-drive&rmse=2&fieldFit=1&figures=104';
+import { DrfMap, linkMapCameras, drawComparisonHistory, drawSweep, drawHistogram, drawProfile, drawCounts, sweepPng } from './render.mjs?v=20261214-drive&rmse=2&fieldFit=1';
 import { createViewportReadout } from './viewport-readout.mjs?v=20261127-field-prefetch';
 import { download, png300dpi } from '../legacy/surf/exports.mjs';
 import { connectComputeServer, createServerRunWorker, startServerSweep } from './server-client.mjs?v=20261128-viewport-field';
@@ -132,13 +132,13 @@ function installSidebarControls() {
 function fillSettings(input) {
   // Keep one source for the choices. Each select owns its selection and form value.
   const left=$('leftMethod');
-  if(left.options.length===1){
-    const menu=$('rightMethod').cloneNode(true);
-    for(const option of menu.options){
-      if(option.id)option.id='left-'+option.id;
-      option.defaultSelected=option.value==='echoSpline';
-    }
-    left.replaceChildren(...menu.children);
+  if(left.options.length===1)for(const choice of $('rightMethod').options){
+    if(choice.value==='echoSpline')continue;
+    const option=new Option(choice.text,choice.value);
+    option.hidden=choice.hidden;
+    if(choice.title)option.title=choice.title;
+    if(choice.id)option.id='left-'+choice.id;
+    left.add(option);
   }
   state.unshownSettings={};
   const saved=state.scenario?.input===input && state.protocol?.echoSpline;
@@ -808,8 +808,7 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   const curveView=oneCurve || left.curve && right.curve && state.method==='compare';
   setMethodLabel($('interpolationLabel'),(legacy?'Map':curveView?lanes[selected].name:'WM-P')+' interpolation');
   $('showInterpolation').disabled=curveView;
-  $('showDecisions').disabled=curveView || !$('showProxy').checked;
-  const layers = Object.fromEntries(['showEllipses', 'showVehicles', 'showSlamTruth', 'showProxy', 'showDecisions', 'showTruth', 'showSpecular', 'showDiffuse'].map(id => [id, $(id).checked]));
+  const layers = Object.fromEntries(['showEllipses', 'showVehicles', 'showSlamTruth', 'showProxy', 'showTruth', 'showSpecular', 'showDiffuse'].map(id => [id, $(id).checked]));
   const interpolate = $('showInterpolation').checked, kind = $('interpolationKind').value;
   $('centreLegend').hidden=curveView || !interpolate || !['centre','checked'].includes(kind) || !layers.showProxy;
   $('interpolationKind').disabled = curveView || !interpolate && state.method === 'compare';
@@ -996,7 +995,6 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   $('methodMetrics').classList.toggle('echo-only',state.method==='echoSpline');
   $('methodMetrics').classList.toggle('right-only',rightSolo);
   $('historySecond').parentElement.hidden=oneCurve;
-  $('historyFirstLine').className=rightSolo?'line-baseline':'line-pspt';
   for(const opt of $('historyMetric').options)opt.disabled=curveView&&!['mapF1','recall','surfacePrecision'].includes(opt.value);
   if($('historyMetric').selectedOptions[0]?.disabled)$('historyMetric').value='mapF1';
   renderComputeTimes(first,second,selected,independently);
@@ -1039,8 +1037,8 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
       const stages=result?.stageTotalsMs;
       if(stages)label.title+=` GAT inference: ${(stages.gat/1000).toFixed(3)} s. GPR fit and prediction: ${(stages.gpr/1000).toFixed(3)} s. Other processing: ${(Math.max(0,ms-stages.gat-stages.gpr)/1000).toFixed(3)} s.`;
     }
-    view.set({...mapView,secondary:view===baselineMap || rightSolo,fixedAPs:lanes[method].fixedAPs,frame:paneFrame,truth:scenario?.truth[t-1],wire:scenario?.wire[t-1],
-      fillPanel:display.aspectMode==='fill',comparePlotWidth:state.method==='compare' ? Infinity : undefined,
+    view.set({...mapView,fixedAPs:lanes[method].fixedAPs,frame:paneFrame,truth:scenario?.truth[t-1],wire:scenario?.wire[t-1],
+      fillPanel:showSlam,comparePlotWidth:state.method==='compare' ? 488 : undefined,
       history:scenario?.wire.slice(0,t),observed:methodEvaluation(method)?.observed,bridges:visibleBridges(method),
       curves:result?.supportedCurves??result?.curves,interpolatedCurves:result?.interpolatedCurves,slamOverlay:lanes[method].overlay??null,inferredEllipseFoci:lanes[method].inferred,slamBounds:poseBounds,candidates:result?.candidates??[],mode:'geometry'},framesOnly);
   }
@@ -1063,7 +1061,7 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   const visibleEvaluation=independently?{methods:{[first]:methodEvaluation(first),[second]:methodEvaluation(second)}}:evaluation;
   renderInterpolationPanel($, state.method, kind, visibleEvaluation, fmt, legacy, names[1], rightSolo, names[0], leftSolo);
   if(state.method==='compare' && independently && methodT(first)!==methodT(second))
-    $('evaluationNote').textContent='0.4 m tolerance · left snapshot '+methodT(first)+' · right snapshot '+methodT(second);
+    $('evaluationNote').textContent='0.4 m tolerance · different snapshots';
   if(bank && showSlam && !methodResult(second)?.mapUpdated)
     $('evaluationNote').textContent=localName+' · wall at the end of the requested sequence';
   for (const [method,prefix] of [[first,''],[second,'b']]) {
@@ -1284,7 +1282,7 @@ document.addEventListener('keydown', event => {
 });
 $('slamPoseSide').onchange=()=>renderSelected();
 $('slamVehicleDetails').ontoggle=()=>{if($('slamVehicleDetails').open)renderSelected();};
-for (const id of ['showInterpolation', 'interpolationKind', 'showEllipses', 'showVehicles', 'showSlamTruth', 'showProxy', 'showDecisions', 'showTruth', 'showSpecular', 'showDiffuse', 'heatField', 'scaleMode','poseScale','historyMetric','interpolationChartMetric','aspectMode']) $(id).onchange = renderSelected;
+for (const id of ['showInterpolation', 'interpolationKind', 'showEllipses', 'showVehicles', 'showSlamTruth', 'showProxy', 'showTruth', 'showSpecular', 'showDiffuse', 'heatField', 'scaleMode','poseScale','historyMetric','interpolationChartMetric','aspectMode']) $(id).onchange = renderSelected;
 $('fitView').onclick = () => { for (const view of [map,baselineMap,densityMap,contrastMap]) view.fit(true); }; $('zoomIn').onclick = () => map.zoom(1.3); $('zoomOut').onclick = () => map.zoom(1 / 1.3);
 for (const [prefix,view] of [['density',densityMap],['contrast',contrastMap]]) {
   $(prefix+'ZoomIn').onclick = () => view.zoom(1.3);
@@ -1536,7 +1534,7 @@ window.addEventListener('beforeunload', () => {
   for (const worker of state.workers) worker.detach ? worker.detach() : worker.stop();
   if (state.sweep?.detach) state.sweep.detach(); else state.sweep?.cancel();
 });
-const pageDefaults = {...DEFAULT_INPUT, ...PAPER_SETTINGS, seed:42, scene:'layered',wallSide:'upper',route:'free',speedProfile:'variable',splineInitializer:spatialInitializer,
+const pageDefaults = {...DEFAULT_INPUT, ...PAPER_SETTINGS, scene:'layered',wallSide:'upper',route:'free',speedProfile:'variable',splineInitializer:spatialInitializer,
   vehicles:['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) ? 3 : 10};
 let initialInput = normalizeInput(pageDefaults);
 try {
@@ -1558,8 +1556,10 @@ try {
     notice('Geometry only now uses two fixed APs in supported scenes.');
   }
   initialInput=normalizeInput({...raw,splineInitializer:raw.splineInitializer??'common-tangent',scene:raw.scene === PAPER_SETTINGS.scene ? raw.scene : 'layered'});
-  if(raw.rightMethod==='spline-cnn' || raw.leftMethod==='spline-cnn')notice('This link now uses the current EchoSpline-CNN.');
-  if(raw.rightMethod==='gbdt' || raw.leftMethod==='gbdt')notice('The EchoSpline-GBDT height model has retired. This link now uses WM-P.');
+  if(raw.rightMethod==='spline-cnn' || raw.leftMethod==='spline-cnn')notice('이전 EchoSpline-CNN 설정을 현재 EchoSpline-CNN으로 전환했습니다.');
+  if(raw.rightMethod==='gbdt' || raw.leftMethod==='gbdt')notice('EchoSpline-GBDT 벽 높이 모델이 종료되어 비교 기법을 WM-P로 설정했습니다.');
+  // Sample the full seed space on a fresh visit. A shared URL or reload replays its seed.
+  if (!hasSharedInput) initialInput={...initialInput,seed:crypto.getRandomValues(new Uint32Array(1))[0]};
 } catch (error) { notice(`Could not restore URL settings: ${error.message}`); }
 if (location.search) {
   const sharedInterpolation = new URLSearchParams(location.search).get('interpolation');
@@ -1669,7 +1669,3 @@ $('closeAnalysis').onclick=()=>$('analysisDialog').close();
   dialog.addEventListener('close', () => { startedOutside = false; });
 }
 installSidebarControls();
-// The wide sidebar has no disclosure button. Always reopen it when leaving mobile.
-const compactSettings=matchMedia('(max-width:760px)');
-$('settingsDetails').open=!compactSettings.matches;
-compactSettings.addEventListener('change',({matches})=>{ $('settingsDetails').open=!matches; });

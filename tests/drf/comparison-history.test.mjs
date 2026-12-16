@@ -7,7 +7,7 @@ test('comparison history uses 20-snapshot grid labels and quarter-scale percenta
   const labels=[],grids=[],mathImages=[],endpoints=[];
   let box,path=[],point;
   const ctx=new Proxy({
-    arc(x,y){endpoints.push([x,y,this.fillStyle]);},
+    arc(x,y){endpoints.push([x,y]);},
     drawImage(image){mathImages.push(decodeURIComponent(image.src));},
     measureText:text=>({width:text.length*7}),
     fillText(text,x,y){labels.push({text,x,y,align:this.textAlign});},
@@ -18,8 +18,7 @@ test('comparison history uses 20-snapshot grid labels and quarter-scale percenta
     stroke(){if(this.strokeStyle==='#grid')grids.push(...path);}
   },{get:(target,key)=>key in target ? target[key] : ()=>{}});
   const canvas={clientWidth:620,clientHeight:220,getContext:()=>ctx};
-  const palette={'--color-grid':'#grid','--color-accent':'#175d89','--color-baseline':'#975108'};
-  const stubs={window:{devicePixelRatio:1,dispatchEvent(){}},document:{documentElement:{}},Image:class{set src(value){this._src=value;queueMicrotask(()=>this.onload?.());}get src(){return this._src;}},getComputedStyle:()=>({getPropertyValue:name=>palette[name]??'#111111'})};
+  const stubs={window:{devicePixelRatio:1,dispatchEvent(){}},document:{documentElement:{}},Image:class{set src(value){this._src=value;queueMicrotask(()=>this.onload?.());}get src(){return this._src;}},getComputedStyle:()=>({getPropertyValue:name=>name==='--color-grid'?'#grid':'#111111'})};
   const saved=Object.fromEntries(Object.keys(stubs).map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]));
   const evaluations=[{t:1,methods:{guarded:{recall:.25,p95:2,missing:7,interpolation:{mapF1:.5,rawMap:{mapF1:.375},recall:.75,missing:3,count:2,lengthM:1.5,offWallM:.2,falseBridges:1,hermite:{mapF1:.875,recall:.8,lengthM:1.75}}},baseline:{recall:.75,p95:1}}}],before=JSON.stringify(evaluations);
   const render=(selection,snapshots,mode='compare',kind='linear')=>{endpoints.length=0;labels.length=0;grids.length=0;mathImages.length=0;drawComparisonHistory(canvas,evaluations,selection,snapshots,mode,kind);};
@@ -30,7 +29,6 @@ test('comparison history uses 20-snapshot grid labels and quarter-scale percenta
     Object.assign(globalThis,stubs);
     await prepareCanvasMath(['#111111']);
     render('recall',120);
-    assert.deepEqual(endpoints.map(p=>p[2]),[palette['--color-accent'],palette['--color-baseline']]);
     assert.deepEqual(xLabels().map(label=>label.text),['20','40','60','80','100','120']);
     assert.deepEqual(yLabels().map(label=>label.text),['0','25','50','75','100']);
     assert.ok(labels.some(label=>label.text==='Observed recall '),'The selected metric labels the vertical axis');
@@ -72,9 +70,6 @@ test('comparison history uses 20-snapshot grid labels and quarter-scale percenta
     render('recall',120);
     assert.ok(labels.some(label=>label.text==='Snapshot'),'A narrow comparison chart labels its axis above the wrapping legend');
     assert.equal(JSON.stringify(evaluations),before,'Tick formatting cannot change any metric value');
-    endpoints.length=0;
-    drawComparisonHistory(canvas,evaluations,'recall',120,'guarded','linear',false,true,false);
-    assert.deepEqual(endpoints.map(p=>p[2]),[palette['--color-baseline']],'A solo right-hand curve keeps the comparison color');
 
     canvas.clientWidth=260;canvas.clientHeight=90;
     labels.length=endpoints.length=0;

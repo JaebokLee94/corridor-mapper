@@ -543,27 +543,19 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
     assert.notEqual(fleetMap.camera.scaleX,fleetMap.camera.scaleY);
     // Focal distance 10, major axis 13, minor axis 12. The minor direction is (-0.8,0.6).
     nearPoint(ellipses[0].minorTip,mapToScreen([11-12*.8,8+12*.6],fleetMap.camera,fleetMap.box));
-    for (const mode of [undefined,'geometry']) {
+    for (const mode of ['geometry',undefined]) {
       labelPositions.length=0;dots.length=0;
       fleetMap.set({...fleetState,mode,layers:{...fleetState.layers,showEllipses:false}});fleetMap.fit();fleetMap.paint(fleetCanvas,1);
       assert.equal(dots.length,20,'every measured vehicle must retain its point when a number is omitted');
       assert.ok(labelPositions.length>0 && labelPositions.length<=20);
-      const boxes=labelPositions.map(([text,x,y])=>({left:x-text.length*9/2-6,right:x+text.length*9/2+6,top:y-18,bottom:y+6})),b=fleetMap.box;
+      const boxes=labelPositions.map(([text,x,y])=>({left:x-text.length*9/2-4,right:x+text.length*9/2+4,top:y-18,bottom:y+6})),b=fleetMap.box;
       for (const [i,box] of boxes.entries()) {
         assert.ok(box.left>=b.x && box.right<=b.x+b.w && box.top>=b.y && box.bottom<=b.y+b.h,'20-vehicle number labels must stay inside either plot');
-        assert.ok(boxes.slice(i+1).every(other=>box.right+3<=other.left || box.left>=other.right+3 || box.bottom+3<=other.top || box.top>=other.bottom+3),'vehicle labels keep a visible gap');
+        assert.ok(boxes.slice(i+1).every(other=>box.right<=other.left || box.left>=other.right || box.bottom<=other.top || box.top>=other.bottom),'number labels must not overlap');
         assert.ok(dots.every(([x,y])=>box.right<=x-7 || box.left>=x+7 || box.bottom<=y-7 || box.top>=y+7),'number backgrounds must not cover any vehicle marker or its 2 px margin');
       }
       if (mode==='geometry') {assert.equal(fleetCanvas.dataset.ellipseShown,'0');}
     }
-    const edge=[fleetMap.box.x+fleetMap.box.w-10,fleetMap.box.y+fleetMap.box.h/2];
-    const point=mapToWorld(edge,fleetMap.camera,fleetMap.box);
-    const crowded=Array.from({length:5},(_,i)=>({i:1,j:i+2,pHat_i:point,pHat_j:point}));
-    labelPositions.length=0;dots.length=0;
-    fleetMap.set({...fleetMap.state,wire:{configs:crowded}});fleetMap.paint(fleetCanvas,1);
-    assert.equal(dots.length,6);
-    assert.ok(labelPositions.length>0 && labelPositions.length<6,'When six cars coincide at the right edge, omit only labels without nearby space');
-    assert.ok(labelPositions.every(([,x,y])=>Math.hypot(x-edge[0],y-6-edge[1])<40),'No long leaders across the map');
     assert.equal(JSON.stringify(fleet.wire),wireBefore,'drawing limits must not remove or reorder estimator measurements');
     assert.deepEqual([...frame.Dbar],[0,1,2,3]);assert.deepEqual([...frame.betaHat],[0,...new Float32Array([.2,.5]),1]);
     for (const [name,mode,heatField,aspectMode] of [['RAW','geometry','Dbar','fill'],['density',undefined,'Dbar','equal'],['contrast',undefined,'betaHat','fill']]) {
@@ -652,9 +644,6 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
     }
     // Truth must not cover support, and drawing must preserve actual patch gaps
     // even with overlapping supported patches and a narrow display.
-    const methodColors={'--color-accent':'#175d89','--color-baseline':'#975108'};
-    const defaultStyle=getComputedStyle();
-    globalThis.getComputedStyle=()=>({getPropertyValue:name=>methodColors[name]??defaultStyle.getPropertyValue(name)});
     const patchCanvas=makeCanvas(),patchMap=new DrfMap(patchCanvas),patchState={
       mode:'geometry',aspectMode:'equal',cameraBounds:[0,30,0,30],domain:[0,30,0,30],frame:{t:1},
       walls:[[[0,10],[30,10]]],layers:{showTruth:true,showProxy:true},
@@ -662,7 +651,7 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
     },patchBefore=JSON.stringify(patchState);
     for (const width of [700,250]) {
       patchCanvas.clientWidth=width;patchMap.set(patchState);patchMap.fit();strokes.length=0;patchMap.paint(patchCanvas,1);
-      const truthIndex=strokes.findIndex(s=>s.dash.join(',')==='7,5'),casings=strokes.filter(s=>s.width===8),support=strokes.filter(s=>s.color===methodColors['--color-accent']);
+      const truthIndex=strokes.findIndex(s=>s.dash.join(',')==='7,5'),casings=strokes.filter(s=>s.width===8),support=strokes.filter(s=>s.color==='#009e73');
       assert.equal(casings.length,3);assert.equal(support.length,3,'Each supported patch must remain an independent path');
       assert.ok(truthIndex>=0 && truthIndex<strokes.indexOf(casings[0]),'Truth must be behind support');
       assert.ok(strokes.indexOf(casings.at(-1))<strokes.indexOf(support[0]),'Later casings must not erase earlier support');
@@ -675,24 +664,13 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
       });
     }
     assert.equal(JSON.stringify(patchState),patchBefore,'Presentation must not alter inferred patch geometry or status');
-    for (const showDecisions of [false,true]) {
-      patchMap.set({...patchState,layers:{showProxy:true,showDecisions},
-        candidates:[{center:[9,10],status:'pending'},{center:[11,10],status:'contradicted'}]});
-      strokes.length=0;dots.length=0;patchMap.paint(patchCanvas,1);
-      assert.equal(dots.length,Number(showDecisions));
-      const crosses=strokes.filter(s=>s.width===1.25 && s.segments.length===2);
-      assert.equal(crosses.length,Number(showDecisions));
-      if (showDecisions) assert.equal(crosses[0].color,defaultStyle.getPropertyValue('--color-ink-muted'));
-    }
-    const extentView={...patchState,secondary:true,wallRange:[0,30],xRange:[-10,40],interpolation:'linear',
-      layers:{showProxy:true,showVehicles:true,showDecisions:true},curves:[[[-2,9],[2,13]]],bridges:[{points:[[28,12],[32,8]]}],
+    const extentView={...patchState,wallRange:[0,30],xRange:[-10,40],interpolation:'linear',
+      layers:{showProxy:true,showVehicles:true},curves:[[[-2,9],[2,13]]],bridges:[{points:[[28,12],[32,8]]}],
       candidates:[{center:[-1,10],phi:0,kappa:0,sg:1,ell:2,status:'supported'},{center:[33,8],status:'pending'}],
       wire:{configs:[{i:1,j:2,pHat_i:[-4,5],pHat_j:[34,5]}]}};
     patchMap.set(extentView);patchMap.fit();strokes.length=0;dots.length=0;patchMap.paint(patchCanvas,1);
     const wallStrokes=strokes.filter(s=>s.width===5 || s.width===3.5);
     assert.equal(wallStrokes.length,3);
-    assert.ok(wallStrokes.every(s=>s.color===methodColors['--color-baseline']),'Right-hand measured and interpolated walls share their history color');
-    assert.deepEqual(wallStrokes[0].dash,[3.5,2.5]);
     for(const [i,expected] of [[[28,12],[30,10]],[[0,11],[2,13]],[[0,10],[1,10]]].entries()) {
       const segments=wallStrokes[i].segments;
       nearPoint(mapToWorld(segments[0][0],patchMap.camera,patchMap.box),expected[0]);

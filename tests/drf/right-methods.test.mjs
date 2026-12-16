@@ -67,7 +67,7 @@ test('the map heading owns the ordered selector; its form still saves/defaults t
     assert.equal(rightMethods[id].deprecated,true);
     assert.equal(recordedMethodName({id}),rightMethods[id].name);
   }
-  assert.equal(rightMethods['spline-cnn'].name,'EchoSpline-CNN (legacy)');
+  assert.equal(rightMethods['spline-cnn'].name,'이전 EchoSpline-CNN');
   assert.equal(rightMethods['spline-cnn'].deprecated,true);
   assert.equal(experimentSettings({rightMethod:'wmf'}).rightMethod,undefined);
   for(const option of select.options){
@@ -137,7 +137,7 @@ test('current CNN shares the updated spatial anchor and restores historical anch
     shared.close();custom.close();
   }
   assert.notEqual(echoProtocol({rightMethod:'spline-cnn-fast'}).guarded.revision,echoProtocol({rightMethod:'spline-cnn'}).guarded.revision);
-  assert.equal(echoProtocol({rightMethod:'spline-cnn'}).guarded.name,'EchoSpline-CNN (legacy)');
+  assert.equal(echoProtocol({rightMethod:'spline-cnn'}).guarded.name,'이전 EchoSpline-CNN');
   const defaults=new EchoComparison({vehicles:3},[0,100,-20,50]);
   assert.equal(defaults.id,'wmp');defaults.close();
 });

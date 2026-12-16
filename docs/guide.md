@@ -14,7 +14,7 @@ The two maps share a simulated scene. At snapshot $t$, each method can use only 
 
 ## Choose the inputs
 
-Both menus let you choose a method. The public site starts with **EchoSpline** on the left and **WM-P** on the right. A new visit loads seed **42** with 10 vehicles on GitHub Pages and 3 on localhost. A shared link can specify a different fleet.
+Both menus let you choose a method. The public site starts with **EchoSpline** on the left and **WM-P** on the right. A fresh visit draws a random seed and uses 10 vehicles on GitHub Pages or 3 on localhost. The README links specify their own seed and fleet.
 
 The default scene has a 100 m upper wall, random routes with **Strong** speed variation, 100 snapshots and specular reflections. Position and range noise have standard deviations of 0 m and 0.40 m, respectively. The simulator merges nearby returns at a resolution of 0.6 m. You can change the seed, wall geometry, scattering, noise, fleet size (2–10) and duration (1–120 snapshots). Some methods require a particular scene.
 
@@ -53,9 +53,7 @@ With just one known starting point, distances alone leave global rotation and re
 
 ## Read the map and metrics
 
-In the two-map view, the left estimate is blue and the right estimate is orange. The dashed wall is the simulation reference. Dotted segments indicate interpolation. When vehicles cluster, the map keeps their markers and omits labels that would overlap. Open **Map layers** to inspect held and rejected patches.
-
-The two workers can finish snapshots at different times. The note above the scores lists both snapshot numbers while they differ. For a paired comparison, wait for both methods to finish and move the slider to a common snapshot. The timers include evaluation and waiting. Check the CPU or WebGPU labels and select the same computation device before comparing times.
+The two workers can finish snapshots at different times. For a paired comparison, wait for both methods to finish and move the slider to a common snapshot. The timers include evaluation and waiting. Check the CPU or WebGPU labels and select the same computation device before comparing times.
 
 - **Map F₁** is the harmonic mean of map precision and whole-wall recall. Precision measures the fraction of estimated length within 0.4 m of the true wall, after clipping to the wall's horizontal extent. Recall measures the fraction of all true-wall samples within 0.4 m of the estimate, including unobserved sections. An empty estimate scores zero against a nonempty wall. This score cannot establish whether a passage is open.
 - **Position RMSE** takes the square root of the mean squared 2D position error across all vehicles at the displayed snapshot. **Trajectory RMSE** averages those squared errors across all vehicles and all snapshots up to that point before taking the square root. Both use metres in the simulator's original coordinates, without post-hoc alignment.
@@ -177,7 +175,7 @@ node tools/paired-map-stats.mjs
 ## Run and share an experiment
 
 - **Run comparison** starts the current settings. **New map & run** draws a new seed and new wall geometry. To compare methods, keep the scene fixed and use the two menus above the maps.
-- Use the slider or arrow keys to inspect completed snapshots. Press Space outside an input to replay. The default **Equal metres** gives both axes the same scale. **Fill panel** stretches the axes independently.
+- Use the slider or arrow keys to inspect completed snapshots. Press Space outside an input to replay. For the field plots, **Fill panel** is the default. Select **Equal metres** to preserve the physical aspect ratio.
 - Sweeps vary range noise, roughness and seed. The error bars show one sample standard deviation across seeds. Undefined precision stays missing.
 - **Share experiment** creates a settings link. Opening it starts from the current software revision. Save the comparison JSON for measurements, truth, protocol and results. CSV exports give per-method metrics as fractions. PNG exports capture the selected measurement field at 300 dpi.
 

@@ -7,11 +7,11 @@ export const echoFamilyDefaults=Object.freeze({
   slamMapStride:8,slamPoseSteps:2,
 });
 export const rightMethods={
-  gat:{name:'GAT + GPR',curves:true,description:'EchoMap’s independent implementation adapts the approach of Jung et al. (ICASSP 2026). Graph attention estimates reflection points from echo tracks. Gaussian process regression fits the wall.'},
-  'gat-range-fit':{name:'GAT + GPR (Range Fit)',curves:true,description:'This EchoMap extension refines GAT reflection points using four measured echo lengths and a local tangent line before fitting the wall with Gaussian process regression.'},
+  gat:{name:'GAT + GPR',curves:true,description:'Jung et al. GAT on four measured snapshots, followed by DBSCAN and Gaussian process regression.'},
+  'gat-range-fit':{name:'GAT + GPR (Range Fit)',curves:true,description:'Refines the four GAT reflection points with their measured echo lengths and a local tangent line before DBSCAN and Gaussian process regression.'},
   wmp:{name:'WM-P',description:'Wall Mapping with Pair Tracking'},
-  'spline-cnn':{name:'EchoSpline-CNN (legacy)',curves:true,deprecated:true,description:'This earlier model used range features. EchoMap retains it only to identify saved results.'},
-  'spline-cnn-fast':{name:'EchoSpline-CNN',curves:true,description:'A CNN maps the wall from candidate reflection points and wall heights. In the full model, a learned correction accounts for differences between the spatial fit and the CNN prediction.'},
+  'spline-cnn':{name:'이전 EchoSpline-CNN',curves:true,deprecated:true,description:'거리 특징을 사용한 이전 모델입니다. 저장된 결과를 식별하기 위해 남겨 두며 새 계산에는 사용하지 않습니다.'},
+  'spline-cnn-fast':{name:'EchoSpline-CNN',curves:true,description:'반사 후보와 벽 높이로 CNN 지도를 만듭니다. 현재 버전에서는 공간 적합과 CNN 예측의 차이를 학습한 모델로 벽 높이를 보정합니다.'},
   'pair-ridge':{deprecated:true,name:'EchoSpline-Ridge (Computational Reduction)',curves:true,pairSelector:'ridge',description:'Ridge selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
   'pair-gbdt':{deprecated:true,name:'EchoSpline-GBDT (Computational Reduction)',curves:true,pairSelector:'gbdt',description:'GBDT selects up to 10 measured pairs every 10 snapshots; EchoSpline fits a wall from the selected pairs. Frozen pair-selection model trained on 3, 5, 7 and 10 vehicles.'},
   'vehicle-adaptive':{name:'EchoSpline-Adaptive (5 of 10 vehicles)',curves:true,description:'Before ranging, pick five of ten vehicles using their reported positions and previous returns. Only their ten links enter EchoSpline.'},
