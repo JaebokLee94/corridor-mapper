@@ -22,7 +22,8 @@ test('saved SLAM results distinguish their recorded position sensors',()=>{
   assert.equal(recordedMethodName({id:'spline-slam-range',parameters:{poseInputs:'anchor-echoes-and-direct-ranges'}}),rightMethods['spline-slam-range'].name);
 });
 
-for(const [full,short] of [['SLAM (Geometry only + 2 APs)','SLAM (2 APs)'],['EchoSpline-GBDT','ES-GBDT'],['EchoSpline-CNN (Rugged Wall Recovery)','EchoSpline-CNN']])
+for(const [full,short] of [['SLAM (Geometry only + 2 APs)','SLAM (2 APs)'],['EchoSpline-GBDT','ES-GBDT'],
+  ['EchoSpline-CNN (Rugged Wall Recovery)','EchoSpline-CNN'],['EchoSpline-Adaptive (5 of 10 vehicles)','EchoSpline-Adaptive']])
 test(`a wrapped ${full} label keeps its accessible name and expands again when it fits`,()=>{
   const doc=new JSDOM('<table><tr><th></th></tr></table>').window.document;
   const heading=doc.querySelector('th');

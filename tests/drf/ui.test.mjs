@@ -458,6 +458,8 @@ test('render keeps world row order, uses real DPR/300 dpi pixels, and charts exe
     assert.equal(slamCanvas.dataset.view,initialView,'reset restores the scene viewport');
     slamMap.set({...slamState,comparePlotWidth:undefined},true);
     assert.equal(slamCanvas.dataset.view,initialView,'a single SLAM map fills its available panel too');
+    slamMap.set({...slamState,slamOverlay:null,slamBounds:null},true);
+    assert.equal(slamCanvas.dataset.view,initialView,'removing SLAM from a comparison preserves plot dimensions and both axes');
     slamMap.set({...slamState,fillPanel:false},true);
     const ordinaryMap=JSON.parse(slamCanvas.dataset.view);
     assert.equal(ordinaryMap.aspectMode,'equal');

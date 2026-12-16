@@ -3,6 +3,7 @@ const labels=[
   [' (Computational Reduction)',''],
   ['EchoSpline-GBDT','ES-GBDT'],
   ['EchoSpline-CNN (Rugged Wall Recovery)','EchoSpline-CNN'],
+  ['EchoSpline-Adaptive (5 of 10 vehicles)','EchoSpline-Adaptive'],
   ['SLAM (Geometry only + 2 APs)','SLAM (2 APs)'],
   ['SLAM (Geometry only)','SLAM (Geometry)'],
   ['SLAM (Motion prior)','SLAM (Motion)'],

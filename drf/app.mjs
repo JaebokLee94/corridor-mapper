@@ -5,7 +5,7 @@ import {nearDirectRevision} from './near-direct-revision.mjs?v=20261208-echo-lat
 import { slamMapFrame, slamMapBounds } from './slam-map.mjs?v=20261214-drive';
 import {spatialInitializer} from './echospline-spatial.mjs?v=20261204-derived';
 import { comparisonLane, simulatorPageSettings as normalizeInput } from './experiment-settings.mjs?v=20261214-drive&vehicle=1&bank=8&accuracy=20261212-route-menu&pose=echo-gru1&wall=reflectors1&spline=consensus1&spans=1';
-import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261214-drive';
+import { renderInterpolationPanel, interpolationResult } from './interpolation-panel.mjs?v=20261214-drive&labels=3';
 import { PAPER_DOMAIN, PAPER_SETTINGS, closeFleetMotionRevision } from './paper-preset.mjs?v=20261214-drive';
 import { wallXRange } from './wall-extent.mjs';
 import { renderMath } from './latex.mjs';
@@ -15,7 +15,7 @@ import { sweepCsv } from './sweep-export.mjs?v=20261214-drive';
 import { DEFAULT_INPUT, createSceneGeometry } from './scenario.mjs?v=20261214-drive';
 import { percentile } from './statistics.mjs';
 import { psptSnapshotCsv } from './pspt-evaluate.mjs?v=20261209-shared-compute';
-import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261214-drive&labels=1';
+import { fitMethodLabel,setMethodLabel } from './method-label.mjs?v=20261214-drive&labels=3';
 import { rightMethods, slamVariantName, geometrySlamRevision, driveSlamRevision, freeSlamRevision, isFreeSlam, recordedMethodName, isDirectPredictRecord, activeRightMethods, canonicalRightMethod, isSplineSlam, slamAlgorithmRevision, generalForwardRevision, upperTrainedRevision, upperForwardRevision, upperSlamRevision, layeredSlamMode, usesUpperTrainedSlam } from './right-methods.mjs?v=20261214-drive&vehicle=1&geom=2&labels=1&spans=1';
 import { echoProtocol } from './echo-comparison.mjs?v=20261214-drive&vehicle=1&bank=8&accuracy=dec8-fit-v2&pose=echo-gru1&wall=reflectors1&spline=consensus1&spans=1';
 import { METHOD_PROTOCOL } from './comparison.mjs?v=20261204-surveyed-fleet';
@@ -185,6 +185,7 @@ function updateSlamControl(event) {
   }
   const eligible=(route==='straight' || route==='free' && (!routeRevision || freeRouteRevision))
     && [3,10].includes(Number(form.elements.vehicles.value)) && Number(form.elements.snapshots.value)===100;
+  state.apEligible=eligible;
   const enabled=eligible && menus.some(menu=>menu.value==='spline-slam-range');
   if(enabled)state.unshownSettings.apMode='single';
   else delete state.unshownSettings.apMode;
@@ -883,20 +884,21 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
   $('secondaryMapName').textContent=longName(second);
   const slamSides=[first,second].filter(k=>isSplineSlam(lanes[k].id) && (state.method==='compare' || state.method===k));
   const showSlam=slamSides.length>0;
-  // Share a fixed survey extent across the visible maps, including the preview.
+  // Reserve the same survey margins when switching methods, without adding APs to either receiver.
   const sites=slamSides.flatMap(k=>lanes[k].fixedAPs??[]);
   $('slamAPLegend').hidden=!sites.length;
+  const framingSites=state.method==='compare' && state.apEligible && !sites.length ? apLayouts.single : sites;
   // Reserve the 75 m context only on the upper maps. The fields fit the wall and fleet.
   const mapView={...display,preferredYSpan:fleetBounds ? 75 : undefined,xRange:display.xRange??[-10,display.domain[1]+10]};
-  if(sites.length){
+  if(framingSites.length){
     const bounds=[...mapView.xRange,...(display.cameraBounds??display.domain).slice(2)];
-    for(const site of sites)for(let i=0;i<2;i++){
+    for(const site of framingSites)for(let i=0;i<2;i++){
       bounds[2*i]=Math.min(bounds[2*i],site[i]-6);
       bounds[2*i+1]=Math.max(bounds[2*i+1],site[i]+6);
     }
     mapView.cameraBounds=bounds;
     mapView.xRange=bounds.slice(0,2);
-    mapView.sceneKey+='|ap'+JSON.stringify(sites);
+    mapView.sceneKey+='|ap'+JSON.stringify(framingSites);
   }
   let poseBounds=null;
   for(const key of slamSides){
@@ -1038,7 +1040,7 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
       if(stages)label.title+=` GAT inference: ${(stages.gat/1000).toFixed(3)} s. GPR fit and prediction: ${(stages.gpr/1000).toFixed(3)} s. Other processing: ${(Math.max(0,ms-stages.gat-stages.gpr)/1000).toFixed(3)} s.`;
     }
     view.set({...mapView,fixedAPs:lanes[method].fixedAPs,frame:paneFrame,truth:scenario?.truth[t-1],wire:scenario?.wire[t-1],
-      fillPanel:showSlam,comparePlotWidth:state.method==='compare' ? 488 : undefined,
+      fillPanel:state.method==='compare' || showSlam,comparePlotWidth:state.method==='compare' ? 488 : undefined,
       history:scenario?.wire.slice(0,t),observed:methodEvaluation(method)?.observed,bridges:visibleBridges(method),
       curves:result?.supportedCurves??result?.curves,interpolatedCurves:result?.interpolatedCurves,slamOverlay:lanes[method].overlay??null,inferredEllipseFoci:lanes[method].inferred,slamBounds:poseBounds,candidates:result?.candidates??[],mode:'geometry'},framesOnly);
   }

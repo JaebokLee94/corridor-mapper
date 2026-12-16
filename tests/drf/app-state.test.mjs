@@ -581,6 +581,7 @@ test('eligible Geometry comparisons and old links use both fixed APs without a v
     assert.equal(form.elements.speedProfile.value,'variable');
     assert.equal($('rightMethod').value,'wmp');
     assert(!window.settings().apMode);
+    assert.equal(window.state.apEligible,true,'the comparison can reserve AP space without requesting AP measurements');
     assert.equal(form.elements.apMode,undefined);
     assert.equal($('apModeField'),null);
     assert.doesNotMatch($('aboutDialog').textContent,/85 m \+ LOS/);
@@ -1519,6 +1520,20 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
         assert.deepEqual(maps.map.state.cameraBounds,maps.baselineMap.state.cameraBounds,phase);
         assert.ok(maps.map.state.xRange[0]<-15 && maps.map.state.cameraBounds[2]<-30);
         assert.doesNotMatch(right.title,/APs/);
+        const {cameraBounds,xRange}=maps.map.state;
+        const ordinary={...input,leftMethod:'echoSpline',rightMethod:'vehicle-adaptive'};
+        delete ordinary.apMode;
+        context.state={...preview,apEligible:true,unshownSettings:{},protocol:echoProtocol(ordinary)};
+        context.renderSelected();
+        for(const view of [maps.map,maps.baselineMap]){
+          assert.equal(view.state.fillPanel,true);
+          assert.deepEqual(view.state.cameraBounds,cameraBounds,phase);
+          assert.deepEqual(view.state.xRange,xRange,phase);
+          assert.equal(view.state.fixedAPs,undefined);
+        }
+        assert.equal($('slamAPLegend').hidden,true);
+        assert.equal($('poseHistory').hidden,true);
+        context.state=preview;
       }
       context.state=state;option.remove();right.value='wmp';
     });
@@ -1549,11 +1564,11 @@ test('fields follow EchoSpline through replay and saved previous-CNN results ret
       assert.deepEqual(map.state.wallRange,[0,80],'vehicle framing must not extend the wall');
     }
     delete state.scenario.input.drivePastEnds;
-    for(const rightMethod of ['wmp','spline-cnn-fast']){
+    for(const rightMethod of ['wmp','spline-cnn-fast','vehicle-adaptive']){
       $('rightMethod').value=rightMethod;context.renderSelected();
       for(const map of [maps.map,maps.baselineMap]){
         assert.deepEqual(map.state.wallRange,[0,80]);
-        assert.equal(map.state.fillPanel,false);
+        assert.equal(map.state.fillPanel,true,'all comparisons fill both map panels');
       }
       assert.equal($('previousCnnNote').hidden,true);assert.equal($('rightMethod').hidden,false);
     }
