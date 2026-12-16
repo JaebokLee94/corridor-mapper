@@ -75,6 +75,40 @@ Open [the example in the README](../README.md#watch-a-wall-take-shape) and choos
 
 At snapshot 20, the short estimated section falls entirely within tolerance, but most of the wall is still missing. The final score means the sampled geometry falls within the 0.4 m tolerance for this single scene. It allows nonzero errors. Use a multi-seed sweep to study performance across scenes.
 
+## Reproduce the paired comparison
+
+The [24 rows](../validation/paired-wall-map-20261216.csv) record the last snapshot of 12 simulated scenes under each of two position noise settings. Use Node.js 26.7.0 on CPU and the code at [f577eb2](https://github.com/JaebokLee94/corridor-mapper/commit/f577eb20c078b39f73f0b5fda4fdbf0b2b127e8a). From the repository root, run the following command. It writes CSV to standard output.
+
+```sh
+node --input-type=module <<'JS'
+import { simulatorPageSettings } from './drf/experiment-settings.mjs'
+import { runExperiment } from './drf/sweep.mjs'
+
+const scene = {
+  vehicles: 10, snapshots: 100, wallSide: 'upper', route: 'free',
+  speedProfile: 'variable', roughness: 0, lambda0: 0, resolution: 0.6,
+  sigmaD: 0.4, splineInitializer: 'spatial-tangent-20261204',
+  rightMethod: 'wmp', computeDevice: 'cpu'
+}
+console.log('seed,position_sd_m,echospline_f1,wmp_patches_f1,wmp_extended_centre_f1')
+for (const sigmaP of [0, 0.2]) {
+  for (let seed = 101; seed <= 112; seed++) {
+    const input = simulatorPageSettings({ ...scene, seed, sigmaP })
+    const { methods, final } = await runExperiment(input)
+    const fit = methods.echoSpline.summary
+    const patches = methods.guarded.summary
+    const scores = [fit.rawMapF1, patches.rawMapF1, patches.checkedCentreMapF1]
+    if (final.t !== 100 || !scores.every(Number.isFinite)) throw Error('Incomplete run')
+    console.log([seed, sigmaP, ...scores].join(','))
+  }
+}
+JS
+```
+
+**Aggregation.** Each [paired run](../drf/sweep.mjs) generates one measurement sequence for both methods. The two WM-P columns score the same patch estimates before and after **Extended centre spline** interpolation. Each score is a fraction between 0 and 1. Average the 12 final scores in each column within each position setting, then multiply by 100. Each seed has equal weight. No snapshots or vehicle pairs are counted as independent trials.
+
+**Scope.** Both methods receive reported vehicle positions. Range noise has a standard deviation of 0.40 m. The simulator merges nearby returns at 0.60 m resolution. The exact-position configuration enables the upper-wall tangent fit for EchoSpline and a learned patch correction for WM-P. At 0.20 m position noise per axis, [the simulator selects different settings](../drf/experiment-settings.mjs#L201-L217) for both. Differences between rows therefore include the change in estimator settings. The seeds serve as reproducible examples and may overlap with earlier development sets.
+
 ## Run and share an experiment
 
 - **Run comparison** starts the current settings. **New map & run** draws a new seed and new wall geometry. To compare methods, keep the scene fixed and use the two menus above the maps.
