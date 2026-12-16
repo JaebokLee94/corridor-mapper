@@ -1,5 +1,5 @@
-import {createContext,applySelection} from './candidates.mjs';
-import {scoreCandidates} from './policy.mjs?v=20261207-general-wall100';
+import {createContext,applySelection} from './candidates.mjs?v=20261216-et5';
+import {scoreCandidates} from './policy.mjs?v=20261216-et5';
 
 const METHODS=['ridge','gbdt','extraTrees'];
 export const TRAINED_FLEETS=Object.freeze([3,5,7,10]);
@@ -7,7 +7,7 @@ export const TRAINED_FLEETS=Object.freeze([3,5,7,10]);
 /**
  * Input: consecutive measured wires from makeWire, with stable configuration order.
  * Output: all pair poses, but paths from at most ten selected pairs per snapshot.
- * At t=1,11,... maximize predicted block-relative F1 over the frozen candidate menu;
+ * At t=1,11,... maximize predicted block-relative wall F1 over the frozen candidate menu;
  * hold the subset for ten snapshots. Unselected poses still advance track clocks.
  * Preprocessing is O(P + E) each step and O(P log P + PK) each selection, with
  * P vehicle pairs, E echoes and K <= 10; the ten-frame feature history uses O(P).
@@ -16,7 +16,9 @@ export const TRAINED_FLEETS=Object.freeze([3,5,7,10]);
 export function createPairSelector(method,fleet,useRetrained=false) {
   if (!METHODS.includes(method)) throw Error('Unknown pair policy '+method);
   if (!Number.isSafeInteger(fleet)||fleet<1) throw Error('Fleet size must be a positive integer');
-  const context=createContext(fleet);
+  const compact=useRetrained==='five';
+  if (compact && (method!=='extraTrees'||fleet!==10)) throw Error('Five features require ten-vehicle ExtraTrees');
+  const context=createContext(fleet,compact);
   let selected,expected=1;
   function select(wire) {
     if (wire.t!==expected) throw Error('Snapshots must arrive consecutively');

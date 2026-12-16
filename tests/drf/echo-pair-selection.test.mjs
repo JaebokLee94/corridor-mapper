@@ -148,3 +148,39 @@ test('a reduced map cadence retains every selected observation and refits the la
   }
   assert.ok(held.length);all.close();sparse.close();
 });
+
+test('ten-vehicle live ExtraTrees uses the five-feature scorer on both sides of the plot',async()=>{
+  const {simulatorPageSettings}=await import('../../drf/experiment-settings.mjs');
+  const {createContext}=await import('../../drf/echo-pair-selection/candidates.mjs');
+  const {scoreCandidates}=await import('../../drf/echo-pair-selection/policy.mjs');
+  const {default:five}=await import('../../drf/echo-pair-selection/models-five.mjs');
+  // Frozen regression case for the compact checkpoint and feature order.
+  const [score]=scoreCandidates([[1,.2,.22281857357804094,.5681671918701197,.1802612533505419]],'extraTrees','five');
+  assert(Math.abs(score-.7644651195694426)<1e-10);
+  assert.throws(()=>createPairSelector('extraTrees',3,'five'));
+  const wires=Array.from({length:21},(_,k)=>measuredWire(10,k+1));
+  for(const sigmaP of [0,.2])for(const route of ['free','random']){
+    const input=simulatorPageSettings({scene:'layered',wallSide:'upper',route,speedProfile:'variable',vehicles:10,
+      sigmaP,sigmaD:.4,specular:true,roughness:0,lambda0:0,snapshots:wires.length,computeDevice:'cpu',rightMethod:'pair-extra-trees'});
+    const e=new EchoComparison(input,domain,'guarded');
+    try{
+      await e.loadModel({useGpu:false});
+      assert.deepEqual(e.protocol.guarded.parameters.pairFeatures,five.featureNames);
+      const full=createContext(10);let prev,last;
+      for(const w of wires){
+        full.observe(w);
+        if((w.t-1)%10===0){
+          const choices=full.candidates(prev);
+          const x=choices.map(c=>[0,3,12,15,17].map(j=>c.features[j]));
+          const y=scoreCandidates(x,'extraTrees','five');
+          prev=choices[y.indexOf(Math.max(...y))].pairs;
+        }
+        last=await e.stepSide('guarded',w);
+        assert.deepEqual(e.pairSelector.selectedPairs,prev);
+      }
+      const swapped=simulatorPageSettings({...input,leftMethod:'pair-extra-trees',rightMethod:'echoSpline'});
+      const maps=await estimateFinalMaps(swapped,domain,wires);
+      assert.deepEqual(maps.echoSpline.curves,last.curves);
+    }finally{e.close()}
+  }
+});

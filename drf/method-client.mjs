@@ -63,6 +63,8 @@ export function workerMethod(worker,side,input,domain) {
     return stepClient(worker,init,data=>data.methods);
   }
   const overrides=input.mapCalibration?{mapCalibration:input.mapCalibration,wallConfiguration:wallConfiguration(input)}:{};
+  if(rightMethod==='pair-extra-trees' && vehicles===10 && input.drivePastEnds)
+    overrides.pairScorerRevision='extra-trees-five-20261216';
   if(rightMethod==='vehicle-adaptive')overrides.wallSide=input.wallSide;
   if(side!=='guarded' && input.echoFitRevision)overrides.echoFitRevision=input.echoFitRevision;
   if(side!=='echoSpline' && input.pairFitRevision && rightMethods[rightMethod]?.pairSelector)

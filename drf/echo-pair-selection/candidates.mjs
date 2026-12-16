@@ -61,7 +61,7 @@ function diversityOrder(configs,g,historyCount) {
 }
 
 /** Causal feature state uses only ten most recent noisy wires. O(P) storage for each of ten frames. */
-export function createContext(fleet) {
+export function createContext(fleet,compact=false) {
   let latest,keys,firstOrder,rightOrder;
   const history=[];
   function observe(wire) {
@@ -76,7 +76,7 @@ export function createContext(fleet) {
     }
     latest=wire;
     history.push(wire.configs.map(c=>({
-      count:c.paths.length,mean:average(c.paths.map(p=>p.dHat)),
+      count:c.paths.length,mean:compact?0:average(c.paths.map(p=>p.dHat)),
     })));
     if (history.length>10) history.shift();
   }
@@ -91,9 +91,9 @@ export function createContext(fleet) {
   }
   function candidates(previousPairs=fixedPairs()) {
     if (!latest) throw Error('Observe the current snapshot before selecting pairs');
-    const configs=latest.configs,g=geometry(configs),count=configs.length,totalEchoes=configs.reduce((s,c)=>s+c.paths.length,0);
+    const configs=latest.configs,g=geometry(configs),count=configs.length,totalEchoes=compact?0:configs.reduce((s,c)=>s+c.paths.length,0);
     const previous=new Set(previousPairs);
-    const past=configs.map((_,i)=>{
+    const past=compact?configs.map((_,i)=>({echoes:average(history.map(h=>h[i].count))})):configs.map((_,i)=>{
       const active=history.filter(h=>h[i].count), rate=[];
       for (let j=1;j<history.length;j++) if (history[j][i].count&&history[j-1][i].count) {
         rate.push(Math.abs(history[j][i].mean-history[j-1][i].mean));
@@ -125,6 +125,16 @@ export function createContext(fleet) {
       const pairs=raw.toSorted((a,b)=>a-b),key=pairs.join(',');
       if (seen.has(key)) {seen.get(key).names.push(name);continue;}
       if (!pairs.length||pairs.length>10||new Set(pairs).size!==pairs.length||pairs.some(i=>!Number.isInteger(i)||i<0||i>=count)) throw Error('Invalid candidate subset');
+      if (compact) {
+        // Same candidate menu and history, only the five inputs used by the ten-vehicle forest.
+        const baselines=pairs.map(i=>g.values[i].length),xs=pairs.map(i=>g.values[i].mx);
+        const features=[pairs.length/10,pairs.filter(i=>previous.has(i)).length/pairs.length,
+          deviation(baselines)/g.scale,span(xs)/g.scale,deviation(xs)/g.scale];
+        if (!features.every(Number.isFinite)) throw Error('Invalid compact candidate features');
+        const candidate={name,names:[name],pairs,features};
+        seen.set(key,candidate);result.push(candidate);
+        continue;
+      }
       const selected=pairs.map(i=>configs[i]),geometries=pairs.map(i=>g.values[i]),ranges=selected.flatMap(c=>c.paths.map(p=>p.dHat));
       const baselines=geometries.map(p=>p.length),xs=geometries.map(p=>p.mx),ys=geometries.map(p=>p.my);
       const rangeSpread=selected.map(c=>c.paths.length?span(c.paths.map(p=>p.dHat)):0);

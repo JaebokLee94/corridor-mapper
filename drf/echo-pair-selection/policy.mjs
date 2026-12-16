@@ -1,4 +1,5 @@
 import wall100 from './models-wall100.mjs';
+import five from './models-five.mjs';
 import historical from './models.mjs';
 import retrained from './models-20261204.mjs';
 
@@ -18,14 +19,14 @@ function treeValue(tree,features) {
 }
 
 /**
- * Input: C x 26 finite current/past-only features, C <= 10 candidate pair subsets.
- * Output: C predicted block-relative observed-wall F1 scores; choose their argmax.
+ * Input: C x 5 (compact ExtraTrees) or C x 26 finite current/past-only features, C <= 10 candidate pair subsets.
+ * Output: C predicted block-relative wall F1 scores; choose their argmax.
  * For F features and T depth-D trees, scoring costs O(CF) or O(CTD).
  * Temporary memory is O(F), excluding the once-loaded model weights.
  * Ground truth and estimator output are never inputs.
  */
 export function scoreCandidates(features,modelName,useRetrained=false) {
-  const models=useRetrained==='wall100'?wall100:useRetrained && Object.hasOwn(retrained.models,modelName)?retrained:historical;
+  const models=useRetrained==='five'?five:useRetrained==='wall100'?wall100:useRetrained && Object.hasOwn(retrained.models,modelName)?retrained:historical;
   const model=models.models[modelName];
   if (!model) throw Error('Unknown candidate scorer '+modelName);
   return features.map(row=>{

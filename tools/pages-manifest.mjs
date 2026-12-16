@@ -37,7 +37,7 @@ export const runtimeFiles = [
   ...rangeRecoveryRuntime.map(name=>'drf/range-recovery/'+name+'.mjs'),
   ...['compute-device','device-benchmark','gat-gpu'].map(f=>'drf/'+f+'.mjs'),
   ...['right-methods','method-label','range-assignment','partial-range-assignment','echospline-spatial','slam-range-profile','slam-map','slam-direct-ranges','slam-measurements','slam-echo-only','slam-range-only','echo-tangent-map','echo-pose-features','echo-pose-model','models/echo-pose','direct-pose-features','direct-pose-model','models/direct-pose','slam-odometry','slam-wall','models/slam-spatial','order-statistic','model-runtime','echospline-cnn','spline-cnn-range','spline-cnn-gpu','models/spline-cnn-fast','echoarc-cnn','arc-gpu','arc-gpu-norm','arc-gpu-math','gat-gpr','echospline-gbdt','models/arc','models/gbdt','models/cnn-spatial-residual','models/gat','models/kernels'].map(f=>'drf/'+f+'.mjs'),
-  ...['candidates','choose','models','models-20261204','policy','selector'].map(f=>'drf/echo-pair-selection/'+f+'.mjs'),
+  ...['candidates','choose','models','models-five','models-20261204','policy','selector'].map(f=>'drf/echo-pair-selection/'+f+'.mjs'),
   'drf/models/LICENSE.txt',
   ...originalMathFiles, ...originalDiagnosticFiles, ...originalCacheFiles, ...originalComputeFiles,
   'drf.html', 'legacy/wall_metrics.js', 'legacy/surf/map.mjs', 'legacy/surf/exports.mjs',

@@ -474,6 +474,16 @@ export function echoProtocol(input={}) {
       });
     }
   }
+  // New through-route runs use the compact scorer. Preserve recorded pre-through-route experiments.
+  if(input.rightMethod==='pair-extra-trees' && input.vehicles===10 &&
+      (input.drivePastEnds || input.pairScorerRevision==='extra-trees-five-20261216')){
+    const g=protocol.guarded;
+    g.modelRevision='extra-trees-five-20261216';
+    g.revision+='-'+g.modelRevision;
+    g.training='64 ExtraTrees, depth up to 7, trained on 15,234 measured pair subsets. The target equally weights mean observed-wall F1 and final whole-wall F1, relative to the candidate mean.';
+    g.parameters={...g.parameters,selectionInterval:10,maxSelectedPairs:10,pairFeatureCount:5,
+      pairFeatures:['pair_count','previous_overlap','baseline_std','midpoint_x_span','midpoint_x_std']};
+  }
   const params=protocol.guarded.parameters;
   if(input.wallSide==='upper' && (isDriveSlam(input) || params?.wallFit?.consensusRadius))
     params.wallReadout+=' Interior spans follow the fitted spline between compatible tangents. Spans over 5 m require overlapping range support from distinct observations. Interpolated spans do not constrain poses.';
@@ -623,13 +633,15 @@ export class EchoComparison {
       return;
     }
     if(this.pairEstimator){
-      const {createPairSelector}=await import('./echo-pair-selection/selector.mjs?v=20261207-general-wall100');
+      const {createPairSelector}=await import('./echo-pair-selection/selector.mjs?v=20261216-et5');
       if(this.closed)return;
-      this.pairSelector=createPairSelector(this.pairMethod,this.vehicles,this.rightPolicy?.pairRefit?'wall100':this.currentSpatial);
+      const compact=this.protocol.guarded.parameters?.pairFeatureCount===5;
+      this.pairSelector=createPairSelector(this.pairMethod,this.vehicles,compact?'five':this.rightPolicy?.pairRefit?'wall100':this.currentSpatial);
       if(this.upperPairSettings){
         const {configureUpperPair}=await import('./echo-pair-selection/upper-map-policy.mjs?v=20261209-shared-compute&accuracy=dec8-fit-v2');
         if(this.closed)return;
-        configureUpperPair(this,this.upperPairSettings);
+        // Keep the spatial readout but do not let its older subset model replace the compact one.
+        configureUpperPair(this,compact?{...this.upperPairSettings,arm:'base'}:this.upperPairSettings);
       }
       await this.pairEstimator.loadModel({useGpu});
       return;
