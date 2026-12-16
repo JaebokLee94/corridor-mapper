@@ -987,7 +987,7 @@ function renderSelected({layoutOnly=false,framesOnly=false}={}) {
     const item=i?right:left;
     const short=item.id==='gat-range-fit'?'GAT+GPR Fit':isSplineSlam(item.id)?
       (item.id==='drive-slam' || item.id==='drive-slam-survey'?item.name:
-       item.variant==='motion'?'SLAM (Motion)':item.apMode?'SLAM (2 APs)':'SLAM (Geometry)'):
+       item.variant==='motion'?'SLAM (Motion)':item.apMode?'SLAM (2APs)':'SLAM (Geometry)'):
       names[i].replace(/\s*\([^)]*\)/g,'').replace(/^EchoSpline-/,'');
     setMethodLabel(th,left.name===right.name?(i?'Right':'Left'):short);
     th.title=names[i];th.setAttribute('aria-label',names[i]);th.dataset.methodCol=i?'second':'first';
