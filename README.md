@@ -1,4 +1,8 @@
-[![EchoMap · Wall mapping and cooperative SLAM. A radio signal reflects off a curved wall between two vehicles. Open the simulator.](assets/echomap-cover.png)](https://jaeboklee94.github.io/corridor-mapper/drf.html)
+<p align="center">
+  <a href="https://jaeboklee94.github.io/corridor-mapper/drf.html">
+    <img src="assets/echomap-cover.png" width="480" alt="EchoMap · Wall mapping and cooperative SLAM. A radio signal reflects off a curved wall between two vehicles. Open the simulator.">
+  </a>
+</p>
 
 <div align="center">
 
@@ -12,10 +16,14 @@
 
 One echo tells you how far a signal travelled. Its reflection point could lie anywhere on an ellipse with the two vehicles at its foci. As the vehicles move, **EchoSpline** uses those changing ellipses to fit a wall.
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="assets/echomap-snapshot.png">
-  <img src="assets/echomap-replay.webp" alt="Ten vehicles move past a 100 m wall. Blue range ellipses shift as the green EchoSpline estimate grows from the left and follows the dashed white simulated wall." width="100%">
-</picture>
+<p align="center">
+  <a href="assets/echomap-replay.webp">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="assets/echomap-snapshot.png">
+      <img src="assets/echomap-replay.webp" width="480" alt="Ten vehicles move past a 100 m wall. Blue range ellipses shift as the green EchoSpline estimate grows from the left and follows the dashed white simulated wall. Open the full-size replay.">
+    </picture>
+  </a>
+</p>
 
 [**Open this scene**][mapping] and press **Run comparison**. At snapshot 40, the green curve leaves the dashed wall near the middle of the map. Drag the slider to 60 to see what the next 20 snapshots change. [View snapshot 40](assets/echomap-snapshot.png)
 
